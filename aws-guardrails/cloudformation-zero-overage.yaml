@@ -1,0 +1,520 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  UE5 100% Cloud Zero-Overage Guardrails Stack (5-Layer Cost Protection).
+  Deploy in ap-southeast-1 (Singapore) BEFORE launching any GPU EC2 instance.
+  Includes: IAM least-privilege developer user, Gross & Net AWS Budgets with
+  automatic IAM freeze actions, and EventBridge + Lambda real-time session & curfew watchdog.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Email nhan canh bao chi phi va thong bao tu dong tat may (xac nhan link SNS trong email sau khi deploy).
+    AllowedPattern: '^[^@]+@[^@]+\.[^@]+$'
+  AnnualGrossCapUSD:
+    Type: Number
+    Default: 800
+    MinValue: 50
+    MaxValue: 950
+    Description: Nguong khoa cung Gross Cost tren quy $1,000 AWS Activate Credits (khuyen nghi 800 USD de chua 200 USD vung dem chong Billing Lag).
+  MonthlyGrossPacingUSD:
+    Type: Number
+    Default: 70
+    MinValue: 10
+    MaxValue: 200
+    Description: Han muc chi tieu Gross moi thang (khuyen nghi 70 USD/thang cho lo trinh 12 thang).
+  MaxSessionHours:
+    Type: Number
+    Default: 3
+    MinValue: 1
+    MaxValue: 12
+    Description: So gio toi da mot may ao EC2 duoc chay lien tuc truoc khi Lambda tu dong tat (tranh quen tat may).
+  CurfewCronUTC:
+    Type: String
+    Default: 'cron(30 16 * * ? *)'
+    Description: Gio gioi nghiem tu dong tat toan bo EC2 hang dem theo UTC (16:30 UTC = 23:30 gio Viet Nam GMT+7).
+  DeveloperUserName:
+    Type: String
+    Default: ue5-cloud-dev
+    Description: Ten IAM User lam viec hang ngay (duoc khoa quyen chi chay dung g5.2xlarge / g4dn.2xlarge tai Singapore).
+
+Resources:
+  # ============================================================================
+  # 1. SNS TOPIC FOR REAL-TIME ALERTS
+  # ============================================================================
+  CostAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${AWS::StackName}-cost-alerts'
+      DisplayName: UE5 Cloud Cost Guardrails
+
+  CostAlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref CostAlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # ============================================================================
+  # 2. LAYER 5 - IAM GUARDRAILS (LEAST PRIVILEGE + EMERGENCY FREEZE POLICY)
+  # ============================================================================
+  UE5DeveloperGuardrailPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub '${AWS::StackName}-DevGuardrailPolicy'
+      Description: Allows managing UE5 workstation only in ap-southeast-1 with approved instance types and denies expensive services.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowReadOnlyVisibility
+            Effect: Allow
+            Action:
+              - ec2:Describe*
+              - cloudwatch:Describe*
+              - cloudwatch:Get*
+              - cloudwatch:List*
+              - cloudwatch:PutMetricAlarm
+              - budgets:ViewBudget
+              - ce:Get*
+              - servicequotas:Get*
+              - servicequotas:List*
+              - servicequotas:RequestServiceQuotaIncrease
+              - ssm:Describe*
+              - ssm:StartSession
+            Resource: '*'
+          - Sid: AllowApprovedWorkstationOperations
+            Effect: Allow
+            Action:
+              - ec2:RunInstances
+              - ec2:StartInstances
+              - ec2:StopInstances
+              - ec2:RebootInstances
+              - ec2:TerminateInstances
+              - ec2:CreateSnapshot
+              - ec2:DeleteSnapshot
+              - ec2:CreateImage
+              - ec2:DeregisterImage
+              - ec2:CreateTags
+              - ec2:AuthorizeSecurityGroupIngress
+              - ec2:RevokeSecurityGroupIngress
+              - ec2:CreateSecurityGroup
+              - ec2:CreateKeyPair
+              - ec2:AttachVolume
+              - ec2:DetachVolume
+              - ec2:CreateVolume
+              - ec2:DeleteVolume
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:RequestedRegion: ap-southeast-1
+          - Sid: DenyUnapprovedInstanceTypes
+            Effect: Deny
+            Action:
+              - ec2:RunInstances
+            Resource: 'arn:aws:ec2:*:*:instance/*'
+            Condition:
+              StringNotEquals:
+                ec2:InstanceType:
+                  - g5.2xlarge
+                  - g4dn.2xlarge
+                  - g4dn.xlarge
+                  - t3.micro
+          - Sid: DenyHidden24x7CostTraps
+            Effect: Deny
+            Action:
+              - ec2:CreateNatGateway
+              - ec2:AllocateAddress
+              - rds:*
+              - elasticloadbalancing:*
+              - eks:*
+              - sagemaker:*
+              - redshift:*
+              - es:*
+              - opensearch:*
+            Resource: '*'
+          - Sid: DenyOversizedEBSVolumes
+            Effect: Deny
+            Action:
+              - ec2:CreateVolume
+              - ec2:RunInstances
+              - ec2:ModifyVolume
+            Resource: 'arn:aws:ec2:*:*:volume/*'
+            Condition:
+              NumericGreaterThan:
+                ec2:VolumeSize: 300
+
+  UE5EmergencyFreezePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub '${AWS::StackName}-EmergencyFreezePolicy'
+      Description: Automatically attached by AWS Budgets Action when spending reaches safe threshold to block new/started EC2 instances.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: HardBlockAllComputeAndStorageCreation
+            Effect: Deny
+            Action:
+              - ec2:RunInstances
+              - ec2:StartInstances
+              - ec2:CreateVolume
+              - ec2:AllocateAddress
+              - ec2:CreateNatGateway
+            Resource: '*'
+
+  UE5CloudDeveloperUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: !Ref DeveloperUserName
+      ManagedPolicyArns:
+        - !Ref UE5DeveloperGuardrailPolicy
+
+  # ============================================================================
+  # 3. LAYER 1 - AWS BUDGETS (GROSS CREDIT CAP + MONTHLY PACING + NET $1 KILLSWITCH)
+  # ============================================================================
+  BudgetsActionExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${AWS::StackName}-BudgetsActionRole'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: budgets.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AllowAttachFreezePolicyAndStopEC2
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - iam:AttachUserPolicy
+                  - iam:DetachUserPolicy
+                  - ec2:StopInstances
+                  - ec2:DescribeInstances
+                Resource: '*'
+
+  AnnualGrossCreditCapBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-Annual-Gross-Cap'
+        BudgetType: COST
+        TimeUnit: ANNUALLY
+        BudgetLimit:
+          Amount: !Ref AnnualGrossCapUSD
+          Unit: USD
+        # QUAN TRONG: IncludeCredit=false de dem TONG CHI TIEU GOC tren quy $1,000 Credits!
+        CostTypes:
+          IncludeCredit: false
+          IncludeDiscount: false
+          IncludeOtherSubscription: true
+          IncludeRecurring: true
+          IncludeRefund: false
+          IncludeSubscription: true
+          IncludeSupport: true
+          IncludeTax: true
+          IncludeUpfront: true
+          UseAmortized: false
+          UseBlended: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 75
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+  AnnualGrossFreezeAction:
+    Type: AWS::Budgets::BudgetsAction
+    DependsOn:
+      - AnnualGrossCreditCapBudget
+      - BudgetsActionExecutionRole
+      - UE5CloudDeveloperUser
+      - UE5EmergencyFreezePolicy
+    Properties:
+      BudgetName: !Sub '${AWS::StackName}-Annual-Gross-Cap'
+      ActionType: APPLY_IAM_POLICY
+      ApprovalModel: AUTOMATIC
+      NotificationType: ACTUAL
+      ExecutionRoleArn: !GetAtt BudgetsActionExecutionRole.Arn
+      ActionThreshold:
+        ActionThresholdType: PERCENTAGE
+        ActionThresholdValue: 100
+      Definition:
+        IamActionDefinition:
+          PolicyArn: !Ref UE5EmergencyFreezePolicy
+          Users:
+            - !Ref UE5CloudDeveloperUser
+      Subscribers:
+        - SubscriptionType: EMAIL
+          Address: !Ref AlertEmail
+
+  MonthlyGrossPacingBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-Monthly-Gross-Pacing'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyGrossPacingUSD
+          Unit: USD
+        CostTypes:
+          IncludeCredit: false
+          IncludeDiscount: false
+          IncludeOtherSubscription: true
+          IncludeRecurring: true
+          IncludeRefund: false
+          IncludeSubscription: true
+          IncludeSupport: true
+          IncludeTax: true
+          IncludeUpfront: true
+          UseAmortized: false
+          UseBlended: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 70
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+  EmergencyNetOutOfPocketBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${AWS::StackName}-Emergency-Net-1USD'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 1
+          Unit: USD
+        # IncludeCredit=true: chi bat len neu bat ky $0.01 TIEN THAT nao phat sinh ngoai Credits!
+        CostTypes:
+          IncludeCredit: true
+          IncludeDiscount: true
+          IncludeOtherSubscription: true
+          IncludeRecurring: true
+          IncludeRefund: true
+          IncludeSubscription: true
+          IncludeSupport: true
+          IncludeTax: true
+          IncludeUpfront: true
+          UseAmortized: false
+          UseBlended: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 1
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+  EmergencyNetFreezeAction:
+    Type: AWS::Budgets::BudgetsAction
+    DependsOn:
+      - EmergencyNetOutOfPocketBudget
+      - BudgetsActionExecutionRole
+      - UE5CloudDeveloperUser
+      - UE5EmergencyFreezePolicy
+    Properties:
+      BudgetName: !Sub '${AWS::StackName}-Emergency-Net-1USD'
+      ActionType: APPLY_IAM_POLICY
+      ApprovalModel: AUTOMATIC
+      NotificationType: ACTUAL
+      ExecutionRoleArn: !GetAtt BudgetsActionExecutionRole.Arn
+      ActionThreshold:
+        ActionThresholdType: ABSOLUTE_VALUE
+        ActionThresholdValue: 1
+      Definition:
+        IamActionDefinition:
+          PolicyArn: !Ref UE5EmergencyFreezePolicy
+          Users:
+            - !Ref UE5CloudDeveloperUser
+      Subscribers:
+        - SubscriptionType: EMAIL
+          Address: !Ref AlertEmail
+
+  # ============================================================================
+  # 4. LAYER 2 - REAL-TIME LAMBDA WATCHDOG (BYPASSES 8-24H BILLING LAG)
+  # ============================================================================
+  WatchdogLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${AWS::StackName}-WatchdogLambdaRole'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: AllowStopEC2AndPublishSNS
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeInstances
+                  - ec2:StopInstances
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref CostAlertTopic
+
+  UE5AutoShutdownWatchdog:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-EC2Watchdog'
+      Runtime: python3.12
+      Handler: index.lambda_handler
+      Timeout: 30
+      MemorySize: 128
+      Role: !GetAtt WatchdogLambdaRole.Arn
+      Environment:
+        Variables:
+          MAX_SESSION_HOURS: !Ref MaxSessionHours
+          SNS_TOPIC_ARN: !Ref CostAlertTopic
+      Code:
+        ZipFile: |
+          import os
+          import boto3
+          from datetime import datetime, timezone
+
+          ec2 = boto3.client('ec2')
+          sns = boto3.client('sns')
+
+          MAX_HOURS = float(os.environ.get('MAX_SESSION_HOURS', '3'))
+          TOPIC_ARN = os.environ['SNS_TOPIC_ARN']
+          ALLOWED_TYPES = {'g5.2xlarge', 'g4dn.2xlarge', 'g4dn.xlarge', 't3.micro'}
+
+          def lambda_handler(event, context):
+              mode = event.get('mode', 'session_check')
+              now = datetime.now(timezone.utc)
+              resp = ec2.describe_instances(
+                  Filters=[{'Name': 'instance-state-name', 'Values': ['running', 'pending']}]
+              )
+
+              to_stop = []
+              reasons = []
+
+              for res in resp.get('Reservations', []):
+                  for inst in res.get('Instances', []):
+                      iid = inst['InstanceId']
+                      itype = inst['InstanceType']
+                      launch = inst['LaunchTime']
+                      uptime_hours = (now - launch).total_seconds() / 3600.0
+
+                      if mode == 'curfew':
+                          to_stop.append(iid)
+                          reasons.append(f"{iid} ({itype}): Tat tu dong theo gio gioi nghiem hang dem (uptime {uptime_hours:.2f}h)")
+                      elif itype not in ALLOWED_TYPES:
+                          to_stop.append(iid)
+                          reasons.append(f"{iid} ({itype}): KHONG NAM TRONG DANH SACH DUOC PHEP - tat khan cap!")
+                      elif uptime_hours >= MAX_HOURS:
+                          to_stop.append(iid)
+                          reasons.append(f"{iid} ({itype}): Vuot gioi han {MAX_HOURS}h/phien (uptime {uptime_hours:.2f}h)")
+
+              if to_stop:
+                  ec2.stop_instances(InstanceIds=to_stop)
+                  msg = "UE5 Cloud Cost Guardrail da TU DONG TAT cac may ao EC2 sau:\n\n" + "\n".join(reasons)
+                  sns.publish(
+                      TopicArn=TOPIC_ARN,
+                      Subject="[AWS Cost Guardrail] Da tu dong tat EC2 de bao ve ngan sach $0",
+                      Message=msg
+                  )
+              return {'mode': mode, 'stopped': to_stop}
+
+  SessionWatchdogRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${AWS::StackName}-SessionCheck30Min'
+      Description: Kiem tra moi 30 phut va tat EC2 neu chay qua MaxSessionHours hoac sai loai may.
+      ScheduleExpression: rate(30 minutes)
+      State: ENABLED
+      Targets:
+        - Id: SessionCheckTarget
+          Arn: !GetAtt UE5AutoShutdownWatchdog.Arn
+          Input: '{"mode": "session_check"}'
+
+  SessionWatchdogPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref UE5AutoShutdownWatchdog
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SessionWatchdogRule.Arn
+
+  NightlyCurfewRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub '${AWS::StackName}-NightlyCurfew'
+      Description: Tu dong tat toan bo EC2 hang dem theo gio gioi nghiem (mac dinh 23:30 GMT+7).
+      ScheduleExpression: !Ref CurfewCronUTC
+      State: ENABLED
+      Targets:
+        - Id: CurfewTarget
+          Arn: !GetAtt UE5AutoShutdownWatchdog.Arn
+          Input: '{"mode": "curfew"}'
+
+  NightlyCurfewPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref UE5AutoShutdownWatchdog
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt NightlyCurfewRule.Arn
+
+Outputs:
+  DeveloperIAMUser:
+    Description: Ten IAM User lam viec hang ngay (hay tao mat khau dang nhap + bat MFA cho User nay).
+    Value: !Ref UE5CloudDeveloperUser
+  AlertSNSTopic:
+    Description: SNS Topic canh bao (nho mo email va bam Confirm Subscription).
+    Value: !Ref CostAlertTopic
+  WatchdogLambdaName:
+    Description: Ten ham Lambda tu dong tat EC2 theo thoi gian thuc.
+    Value: !Ref UE5AutoShutdownWatchdog

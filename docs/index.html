@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MythForge Interactive — Project: Iron Staff (UE5 Action RPG)</title>
+  <meta name="description" content="MythForge Interactive is an independent game studio building Project: Iron Staff, a mythological dark-fantasy action RPG vertical slice powered by Unreal Engine 5 and cloud-native workflows." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav-wrap">
+    <div class="container nav">
+      <a href="#top" class="brand">
+        <span class="brand-mark">MF</span>
+        <span class="brand-text">MythForge Interactive</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#project">Project</a>
+        <a href="#tech">UE5 Tech</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-glow"></div>
+      <div class="container hero-content">
+        <div class="badge">IN ACTIVE DEVELOPMENT • UNREAL ENGINE 5 • CLOUD-NATIVE STUDIO</div>
+        <h1>Project: <span>Iron Staff</span></h1>
+        <p class="lead">
+          A mythological dark-fantasy action RPG vertical slice built by <strong>MythForge Interactive</strong> —
+          combining precision martial combat, dynamic boss encounters, and real-time next-gen visuals powered by Unreal Engine 5.
+        </p>
+        <div class="hero-actions">
+          <a href="#project" class="btn btn-primary">Explore the Vertical Slice</a>
+          <a href="#roadmap" class="btn btn-outline">12-Month Production Roadmap</a>
+        </div>
+        <div class="stats">
+          <div class="stat-card">
+            <span class="stat-value">UE5</span>
+            <span class="stat-label">Nanite &amp; Lumen Pipeline</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-value">60 FPS</span>
+            <span class="stat-label">Precision Combat Target</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-value">100%</span>
+            <span class="stat-label">Cloud-Native Workstation Dev</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="project" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">THE GAME</span>
+          <h2>High-Stakes Mythological Combat</h2>
+          <p>
+            Designed around tight melee responsiveness, stance-switching staff techniques, perfect-dodge counters,
+            and multi-phase guardian boss fights set in atmospheric ancient shrines.
+          </p>
+        </div>
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon">⚔️</div>
+            <h3>Fluid Martial Combat</h3>
+            <p>
+              Motion-matched animation blending, frame-accurate hitboxes, stamina management,
+              and high-risk perfect dodges that reward mastery over button mashing.
+            </p>
+          </article>
+          <article class="card">
+            <div class="card-icon">🐉</div>
+            <h3>Multi-Phase Boss AI</h3>
+            <p>
+              Driven by Unreal Engine StateTree and Behavior Trees — bosses adapt attack strings,
+              spacing, and elemental phase transitions dynamically to player positioning.
+            </p>
+          </article>
+          <article class="card">
+            <div class="card-icon">🏯</div>
+            <h3>Atmospheric Worldbuilding</h3>
+            <p>
+              Photogrammetry-inspired ancient stonework, volumetric fog, dynamic torchlight,
+              and spatialized cinematic audio crafted for deep immersion.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="tech" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">ENGINEERING &amp; INFRASTRUCTURE</span>
+          <h2>Built Cloud-First with Unreal Engine 5</h2>
+          <p>
+            MythForge Interactive pioneers a lean, cloud-native AAA prototyping architecture —
+            separating lightweight engineering from on-demand GPU workstations and automated CI/CD asset pipelines.
+          </p>
+        </div>
+        <div class="grid-2">
+          <div class="tech-box">
+            <h3>Core Engine Stack</h3>
+            <ul>
+              <li><strong>Unreal Engine 5 (C++ &amp; Blueprints):</strong> Gameplay Ability System (GAS), Motion Matching, Nanite virtualized geometry, and Lumen dynamic global illumination.</li>
+              <li><strong>Asset &amp; Animation Pipeline:</strong> Blender, MetaHuman, Fab/Quixel Megascans, Cascadeur physics-assisted animation, and FMOD interactive audio.</li>
+              <li><strong>Version Control:</strong> Distributed Git + Git LFS binary asset management via Azure DevOps &amp; GitHub.</li>
+            </ul>
+          </div>
+          <div class="tech-box">
+            <h3>Cloud Workstation &amp; Build Architecture</h3>
+            <ul>
+              <li><strong>On-Demand GPU Compute:</strong> AWS EC2 G5 workstations (NVIDIA A10G) streamed via Amazon DCV for high-fidelity viewport lighting, shading, and packaging.</li>
+              <li><strong>Automated Cost Governance:</strong> EventBridge + Lambda real-time session watchdogs, strict IAM guardrails, and EBS Snapshot hibernation.</li>
+              <li><strong>Target Platforms:</strong> PC (Windows / Steam) vertical slice build with controller &amp; keyboard/mouse support.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="roadmap" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">MILESTONES</span>
+          <h2>12-Month Vertical Slice Roadmap</h2>
+        </div>
+        <div class="timeline">
+          <div class="milestone">
+            <span class="phase">Q1 • Pre-Production</span>
+            <h4>Core Systems &amp; Cloud Infrastructure</h4>
+            <p>Game Design Document, combat mechanics specification, cloud GPU workstation automation, and version control pipeline.</p>
+          </div>
+          <div class="milestone">
+            <span class="phase">Q2 • Playable Greybox</span>
+            <h4>Combat Loop &amp; Boss Prototype</h4>
+            <p>Full C++ Gameplay Ability System implementation: combo chains, dodge/parry windows, stamina economy, and 2-phase boss AI.</p>
+          </div>
+          <div class="milestone">
+            <span class="phase">Q3 • Art &amp; Polish</span>
+            <h4>AAA Environment, VFX &amp; Audio</h4>
+            <p>Nanite/Lumen shrine arena, Niagara elemental combat VFX, MetaHuman &amp; custom armor shaders, and FMOD adaptive boss score.</p>
+          </div>
+          <div class="milestone">
+            <span class="phase">Q4 • Vertical Slice Release</span>
+            <h4>Playable Demo &amp; Grant / Publisher Pitch</h4>
+            <p>Optimized 15-minute playable vertical slice, 4K gameplay showcase trailer, Epic MegaGrants submission, and Steam demo launch.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact" class="section section-alt">
+      <div class="container contact-box">
+        <span class="eyebrow">STUDIO CONTACT</span>
+        <h2>Connect with MythForge Interactive</h2>
+        <p>
+          Independent game development studio focused on high-craft mythological action RPG experiences.
+          Open to technical partnerships, cloud startup programs, grants, and publisher inquiries.
+        </p>
+        <div class="contact-meta">
+          <div><strong>Studio:</strong> MythForge Interactive (Independent)</div>
+          <div><strong>Project Codename:</strong> Project: Iron Staff</div>
+          <div><strong>Location:</strong> Vietnam</div>
+          <div><strong>Status:</strong> Self-Funded / Bootstrapped</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>© 2026 MythForge Interactive. Built with Unreal Engine 5 &amp; Cloud-Native Workflows.</p>
+    </div>
+  </footer>
+</body>
+</html>

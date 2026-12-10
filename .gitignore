@@ -1,0 +1,26 @@
+# Unreal Engine 5 / Build Artifacts (never commit heavy binaries to GitHub)
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# Secrets & Cloud Credentials (NEVER COMMIT)
+.env
+*.pem
+*.ppk
+*credentials*
+*.key
+aws-secrets/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vs/
+.idea/
