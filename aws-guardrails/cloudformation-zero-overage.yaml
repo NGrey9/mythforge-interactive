@@ -12,16 +12,16 @@ Parameters:
     AllowedPattern: '^[^@]+@[^@]+\.[^@]+$'
   AnnualGrossCapUSD:
     Type: Number
-    Default: 800
-    MinValue: 50
-    MaxValue: 950
-    Description: Nguong khoa cung Gross Cost tren quy $1,000 AWS Activate Credits (khuyen nghi 800 USD de chua 200 USD vung dem chong Billing Lag).
+    Default: 80
+    MinValue: 10
+    MaxValue: 5000
+    Description: Nguong khoa cung Gross Cost tren quy Credits hien co (mac dinh 80 USD cho quy $100 hien tai; khi nhan duoc $1,000 AWS Activate thi Update stack len 800 USD).
   MonthlyGrossPacingUSD:
     Type: Number
-    Default: 70
-    MinValue: 10
-    MaxValue: 200
-    Description: Han muc chi tieu Gross moi thang (khuyen nghi 70 USD/thang cho lo trinh 12 thang).
+    Default: 15
+    MinValue: 5
+    MaxValue: 500
+    Description: Han muc chi tieu Gross moi thang (mac dinh 15 USD/thang cho quy $100; nang len 70 USD/thang khi co quy $1,000).
   MaxSessionHours:
     Type: Number
     Default: 3
@@ -190,6 +190,10 @@ Resources:
                 Action:
                   - iam:AttachUserPolicy
                   - iam:DetachUserPolicy
+                  - iam:AttachGroupPolicy
+                  - iam:DetachGroupPolicy
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
                   - ec2:StopInstances
                   - ec2:DescribeInstances
                 Resource: '*'
@@ -257,15 +261,15 @@ Resources:
       NotificationType: ACTUAL
       ExecutionRoleArn: !GetAtt BudgetsActionExecutionRole.Arn
       ActionThreshold:
-        ActionThresholdType: PERCENTAGE
-        ActionThresholdValue: 100
+        Type: PERCENTAGE
+        Value: 100
       Definition:
         IamActionDefinition:
           PolicyArn: !Ref UE5EmergencyFreezePolicy
           Users:
             - !Ref UE5CloudDeveloperUser
       Subscribers:
-        - SubscriptionType: EMAIL
+        - Type: EMAIL
           Address: !Ref AlertEmail
 
   MonthlyGrossPacingBudget:
@@ -363,15 +367,15 @@ Resources:
       NotificationType: ACTUAL
       ExecutionRoleArn: !GetAtt BudgetsActionExecutionRole.Arn
       ActionThreshold:
-        ActionThresholdType: ABSOLUTE_VALUE
-        ActionThresholdValue: 1
+        Type: PERCENTAGE
+        Value: 100
       Definition:
         IamActionDefinition:
           PolicyArn: !Ref UE5EmergencyFreezePolicy
           Users:
             - !Ref UE5CloudDeveloperUser
       Subscribers:
-        - SubscriptionType: EMAIL
+        - Type: EMAIL
           Address: !Ref AlertEmail
 
   # ============================================================================
