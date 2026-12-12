@@ -244,9 +244,9 @@ def setup_bodycam_compositor(
     glare_size: int = 9,
     lens_distort: float = 0.165,
     lens_dispersion: float = 0.015,
-    vignette_strength: float = 0.64,
-    saturation: float = 0.86,
-    grain_strength: float = 0.025,
+    vignette_strength: float = 0.44,
+    saturation: float = 0.88,
+    grain_strength: float = 0.0055,
 ) -> None:
     """
     [P0-10] True Reissad Bodycam 14mm Optical & CMOS Sensor Compositor (Blender 4.2 LTS):
@@ -320,13 +320,13 @@ def setup_bodycam_compositor(
     except Exception:
         pass
 
-    # 4. Deep Physical 4-Corner 14mm Lens-Hood / Bodycam Housing Vignette
+    # 4. Physical 4-Corner 14mm Lens-Hood / Bodycam Housing Vignette (preserves shadow readability!)
     n_mask = tree.nodes.new("CompositorNodeEllipseMask")
     n_mask.location = (-120, -340)
     n_mask.x = 0.5
     n_mask.y = 0.5
-    n_mask.width = 0.80
-    n_mask.height = 0.76
+    n_mask.width = 0.85
+    n_mask.height = 0.81
 
     n_blur = tree.nodes.new("CompositorNodeBlur")
     n_blur.location = (120, -340)
@@ -344,7 +344,7 @@ def setup_bodycam_compositor(
     links.new(n_blur.outputs["Image"], n_vig.inputs[2])
     img_sock = n_vig.outputs["Image"]
 
-    # 5. Gritty Selective Monochrome CMOS Shadow Micro-Grain (2.2%-2.8% ONLY in luminance < 0.35!)
+    # 5. Subtle Photographic Monochrome CMOS Shadow Micro-Grain (SOFT_LIGHT, ZERO TV-static salt & pepper!)
     if grain_strength > 1e-4:
         try:
             noise_tex = bpy.data.textures.get("P54_CMOS_ShadowNoise")
@@ -359,23 +359,21 @@ def setup_bodycam_compositor(
             n_bw.location = (120, -840)
             links.new(img_sock, n_bw.inputs["Image"])
 
-            # Shadow mask: 1.0 in mid-shadows (lum <= 0.14), fading smoothly to 0.0 above 0.36
             n_sh_hi = tree.nodes.new("CompositorNodeMapRange")
             n_sh_hi.location = (340, -780)
             n_sh_hi.use_clamp = True
-            n_sh_hi.inputs["From Min"].default_value = 0.06
-            n_sh_hi.inputs["From Max"].default_value = 0.36
+            n_sh_hi.inputs["From Min"].default_value = 0.04
+            n_sh_hi.inputs["From Max"].default_value = 0.34
             n_sh_hi.inputs["To Min"].default_value = 1.0
             n_sh_hi.inputs["To Max"].default_value = 0.0
             links.new(n_bw.outputs[0], n_sh_hi.inputs[0])
 
-            # Protect pure-black vignette bezel corners (< 0.015) from looking washed out
             n_sh_lo = tree.nodes.new("CompositorNodeMapRange")
             n_sh_lo.location = (340, -980)
             n_sh_lo.use_clamp = True
-            n_sh_lo.inputs["From Min"].default_value = 0.008
-            n_sh_lo.inputs["From Max"].default_value = 0.035
-            n_sh_lo.inputs["To Min"].default_value = 0.15
+            n_sh_lo.inputs["From Min"].default_value = 0.010
+            n_sh_lo.inputs["From Max"].default_value = 0.045
+            n_sh_lo.inputs["To Min"].default_value = 0.12
             n_sh_lo.inputs["To Max"].default_value = 1.0
             links.new(n_bw.outputs[0], n_sh_lo.inputs[0])
 
@@ -388,16 +386,13 @@ def setup_bodycam_compositor(
             n_gfac = tree.nodes.new("CompositorNodeMath")
             n_gfac.location = (700, -840)
             n_gfac.operation = "MULTIPLY"
-            n_gfac.inputs[1].default_value = grain_strength
+            # SOFT_LIGHT operates smoothly in linear color space without harsh white speckles
+            n_gfac.inputs[1].default_value = min(0.08, grain_strength * 10.0)
             links.new(n_mask_mul.outputs[0], n_gfac.inputs[0])
 
-            # Monochrome noise directly from CompositorNodeTexture Value socket (zero color polka dots!)
             n_grain = tree.nodes.new("CompositorNodeMixRGB")
             n_grain.location = (740, 0)
-            try:
-                n_grain.blend_type = "LINEAR_LIGHT"
-            except Exception:
-                n_grain.blend_type = "SOFT_LIGHT"
+            n_grain.blend_type = "SOFT_LIGHT"
             links.new(n_gfac.outputs[0], n_grain.inputs[0])
             links.new(img_sock, n_grain.inputs[1])
             links.new(n_tex.outputs["Value"], n_grain.inputs[2])
@@ -3348,33 +3343,28 @@ class HumanMeshLibrary:
                 rad_y = 0.039 + 0.002 * math.sin(t / 0.085 * math.pi)
                 rad_z = 0.035 + 0.002 * math.sin(t / 0.085 * math.pi)
             else:
-                # Step outward cleanly behind cuff band (+4mm gathered fabric step!)
-                bunch_step = 0.0055 * _smoothstep(0.085, 0.135, t)
-                rad_y = 0.040 + bunch_step + 0.022 * (t ** 0.82)
-                rad_z = 0.036 + bunch_step + 0.020 * (t ** 0.82)
+                # Subtle tailored gather behind cuff band (+2.4mm — realistic military khaki cotton, NOT lumpy caterpillar!)
+                bunch_step = 0.0024 * _smoothstep(0.085, 0.135, t)
+                rad_y = 0.039 + bunch_step + 0.019 * (t ** 0.85)
+                rad_z = 0.035 + bunch_step + 0.017 * (t ** 0.85)
 
-            # Deep asymmetric accordion cloth compression folds near wrist (t=0.10..0.42) & elbow (t=0.62..0.95)!
+            # Crisp realistic military cotton cloth compression folds near wrist & elbow (2.5-5mm depth)
             wrist_bunch = math.exp(-((t - 0.22) / 0.14) ** 2)
             elbow_bunch = math.exp(-((t - 0.78) / 0.20) ** 2)
-            fold_env = (0.35 + 0.95 * wrist_bunch + 0.85 * elbow_bunch) * _smoothstep(0.075, 0.125, t)
+            fold_env = (0.30 + 0.65 * wrist_bunch + 0.60 * elbow_bunch) * _smoothstep(0.075, 0.125, t)
 
             ring = []
             for k in range(n_seg):
                 a = 2.0 * math.pi * k / n_seg
-                # Gravity cloth drape: fabric hangs looser beneath (-ax_up) and pulls tighter across top bone
-                drape = 0.0065 * max(0.0, -math.sin(a)) * _smoothstep(0.08, 0.28, t)
-                # Pinched sharp-ridge transverse accordion creases (6-14mm depth!)
-                f1 = math.sin(t * 34.0 + 0.65 * math.sin(a * 2.0 + arm_phase) + a * 0.8 * side_s)
-                f2 = math.cos(t * 58.0 - a * 2.0 + 1.3 * math.cos(a + arm_phase))
-                # Skew positive ridges vs pinched valleys so folds look like real heavy cotton creases
-                crease_major = 0.0095 * (math.copysign(abs(f1) ** 0.75, f1))
-                crease_minor = 0.0042 * (math.copysign(abs(f2) ** 0.85, f2))
-                # Diagonal tension folds spiraling up the forearm
-                diag = 0.0038 * math.sin(t * 21.0 + a * 3.0 * side_s + arm_phase)
-                # Raised vertical forearm stitched seam along underside + stitched cuff hem ridge
+                drape = 0.0030 * max(0.0, -math.sin(a)) * _smoothstep(0.08, 0.28, t)
+                f1 = math.sin(t * 38.0 + 0.55 * math.sin(a * 2.0 + arm_phase) + a * 0.8 * side_s)
+                f2 = math.cos(t * 64.0 - a * 2.0 + 1.2 * math.cos(a + arm_phase))
+                crease_major = 0.0036 * (math.copysign(abs(f1) ** 0.78, f1))
+                crease_minor = 0.0018 * (math.copysign(abs(f2) ** 0.85, f2))
+                diag = 0.0016 * math.sin(t * 24.0 + a * 3.0 * side_s + arm_phase)
                 seam_dist = abs(((a + math.pi * 0.55) % (2.0 * math.pi)) - math.pi)
-                vert_seam = 0.0028 * math.exp(-((seam_dist) / 0.12) ** 2)
-                cuff_stitch = 0.0024 * math.exp(-((t - 0.082) / 0.012) ** 2)
+                vert_seam = 0.0018 * math.exp(-((seam_dist) / 0.12) ** 2)
+                cuff_stitch = 0.0016 * math.exp(-((t - 0.082) / 0.012) ** 2)
 
                 total_disp = (crease_major + crease_minor + diag) * fold_env + drape + vert_seam + cuff_stitch
                 ry = rad_y + total_disp
@@ -4416,23 +4406,31 @@ def build_stepped_brick_wall_breach(
             brick_edge_spots.append((xl, 0.5 * (z0 + z1), -1))
             brick_edge_spots.append((xr, 0.5 * (z0 + z1), +1))
 
-    # Organically stepped/chipped uneven bottom sill (ZERO ruler-straight flat bottom line!)
-    sill_x0 = right_pts[0][0]
-    sill_x1 = left_pts[0][0]
+    # Organically stepped/chipped uneven bottom sill — STRICTLY non-self-intersecting monotonic polygon!
+    # right_pts[0] is bottom-right (xr, breach_z_bot); left_pts[0] is bottom-left (xl, breach_z_bot).
+    # Place interior sill vertices strictly between xr-0.05 and xl+0.05 so ZERO coincident/overlapping edges occur!
+    sill_x0 = right_pts[0][0] - 0.05
+    sill_x1 = left_pts[0][0] + 0.05
     sill_pts: List[Tuple[float, float]] = []
-    n_sill = 7
-    for si in range(n_sill):
-        t0 = si / float(n_sill)
-        t1 = (si + 1) / float(n_sill)
-        sx0 = sill_x0 + (sill_x1 - sill_x0) * t0
-        sx1 = sill_x0 + (sill_x1 - sill_x0) * t1
-        # Dip middle of sill down by 1-2 broken brick courses organically
-        mid_dip = -step_z * (1.2 if 2 <= si <= 4 else 0.0) + rng.uniform(-0.022, 0.026)
-        sz_sill = breach_z_bot + mid_dip
-        sill_pts.append((sx0, sz_sill))
-        sill_pts.append((sx1, sz_sill))
+    if sill_x0 > sill_x1 + 0.08:
+        n_sill = 5
+        for si in range(n_sill):
+            t_mid = (si + 0.5) / float(n_sill)
+            sx = sill_x0 + (sill_x1 - sill_x0) * t_mid
+            mid_dip = -step_z * (1.1 if 1 <= si <= 3 else 0.35) + rng.uniform(-0.015, 0.012)
+            sz_sill = breach_z_bot + mid_dip
+            sill_pts.append((sx, sz_sill))
 
     pts_2d = left_pts + list(reversed(right_pts)) + sill_pts
+    # Deduplicate any consecutive near-identical vertices so EXACT boolean cutter is 100% manifold!
+    clean_pts: List[Tuple[float, float]] = []
+    for pt in pts_2d:
+        if not clean_pts or math.hypot(pt[0] - clean_pts[-1][0], pt[1] - clean_pts[-1][1]) > 0.004:
+            clean_pts.append(pt)
+    if len(clean_pts) > 3 and math.hypot(clean_pts[0][0] - clean_pts[-1][0], clean_pts[0][1] - clean_pts[-1][1]) <= 0.004:
+        clean_pts.pop()
+    pts_2d = clean_pts
+
     bm_cut = bmesh.new()
     ring_f = [bm_cut.verts.new((px, by - depth * 0.5, pz)) for px, pz in pts_2d]
     ring_b = [bm_cut.verts.new((px, by + depth * 0.5, pz)) for px, pz in pts_2d]
@@ -4447,12 +4445,21 @@ def build_stepped_brick_wall_breach(
     cutter = _link_bmesh_object(bm_cut, f"_Cutter_{name}", smooth=False)
     bpy.context.view_layer.update()
 
+    pre_polys = len(wall.data.polygons)
     mod_bool = wall.modifiers.new("SteppedBrickBool", "BOOLEAN")
     mod_bool.operation = "DIFFERENCE"
     mod_bool.solver = "EXACT"
     mod_bool.object = cutter
 
     _bake_modifiers_headless(wall)
+    # Safety check: if EXACT solver ever skipped cutting, immediately re-cut with FAST solver!
+    if len(wall.data.polygons) <= pre_polys + 4:
+        log(f"WARN: SteppedBrickBool EXACT produced {len(wall.data.polygons)} polys (pre={pre_polys}) — applying FAST fallback!")
+        mod_fb = wall.modifiers.new("SteppedBrickBoolFast", "BOOLEAN")
+        mod_fb.operation = "DIFFERENCE"
+        mod_fb.solver = "FAST"
+        mod_fb.object = cutter
+        _bake_modifiers_headless(wall)
     bpy.data.objects.remove(cutter, do_unlink=True)
 
     wall.data.materials.append(mat_exposed_brick)
@@ -6193,11 +6200,12 @@ def build_shot1_hill_a1_bunker_dawn(
         "red_laterite_soil_stones",
         uv_scale=(0.28, 0.28, 0.28),
         box_proj=True,
-        disp_scale=0.055,
-        rough_scale=0.78,
-        wet_puddles=0.58,
+        disp_scale=0.048,
+        rough_scale=0.80,
+        albedo_tint=(0.94, 0.56, 0.38),
+        wet_puddles=0.28,
         puddle_noise_scale=0.35,
-        puddle_threshold=0.52,
+        puddle_threshold=0.58,
     )
     mat_distant_ridge = mats.make_pbr(
         "Mat_MuongThanh_MistyRidge",
@@ -6343,10 +6351,10 @@ def build_shot1_hill_a1_bunker_dawn(
                 else:
                     rim = math.sin((u - 1.0) / 0.45 * math.pi)
                     z += cr_d * 0.25 * rim * apron
-        # Raised shattered-earth mound on left-third golden ratio for Goc Cay Da Cut!
-        d_banyan = math.hypot(x - (-1.18), y - 6.4)
+        # Subtle crater-lip earth rise on left-third for Goc Cay Da Cut (never walls off Hill A1 crest!)
+        d_banyan = math.hypot(x - (-1.22), y - 6.3)
         if d_banyan < 2.2:
-            z += 0.42 * math.exp(-((d_banyan / 1.15) ** 2))
+            z += 0.16 * math.exp(-((d_banyan / 1.15) ** 2))
         z += (
             0.28 * math.sin(x * 0.24 + y * 0.16)
             + 0.14 * math.cos(x * 0.55 - y * 0.42)
@@ -6495,32 +6503,23 @@ def build_shot1_hill_a1_bunker_dawn(
             0.0,
         )
 
-    # 6. [P1-2] Hero Exterior Landmarks: Unmistakable Charred Goc Cay Da Cut at Left-Third Golden Ratio (-1.18, 6.4)!
-    stump_x, stump_y = -1.18, 6.40
+    # 6. [P1-2] Hero Exterior Landmarks: 100% Organic Photogrammetry Charred Goc Cay Da Cut (ZERO straight pipe cylinders!)
+    stump_x, stump_y = -1.24, 6.20
     stump_z = _hill_a1_z(stump_x, stump_y)
-    stump_objs = lib.place("tree_stump_01", (stump_x, stump_y, stump_z), (4.0, -5.0, 32.0), scale=(1.85, 1.85, 2.85), material_override=mat_charred_banyan, tag_prefix="GocCayDaCut")
-    ground_obj_to_z(stump_objs, stump_z - 0.12)
-    root_objs = lib.place("root_cluster_01", (stump_x + 0.10, stump_y - 0.45, stump_z), (0.0, 6.0, -25.0), scale=1.65, material_override=mat_charred_banyan, tag_prefix="GocCayDaCut")
-    ground_obj_to_z(root_objs, stump_z - 0.08)
-
-    # Sculpted jagged artillery-shattered charred Banyan upper trunk & splintered boughs rising to z=2.75m!
-    bm_ban = bmesh.new()
-    base_v = Vector((stump_x, stump_y, stump_z - 0.10))
-    boughs = [
-        ([base_v, base_v + Vector((0.06, 0.05, 1.15)), base_v + Vector((0.28, 0.12, 2.15)), base_v + Vector((0.46, 0.08, 2.68))], 0.18),
-        ([base_v + Vector((-0.08, -0.04, 0.85)), base_v + Vector((-0.44, 0.06, 1.72)), base_v + Vector((-0.78, 0.14, 2.28))], 0.12),
-        ([base_v + Vector((0.04, -0.05, 1.05)), base_v + Vector((0.52, -0.18, 1.58)), base_v + Vector((0.82, -0.22, 1.82))], 0.09),
-    ]
-    for pts_b, r0 in boughs:
-        _add_bent_rod_to_bmesh(bm_ban, pts_b, radius=r0, segs=8)
-    _link_bmesh_object(bm_ban, "GocCayDaCut_ShatteredLimbs", mat=mat_charred_banyan, smooth=True, box_uv_scale=1.2)
+    stump_objs = lib.place("tree_stump_01", (stump_x, stump_y, stump_z), (6.0, -7.0, 28.0), scale=(1.75, 1.75, 2.55), material_override=mat_charred_banyan, tag_prefix="GocCayDaCut")
+    ground_obj_to_z(stump_objs, stump_z - 0.14)
+    root_objs = lib.place("root_cluster_01", (stump_x + 0.16, stump_y - 0.42, stump_z), (4.0, 8.0, -25.0), scale=1.55, material_override=mat_charred_banyan, tag_prefix="GocCayDaCut")
+    ground_obj_to_z(root_objs, stump_z - 0.10)
+    # Second organic charred root/trunk cluster stacked naturally at angle (100% scanned bark, zero synthetic tubes!)
+    stump2_objs = lib.place("tree_stump_01", (stump_x - 0.34, stump_y + 0.35, stump_z), (14.0, 12.0, 142.0), scale=(1.15, 1.15, 1.90), material_override=mat_charred_banyan, tag_prefix="GocCayDaCut2")
+    ground_obj_to_z(stump2_objs, stump_z - 0.10)
 
     ground_obj_to_z(lib.place("boulder_01", (2.6, 8.2, _hill_a1_z(2.6, 8.2)), (0, 0, 42.0), scale=0.92, tag_prefix="HillA1"), _hill_a1_z(2.6, 8.2) - 0.05)
 
-    # Crisp backlit crimson 5-star Vietnam Flag rippling on dark flagpole in right-upper doorway!
-    flag_x, flag_y = 0.94, 8.80
-    flag_z = _hill_a1_z(flag_x, flag_y) + 0.10
-    build_vietnam_flag_on_pole((flag_x, flag_y, flag_z), pole_height=2.62, mat_flag=mat_flag, mat_wood=mat_wood_pole, wind_yaw_deg=172.0)
+    # Crisp backlit crimson 5-star Vietnam Flag flying HIGH & 100% UNOBSTRUCTED above Hill A1 ridge!
+    flag_x, flag_y = 0.72, 8.50
+    flag_z = _hill_a1_z(flag_x, flag_y) + 0.35
+    build_vietnam_flag_on_pole((flag_x, flag_y, flag_z), pole_height=3.35, mat_flag=mat_flag, mat_wood=mat_wood_pole, wind_yaw_deg=172.0)
 
     # [P0-3] REAL KNEELING 3/4-Profile Viet Minh 1954 Ally crouched low behind right sandbags aiming up Hill A1!
     ally_x, ally_y = 0.72, 5.05
@@ -6594,22 +6593,22 @@ def build_shot1_hill_a1_bunker_dawn(
     )
     add_light(
         "Bunker_SkyBounce_Fill", "AREA", (-0.10, 1.05, 1.25),
-        energy=125.0, color=(0.76, 0.86, 1.0), look_at=(-0.15, -3.5, 1.10),
-        size_x=1.75, size_y=2.00, visible_camera=False,
+        energy=210.0, color=(0.78, 0.87, 1.0), look_at=(-0.15, -3.5, 1.10),
+        size_x=1.80, size_y=2.05, visible_camera=False,
     )
     add_light(
         "Bunker_InteriorAmbient_Soft", "AREA", (0.25, -2.2, 2.30),
-        energy=36.0, color=(0.76, 0.82, 0.90), look_at=(0.6, -0.8, 0.55),
-        size_x=2.6, size_y=1.9, visible_camera=False,
+        energy=72.0, color=(0.78, 0.84, 0.92), look_at=(0.5, -0.8, 0.65),
+        size_x=2.8, size_y=2.1, visible_camera=False,
     )
     add_volumetric_atmosphere(
         "Vol_BunkerDoorwayMist",
         center=(0.0, 8.0, 3.2),
         size=(20.0, 24.0, 8.5),
-        density=0.0062,
+        density=0.0052,
         anisotropy=0.72,
         color=(0.86, 0.90, 0.96),
-        noise_variation=0.32,
+        noise_variation=0.30,
     )
 
     # 8. [P0-2][P0-10] 14mm f/5.0 Bodycam Camera + Matte Creased 1P Arms + True Bodycam Optics!
@@ -6626,12 +6625,12 @@ def build_shot1_hill_a1_bunker_dawn(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-9.2, pitch_deg=-2.2, roll_deg=-11.0,
-        sleeve_rgb=(0.20, 0.22, 0.14), wet_rain=True,
+        sleeve_rgb=(0.24, 0.26, 0.17), wet_rain=True,
     )
     setup_bodycam_compositor(
-        scene, glare_threshold=0.95, glare_mix=-0.42, glare_size=9,
-        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.64,
-        saturation=0.86, grain_strength=0.025,
+        scene, glare_threshold=0.98, glare_mix=-0.46, glare_size=8,
+        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.44,
+        saturation=0.88, grain_strength=0.0055,
     )
 
     return {"hdri": hdri_used, "glb_name": "hill_a1_bunker_v2.glb", "grounding_audit": grounding_records}
@@ -6983,25 +6982,25 @@ def build_shot2_hill_a1_night_trench(
     )
     add_light(
         "Trench_StormRim_Cool", "SUN", (-12.0, 16.0, 22.0),
-        energy=0.68, color=(0.45, 0.62, 0.96), look_at=(0.0, 4.0, 0.5), sun_angle_deg=6.0,
+        energy=1.05, color=(0.48, 0.65, 0.98), look_at=(0.0, 4.0, 0.5), sun_angle_deg=6.0,
     )
     add_volumetric_atmosphere(
         "Vol_TrenchRainMist",
         center=(0.0, 9.0, 4.8),
         size=(24.0, 34.0, 15.0),
-        density=0.0095,
+        density=0.0085,
         anisotropy=0.72,
         color=(0.44, 0.56, 0.76),
-        noise_variation=0.32,
+        noise_variation=0.30,
     )
     add_rain_streaks(
         "Trench_MonsoonRainStreaks",
         bounds_min=(-2.6, -1.2, 0.35),
         bounds_max=(3.6, 14.0, 5.2),
-        count=380,
+        count=340,
         mat_rain=mat_rain,
         wind_tilt_deg=(11.0, -8.5),
-        seed=195406,
+        seed=195408,
     )
 
     # 7. [P0-2][P0-10] 14mm f/5.0 Bodycam Camera + Matte Creased 1P Arms + True Bodycam Optics!
@@ -7018,12 +7017,12 @@ def build_shot2_hill_a1_night_trench(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-9.0, pitch_deg=-2.4, roll_deg=-10.8,
-        sleeve_rgb=(0.19, 0.22, 0.13), wet_rain=True,
+        sleeve_rgb=(0.24, 0.27, 0.17), wet_rain=True,
     )
     setup_bodycam_compositor(
-        scene, glare_threshold=1.02, glare_mix=-0.46, glare_size=8,
-        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.64,
-        saturation=0.86, grain_strength=0.026,
+        scene, glare_threshold=1.05, glare_mix=-0.48, glare_size=8,
+        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.44,
+        saturation=0.88, grain_strength=0.0055,
     )
 
     return {"hdri": hdri_used, "glb_name": "hill_a1_trench_v2.glb", "grounding_audit": grounding_records}
@@ -7367,31 +7366,31 @@ def _build_hanoi_1946_street_core(
     ground_obj_to_z(cab_objs, 0.005)
     weather_prop_materials(cab_objs, albedo_mult=(0.44, 0.39, 0.35), min_roughness=0.78, coat_weight=0.0, tag_suffix="CharCab")
 
-    # [P0-5] Topple chinese_commode firmly flat onto its back/side (rot=(86, 4, -32), scale=0.78, matte smoke-charred!)
-    commode_objs = lib.place("chinese_commode", (2.15, 2.95, 0.05), (86.0, 4.0, -32.0), scale=0.78, tag_prefix="Barricade")
+    # [P0-5] Topple chinese_commode firmly flat onto its back/side, shifted right so M8 Greyhound sightline stays 100% open!
+    commode_objs = lib.place("chinese_commode", (2.82, 2.95, 0.05), (86.0, 4.0, -32.0), scale=0.74, tag_prefix="Barricade")
     ground_obj_to_z(commode_objs, 0.005)
     weather_prop_materials(commode_objs, albedo_mult=(0.40, 0.35, 0.31), min_roughness=0.80, coat_weight=0.0, tag_suffix="CharCommode")
     audit_grounding(grounding_records, "Hanoi_Barricade_Commode", commode_objs, 0.005)
 
-    tbl_objs = lib.place("WoodenTable_03", (-0.65, 2.85, 0.05), (76.0, -10.0, 18.0), scale=1.02, tag_prefix="Barricade")
+    tbl_objs = lib.place("WoodenTable_03", (-0.85, 2.85, 0.05), (76.0, -10.0, 18.0), scale=0.96, tag_prefix="Barricade")
     ground_obj_to_z(tbl_objs, 0.005)
     weather_prop_materials(tbl_objs, albedo_mult=(0.45, 0.40, 0.36), min_roughness=0.78, coat_weight=0.0, tag_suffix="CharTable")
 
-    arm_objs = lib.place("chinese_armchair", (1.15, 2.15, 0.05), (82.0, 14.0, -48.0), scale=0.96, tag_prefix="Barricade")
+    arm_objs = lib.place("chinese_armchair", (1.65, 2.25, 0.05), (82.0, 14.0, -48.0), scale=0.92, tag_prefix="Barricade")
     ground_obj_to_z(arm_objs, 0.005)
     weather_prop_materials(arm_objs, albedo_mult=(0.42, 0.37, 0.32), min_roughness=0.78, coat_weight=0.0, tag_suffix="CharChair")
 
     ground_obj_to_z(lib.place("wooden_ladder", (-1.78, 1.72, 0.05), (22.0, 10.0, 48.0), scale=1.02, tag_prefix="Barricade"), 0.005)
-    ground_obj_to_z(lib.place("Barrel_01", (3.35, 1.95, 0.05), (90.0, 0.0, 32.0), scale=1.0, material_override=mat_rusted_drum, tag_prefix="Barricade"), 0.005)
+    ground_obj_to_z(lib.place("Barrel_01", (3.55, 1.95, 0.05), (90.0, 0.0, 32.0), scale=1.0, material_override=mat_rusted_drum, tag_prefix="Barricade"), 0.005)
     ground_obj_to_z(lib.place("Barrel_01", (-3.75, 2.65, 0.05), (0.0, 0.0, 12.0), scale=1.0, material_override=mat_rusted_drum, tag_prefix="Barricade"), 0.005)
     ground_obj_to_z(lib.place("wooden_military_crate", (-3.15, 0.65, 0.05), (0.0, 0.0, 22.0), scale=0.95, tag_prefix="Barricade"), 0.005)
     ground_obj_to_z(lib.place("ammo_box", (-2.70, 0.15, 0.05), (0.0, 0.0, -15.0), scale=1.0, tag_prefix="Barricade"), 0.005)
 
     place_draped_sandbag_wall(
-        lib, mat_sandbag, (-4.3, 1.4, 0.01), (-0.8, 1.85, 0.01), tiers=4, curve_bulge=0.2, seed=19461, tag="HanoiSandbags_L"
+        lib, mat_sandbag, (-4.3, 1.4, 0.01), (-0.95, 1.85, 0.01), tiers=4, curve_bulge=0.2, seed=19461, tag="HanoiSandbags_L"
     )
     place_draped_sandbag_wall(
-        lib, mat_sandbag, (0.95, 2.45, 0.01), (4.2, 1.85, 0.01), tiers=4, curve_bulge=-0.18, seed=19462, tag="HanoiSandbags_R"
+        lib, mat_sandbag, (1.45, 2.55, 0.01), (4.3, 1.95, 0.01), tiers=3, curve_bulge=-0.16, seed=19462, tag="HanoiSandbags_R"
     )
 
     # [P0-6] REAL Burning Barricade Timbers + Translucent Licking Flames + Rising Dark Volumetric Smoke Column!
@@ -7440,16 +7439,16 @@ def _build_hanoi_1946_street_core(
     )
     # [P1-4] Warm road-reflection bounce lifting left foreground barricade & crouched Tu Ve out of pitch black!
     add_light(
-        "Barricade_LeftBounce", "POINT", (-1.65, -0.35, 0.85),
-        energy=90.0, color=(1.0, 0.54, 0.22), radius=0.65, visible_camera=False,
+        "Barricade_LeftBounce", "POINT", (-1.65, -0.35, 0.95),
+        energy=210.0, color=(1.0, 0.56, 0.24), radius=0.75, visible_camera=False,
     )
     add_light(
         "DistantStreetFire_Rim", "POINT", (-2.2, 19.5, 1.65),
-        energy=1450.0, color=(1.0, 0.42, 0.12), radius=0.50,
+        energy=1550.0, color=(1.0, 0.44, 0.14), radius=0.50,
     )
     add_light(
         "Hanoi_MoonRain_Rim", "SUN", (-14.0, 18.0, 24.0),
-        energy=0.60, color=(0.48, 0.64, 1.0), look_at=(0.0, 8.0, 0.5), sun_angle_deg=5.0,
+        energy=0.95, color=(0.52, 0.68, 1.0), look_at=(0.0, 8.0, 0.5), sun_angle_deg=5.0,
     )
 
     for di in range(32):
@@ -7581,8 +7580,8 @@ def build_shot3_hanoi_1946_blackout_street(
     lib: PhotogrammetryLibrary,
     humans: HumanMeshLibrary,
 ) -> Dict[str, Any]:
-    log("=== Building Shot 3: Hanoi 20:03 Dec 19, 1946 Pho Hang Dao Blackout Street (Loop V2-3) ===")
-    scene.view_settings.exposure = 0.22
+    log("=== Building Shot 3: Hanoi 20:03 Dec 19, 1946 Pho Hang Dao Blackout Street (Loop V2-4) ===")
+    scene.view_settings.exposure = 0.58
     info = _build_hanoi_1946_street_core(scene, cache, mats, lib, humans, skip_left_bay_near_camera=False)
 
     cam = create_bodycam_camera(
@@ -7598,12 +7597,12 @@ def build_shot3_hanoi_1946_blackout_street(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-8.8, pitch_deg=-2.4, roll_deg=-10.8,
-        sleeve_rgb=(0.22, 0.20, 0.16), wet_rain=True,
+        sleeve_rgb=(0.25, 0.23, 0.18), wet_rain=True,
     )
     setup_bodycam_compositor(
-        scene, glare_threshold=1.02, glare_mix=-0.46, glare_size=8,
-        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.64,
-        saturation=0.86, grain_strength=0.026,
+        scene, glare_threshold=1.05, glare_mix=-0.48, glare_size=8,
+        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.44,
+        saturation=0.88, grain_strength=0.0055,
     )
 
     return {"hdri": info["hdri"], "glb_name": "hanoi_1946_v2.glb", "grounding_audit": info.get("grounding_audit", [])}
@@ -7708,13 +7707,11 @@ def build_shot4_hanoi_1946_wall_breach(
     build_subdivided_slab("Room_WinPierN", (wx, -0.40, 1.70), (0.28, 0.80, 1.44), (2, 3, 5), mat_room_wall, noise_amp=0.010, seed=408)
 
     # [P0-8] Complete Dark Weathered French Colonial INTERIOR Wooden Window Frame, Sill, Jambs & Casement Mullions!
-    # Interior projecting wooden window sill (7cm proud into room!)
-    build_subdivided_slab("Room_WinInteriorSill", (wx - 0.04, -1.55, 1.00), (0.39, 1.68, 0.068), (2, 6, 1), mat_win_frame, noise_amp=0.003, seed=411)
-    # Top head jamb + interior architrave lintel casing
-    build_subdivided_slab("Room_WinInteriorHead", (wx - 0.02, -1.55, 2.39), (0.34, 1.68, 0.085), (2, 6, 1), mat_win_frame, noise_amp=0.003, seed=412)
-    # Left (South) & Right (North) molded vertical timber jambs + interior casing trim
-    build_subdivided_slab("Room_WinInteriorJamb_S", (wx - 0.02, -2.31, 1.70), (0.34, 0.095, 1.42), (2, 1, 6), mat_win_frame, noise_amp=0.003, seed=413)
-    build_subdivided_slab("Room_WinInteriorJamb_N", (wx - 0.02, -0.79, 1.70), (0.34, 0.095, 1.42), (2, 1, 6), mat_win_frame, noise_amp=0.003, seed=414)
+    # Fully wraps wall reveal thickness (size_x=0.38) so ZERO raw pink-lit plaster stripe shows inside the dark timber frame!
+    build_subdivided_slab("Room_WinInteriorSill", (wx - 0.03, -1.55, 1.00), (0.42, 1.72, 0.075), (2, 6, 1), mat_win_frame, noise_amp=0.003, seed=411)
+    build_subdivided_slab("Room_WinInteriorHead", (wx - 0.01, -1.55, 2.39), (0.38, 1.72, 0.095), (2, 6, 1), mat_win_frame, noise_amp=0.003, seed=412)
+    build_subdivided_slab("Room_WinInteriorJamb_S", (wx - 0.01, -2.30, 1.70), (0.38, 0.105, 1.46), (2, 1, 6), mat_win_frame, noise_amp=0.003, seed=413)
+    build_subdivided_slab("Room_WinInteriorJamb_N", (wx - 0.01, -0.80, 1.70), (0.38, 0.105, 1.46), (2, 1, 6), mat_win_frame, noise_amp=0.003, seed=414)
     # Swung-inward interior wooden colonial casement sash with glazing mullions (framing street view authentically!)
     bm_sash = bmesh.new()
     sash_w, sash_h = 0.68, 1.30
@@ -7832,12 +7829,12 @@ def build_shot4_hanoi_1946_wall_breach(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-9.0, pitch_deg=-2.2, roll_deg=-11.0,
-        sleeve_rgb=(0.22, 0.20, 0.16), wet_rain=False,
+        sleeve_rgb=(0.25, 0.23, 0.18), wet_rain=False,
     )
     setup_bodycam_compositor(
-        scene, glare_threshold=0.95, glare_mix=-0.42, glare_size=9,
-        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.64,
-        saturation=0.86, grain_strength=0.025,
+        scene, glare_threshold=0.98, glare_mix=-0.46, glare_size=8,
+        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.44,
+        saturation=0.88, grain_strength=0.0055,
     )
 
     return {"hdri": info["hdri"], "glb_name": None, "grounding_audit": grounding_records}
