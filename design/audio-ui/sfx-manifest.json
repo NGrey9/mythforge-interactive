@@ -485,6 +485,7 @@
         "reload_empty": "event:/Weapons/WPN_MAS36/ReloadClip",
         "reload_tactical": "event:/Weapons/WPN_MAS36/ReloadSingle",
         "reload_stripper_clip": "event:/Weapons/WPN_MAS36/Reload_Clip",
+        "diegetic_ammo_check": "event:/Weapons/WPN_MAS36/AmmoCheck",
         "dry_fire": "event:/Weapons/WPN_MAS36/DryFire",
         "shell_drop": "event:/Weapons/Shared/ShellDrop_Rifle"
       },
@@ -542,6 +543,446 @@
         "bounce": "event:/Weapons/WPN_OF37_ThuPhao/Bounce",
         "bounce_impact": "event:/Weapons/WPN_OF37_ThuPhao/Bounce_Impact",
         "diegetic_pouch_check": "event:/Weapons/WPN_OF37_ThuPhao/AmmoCheck"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_StenMkII",
+      "display_name": "Sten Mk II Submachine Gun",
+      "caliber": "9x19mm",
+      "muzzle_velocity_mps": 365,
+      "loudness_db_spl_1m": 153.0,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_StenMkII/Fire",
+      "metasound_asset": "/Game/Audio/MetaSounds/Weapons/MSS_WPN_StenMkII_Fire.MSS_WPN_StenMkII_Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.32,
+        "indoor": 0.58
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 5],
+          "description": "Rattling stamped-tube 500 RPM open-bolt clack + left-side 32-rd magazine spring rattle",
+          "legal_source": "Sonniss GDC Free (SMG Mechanical Foley) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 28],
+          "description": "Tight raw 9mm crack (850 Hz - 4.2 kHz, 16 ms transient)",
+          "legal_source": "Sonniss GDC Free (9mm SMG Transients) + Audacity Layering"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.45, 0.72],
+          "description": "High-flutter Hanoi 1946 colonial brick tube-house slapback (RT60 = 0.65s)",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Room IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [1.1, 1.7],
+          "description": "Wet colonial boulevard masonry bounce fading past 75 m",
+          "legal_source": "Sonniss GDC Free (Exterior Urban SMG Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [65, 130],
+          "description": "Compact shoulder thud calibrated for rapid 500 RPM close-quarters bursts",
+          "legal_source": "Procedural (Vital Free + Audacity Sub-Punch Synthesis)"
+        }
+      },
+      "secondary_events": {
+        "reload_empty": "event:/Weapons/WPN_StenMkII/ReloadEmpty",
+        "reload_tactical": "event:/Weapons/WPN_StenMkII/ReloadTactical",
+        "diegetic_ammo_check": "event:/Weapons/WPN_StenMkII/AmmoCheck",
+        "fire_mode_switch": "event:/Weapons/WPN_StenMkII/FireModeSwitch",
+        "dry_fire": "event:/Weapons/WPN_StenMkII/DryFire",
+        "equip_foley": "event:/Weapons/WPN_StenMkII/Equip",
+        "shell_drop": "event:/Weapons/Shared/CasingBounce_ColonialBrick"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_FM2429_LMG",
+      "display_name": "MAC M1924/29 Light Machine Gun (FM 24/29)",
+      "caliber": "7.5x54mm",
+      "muzzle_velocity_mps": 820,
+      "loudness_db_spl_1m": 165.0,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_FM2429_LMG/Fire",
+      "metasound_asset": "/Game/Audio/MetaSounds/Weapons/MSS_WPN_FM2429_LMG_Fire.MSS_WPN_FM2429_LMG_Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.68,
+        "indoor": 0.92
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 6],
+          "description": "Heavy 9.1 kg open-bolt receiver slam at 500 RPM + top-mounted 25-rd mag latch clatter",
+          "legal_source": "Sonniss GDC Free (LMG Heavy Mechanical Foley) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 50],
+          "description": "Sustained full-power 7.5x54mm pressure hammer driving chest-mic soft-clipper",
+          "legal_source": "Sonniss GDC Free (Full-Power LMG Transients) + Audacity"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.50, 1.05],
+          "description": "Overpowering indoor masonry/timber resonance signaling heavy suppression fire",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Room IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [2.4, 3.5],
+          "description": "Rolling karst-gorge and valley ridge automatic rifle thunder",
+          "legal_source": "Sonniss GDC Free (Exterior Valley Rifle/LMG Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [40, 110],
+          "description": "Heavy rhythmic chest & bipod vibration driving suppression dread",
+          "legal_source": "Procedural (Vital Free + Audacity Sub-Punch Synthesis)"
+        }
+      },
+      "secondary_events": {
+        "reload_empty": "event:/Weapons/WPN_FM2429_LMG/ReloadEmpty",
+        "reload_tactical": "event:/Weapons/WPN_FM2429_LMG/ReloadTactical",
+        "diegetic_ammo_check": "event:/Weapons/WPN_FM2429_LMG/AmmoCheck",
+        "bipod_deploy": "event:/Weapons/WPN_FM2429_LMG/BipodDeploy",
+        "dry_fire": "event:/Weapons/WPN_FM2429_LMG/DryFire",
+        "equip_foley": "event:/Weapons/WPN_FM2429_LMG/Equip",
+        "shell_drop": "event:/Weapons/Shared/CasingBounce_Wood"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_M1Carbine",
+      "display_name": "M1 Carbine (.30 Carbine)",
+      "caliber": "7.62x33mm",
+      "muzzle_velocity_mps": 607,
+      "loudness_db_spl_1m": 156.0,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_M1Carbine/Fire",
+      "metasound_asset": "/Game/Audio/MetaSounds/Weapons/MSS_WPN_M1Carbine_Fire.MSS_WPN_M1Carbine_Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.42,
+        "indoor": 0.68
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 5],
+          "description": "Snappy short-stroke piston & light steel slide clack + crisp 15-rd mag latch",
+          "legal_source": "Sonniss GDC Free (Semi-Auto Carbine Foley) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 38],
+          "description": "High-pitched crisp .30 Carbine bark (1.4-6.2 kHz, 22 ms)",
+          "legal_source": "Sonniss GDC Free (Carbine Ballistic Transients) + Audacity"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.35, 0.70],
+          "description": "Tight brisk interior reflections matching rapid semi-auto cadence",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Room IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [1.5, 2.3],
+          "description": "Lean mid-range valley snap tapering cleanly beyond 120 m",
+          "legal_source": "Sonniss GDC Free (Exterior Carbine Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [55, 120],
+          "description": "Controlled light carbine shoulder punch",
+          "legal_source": "Procedural (Vital Free + Audacity Sub-Punch Synthesis)"
+        }
+      },
+      "secondary_events": {
+        "reload_empty": "event:/Weapons/WPN_M1Carbine/ReloadEmpty",
+        "reload_tactical": "event:/Weapons/WPN_M1Carbine/ReloadTactical",
+        "diegetic_ammo_check": "event:/Weapons/WPN_M1Carbine/AmmoCheck",
+        "dry_fire": "event:/Weapons/WPN_M1Carbine/DryFire",
+        "equip_foley": "event:/Weapons/WPN_M1Carbine/Equip",
+        "shell_drop": "event:/Weapons/Shared/CasingBounce_Wood"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_RubyPistol",
+      "display_name": "Ruby M1915 Service Pistol (7.65mm)",
+      "caliber": "7.65x17mm",
+      "muzzle_velocity_mps": 305,
+      "loudness_db_spl_1m": 148.0,
+      "supersonic_snap_enabled": false,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_RubyPistol/Fire",
+      "metasound_asset": "/Game/Audio/MetaSounds/Weapons/MSS_WPN_RubyPistol_Fire.MSS_WPN_RubyPistol_Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.22,
+        "indoor": 0.45
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 4],
+          "description": "Compact blowback steel slide snap + heel-release 9-rd magazine click",
+          "legal_source": "Sonniss GDC Free (Compact Pistol Foley) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 22],
+          "description": "Sharp subsonic .32 ACP pop (1.1-5.0 kHz, 14 ms) — triggers Subsonic_Whiz on near-miss",
+          "legal_source": "Sonniss GDC Free (Small-Caliber Pistol Transients)"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.35, 0.65],
+          "description": "Crisp shophouse brick flutter echo inside Hanoi 1946 tube-houses",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Room IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [0.9, 1.4],
+          "description": "Short street reflection fading rapidly beyond 60 m",
+          "legal_source": "Sonniss GDC Free (Exterior Sidearm Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [75, 140],
+          "description": "Subtle wrist snap impulse with minimal low-end boom",
+          "legal_source": "Procedural (Vital Free + Audacity)"
+        }
+      },
+      "secondary_events": {
+        "reload_empty": "event:/Weapons/WPN_RubyPistol/ReloadEmpty",
+        "reload_tactical": "event:/Weapons/WPN_RubyPistol/ReloadTactical",
+        "diegetic_ammo_check": "event:/Weapons/WPN_RubyPistol/AmmoCheck",
+        "dry_fire": "event:/Weapons/WPN_RubyPistol/DryFire",
+        "equip_foley": "event:/Weapons/WPN_RubyPistol/Equip",
+        "shell_drop": "event:/Weapons/Shared/CasingBounce_ColonialBrick"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_BomBaCang",
+      "display_name": "Bom Ba Cang (1946 Anti-Armor Lunge Mine)",
+      "caliber": "HEAT_ShapedCharge",
+      "muzzle_velocity_mps": 0,
+      "loudness_db_spl_1m": 188.0,
+      "supersonic_snap_enabled": false,
+      "bus": "bus:/Master/Explosions/Concussive_Blasts",
+      "ai_bus": "bus:/Master/Explosions/Concussive_Blasts",
+      "primary_event": "event:/Weapons/WPN_BomBaCang/Detonate",
+      "metasound_asset": "/Game/Audio/MetaSounds/Weapons/MSS_WPN_BomBaCang_Detonate.MSS_WPN_BomBaCang_Detonate",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "BlastProximityM", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.92,
+        "indoor": 1.00
+      },
+      "tinnitus_trigger_radius_cm": 1200,
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 10],
+          "description": "Safety pin pull + hardwood pole thrust + violent 3-prong steel-on-armor clang before shaped-charge shear",
+          "legal_source": "Freesound CC0 (Heavy Steel Impact) + Sonniss GDC Free"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 55],
+          "description": "Blinding 3.0 kg TNT Munroe-jet metallic armor breach crack (< 3 ms attack) driving -3 dBFS tanh ceiling",
+          "legal_source": "Sonniss GDC Free (Shaped Charge & Armor Penetration Blasts)"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.75, 1.55],
+          "description": "Shattering Hanoi colonial street canyon & alley flutter shockwave",
+          "legal_source": "Steam Audio Hybrid Convolution + TDR Kotelnikov Free"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [3.2, 4.8],
+          "description": "Rolling Old Quarter boulevard thunder + shattering brick/glass/steel debris rain",
+          "legal_source": "Sonniss GDC Free (Urban Explosion Tails & Debris)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [22, 90],
+          "description": "Point-blank armored-hull concussion triggering 4.5s Tinnitus (Authentic or Safe 180 Hz Filter) within 1,200 cm",
+          "legal_source": "Procedural (Vital Free Sub-Drop + Audacity)"
+        }
+      },
+      "secondary_events": {
+        "pin_pull": "event:/Weapons/WPN_BomBaCang/SafetyPinPull",
+        "prong_impact": "event:/Weapons/WPN_BomBaCang/ProngSteelImpact",
+        "diegetic_ammo_check": "event:/Weapons/WPN_BomBaCang/InspectProngs"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_BangaloreTorpedo",
+      "display_name": "Bangalore Torpedo (Boc Pha Ong Wire & Barricade Breacher)",
+      "caliber": "HE_Bangalore_Breach",
+      "muzzle_velocity_mps": 0,
+      "loudness_db_spl_1m": 190.0,
+      "supersonic_snap_enabled": false,
+      "bus": "bus:/Master/Explosions/Concussive_Blasts",
+      "ai_bus": "bus:/Master/Explosions/Concussive_Blasts",
+      "primary_event": "event:/Weapons/WPN_BangaloreTorpedo/Detonate",
+      "metasound_asset": "/Game/Audio/MetaSounds/Weapons/MSS_WPN_BangaloreTorpedo_Detonate.MSS_WPN_BangaloreTorpedo_Detonate",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "BlastProximityM", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.94,
+        "indoor": 1.00
+      },
+      "tinnitus_trigger_radius_cm": 1400,
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 10],
+          "description": "Steel tube sliding across barbed wire & mud + 6.0s friction pull-cord sputtering fuse hiss",
+          "legal_source": "Freesound CC0 (Fuse Hiss & Metal Slide) + Sonniss GDC Free"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 60],
+          "description": "4.8 kg linear TNT detonation tearing barbed wire with sharp metallic whip snaps",
+          "legal_source": "Sonniss GDC Free (Demolition & Wire Shred Explosions)"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.70, 1.50],
+          "description": "Enclosed fortification overpressure wave slamming chest-mic compressor",
+          "legal_source": "Steam Audio Hybrid Convolution + TDR Kotelnikov Free"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [3.5, 5.2],
+          "description": "Long Dong Khe / Dien Bien Phu mountain ridge blast echo + tangled wire/timber debris fall",
+          "legal_source": "Sonniss GDC Free (Mountain Demolition Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [20, 88],
+          "description": "Ground-shaking linear shockwave triggering 4.5s Tinnitus within 1,400 cm",
+          "legal_source": "Procedural (Vital Free Sub-Drop + Audacity)"
+        }
+      },
+      "secondary_events": {
+        "place_slide": "event:/Weapons/WPN_BangaloreTorpedo/SlideUnderWire",
+        "fuse_pull": "event:/Weapons/WPN_BangaloreTorpedo/PullCordFuzeLoop",
+        "diegetic_ammo_check": "event:/Weapons/WPN_BangaloreTorpedo/AmmoCheck"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_AA37mm_M1939",
+      "display_name": "37mm Automatic Air Defense Gun M1939 (61-K)",
+      "caliber": "37x252mmSR",
+      "muzzle_velocity_mps": 880,
+      "loudness_db_spl_1m": 182.0,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_AA37mm_M1939/Fire",
+      "metasound_asset": "/Game/Audio/MetaSounds/Weapons/MSS_WPN_AA37mm_M1939_Fire.MSS_WPN_AA37mm_M1939_Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.88,
+        "indoor": 1.00
+      },
+      "tinnitus_trigger_radius_cm": 550,
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 12],
+          "description": "Massive recoil-sled hydraulic slam at 160 RPM + 5-round hopper clank + heavy 37mm brass casing clang on duckboards",
+          "legal_source": "Sonniss GDC Free (Heavy Autocannon & Artillery Mechanism) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 90],
+          "description": "Thunderous 182 dB 37mm muzzle bark saturating chest mic into warm -3 dBFS tanh grit",
+          "legal_source": "Sonniss GDC Free (Autocannon & Flak Transients) + Audacity"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.30, 0.55],
+          "description": "Wet red-clay circular AA pit rim slapback (RT60 = 0.34s) with open sky dispersion",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Exterior Pit IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [3.0, 4.6],
+          "description": "Vast rolling Muong Thanh basin anti-aircraft boom + distant flak airburst cracks",
+          "legal_source": "Sonniss GDC Free (Exterior Cannon & Flak Valley Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [28, 95],
+          "description": "Full-body concussion hammering gunner chest harness on every 37mm burst",
+          "legal_source": "Procedural (Vital Free + Audacity Sub-Punch Synthesis)"
+        }
+      },
+      "secondary_events": {
+        "reload_5rd_clip": "event:/Weapons/WPN_AA37mm_M1939/Load5RdClip",
+        "diegetic_ammo_check": "event:/Weapons/WPN_AA37mm_M1939/HopperCheck",
+        "traverse_crank": "event:/Weapons/WPN_AA37mm_M1939/HandwheelTraverse",
+        "dry_fire": "event:/Weapons/WPN_AA37mm_M1939/DryFire",
+        "shell_drop": "event:/Weapons/WPN_AA37mm_M1939/BrassShellClang",
+        "wet_rag_cool": "event:/Weapons/WPN_AA37mm_M1939/WetRagSteamCool"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_MosinM9130_PU",
+      "display_name": "Mosin-Nagant M91/30 PU 3.5x Sniper Rifle",
+      "caliber": "7.62x54mmR",
+      "muzzle_velocity_mps": 865,
+      "loudness_db_spl_1m": 162.5,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_MosinM9130_PU/Fire",
+      "metasound_asset": "/Game/Audio/MetaSounds/Weapons/MSS_WPN_MosinM9130_PU_Fire.MSS_WPN_MosinM9130_PU_Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.60,
+        "indoor": 0.86
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 5],
+          "description": "Smooth tuned sniper trigger break + bent-bolt handle cycle clearing side-mounted PU 3.5x optic",
+          "legal_source": "Sonniss GDC Free (Precision Bolt-Action Foley) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 55],
+          "description": "Long 730mm barrel 865 m/s supersonic whip-crack (cleaner, sharper than carbine M44)",
+          "legal_source": "Sonniss GDC Free (Long-Barrel Rifle Transients) + Audacity EQ"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.40, 0.85],
+          "description": "Tight dugout / ruined embrasure reflection revealing firing position if not relocated",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Room IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [2.6, 3.8],
+          "description": "Haunting long-distance Nam Rom riverbank and eastern hill sniper report",
+          "legal_source": "Sonniss GDC Free (Exterior Mountain Sniper Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [42, 110],
+          "description": "Deep anchored prone shoulder impulse synced to breath-hold exhale",
+          "legal_source": "Procedural (Vital Free + Audacity Sub-Punch Synthesis)"
+        }
+      },
+      "secondary_events": {
+        "bolt_cycle": "event:/Weapons/WPN_MosinM9130_PU/BoltCycle_BentBolt",
+        "reload_single_round": "event:/Weapons/WPN_MosinM9130_PU/Reload_SingleTopLoad",
+        "diegetic_ammo_check": "event:/Weapons/WPN_MosinM9130_PU/AmmoCheck",
+        "scope_breath_hold": "event:/Weapons/WPN_MosinM9130_PU/BreathHold",
+        "dry_fire": "event:/Weapons/WPN_MosinM9130_PU/DryFire",
+        "equip_foley": "event:/Weapons/WPN_MosinM9130_PU/Equip",
+        "shell_drop": "event:/Weapons/Shared/ShellDrop_Rifle"
       },
       "cost_usd": 0.0
     }
@@ -636,11 +1077,12 @@
       "snapshot_id": "snapshot:/Audio/Tinnitus_SafeMuffled",
       "purpose": "Mandatory P0 Accessibility replacement (TinnitusSafeMode = 1) — ZERO high-pitch ring",
       "master_lowpass_hz": 480,
+      "metasound_safe_underwater_lpf_hz": 180,
       "ring_tone_hz": 0,
       "ring_tone_max_dbfs_rms": -144.0,
       "replacement_sub_rumble_hz": [55, 95],
       "recovery_sec": 4.5,
-      "legal_source": "Procedural (FMOD Native LPF + Vital Free Warm Sub-Bass Envelope)",
+      "legal_source": "Procedural (UE5.5 MetaSounds / FMOD Native LPF + Vital Free Warm Sub-Bass Envelope)",
       "cost_usd": 0.0
     },
     {
@@ -678,8 +1120,44 @@
       "cost_usd": 0.0
     }
   ],
+  "chest_mic_dsp": {
+    "submix_asset": "/Game/Audio/MetaSounds/Submixes/MS_P54_Submix_ChestMicDSP.MS_P54_Submix_ChestMicDSP",
+    "soft_clipper_ceiling_dbfs": -3.0,
+    "soft_clipper_ceiling_linear": 0.707946,
+    "saturation_curve": "tanh",
+    "spl_trigger_threshold_db": 135.0,
+    "near_field_radius_m": 2.5,
+    "attack_ms": 1.5,
+    "release_ms": 220.0,
+    "agc_ambience_duck_max_db": -9.0
+  },
+  "room_acoustic_profiles": {
+    "Hanoi1946_ColonialBrickShophouse": {
+      "rt60_sec": 0.65,
+      "rt60_bands_l_m_h_sec": [0.72, 0.65, 0.54],
+      "flutter_echo_intensity": 0.82,
+      "indoor_overpressure_boost_db": 5.5,
+      "probe_spacing_cm": 250
+    },
+    "HillA1_WetRedClayTrench": {
+      "rt60_sec": 0.28,
+      "rt60_bands_l_m_h_sec": [0.36, 0.28, 0.16],
+      "flutter_echo_intensity": 0.12,
+      "indoor_overpressure_boost_db": 0.8,
+      "probe_spacing_cm": 400
+    },
+    "HamNgam_ResonantMasonryBunker": {
+      "rt60_sec": 1.15,
+      "rt60_bands_l_m_h_sec": [1.42, 1.15, 0.88],
+      "flutter_echo_intensity": 0.68,
+      "indoor_overpressure_boost_db": 6.0,
+      "probe_spacing_cm": 250
+    }
+  },
   "callout_summary": {
     "total_callout_lines": 69,
+    "campaign_extension_callout_lines": 24,
+    "total_combined_callout_lines": 93,
     "breakdown": {
       "LOC_VI_P0_*": 7,
       "LOC_VI_B0..B3": 16,
@@ -688,8 +1166,14 @@
       "LOC_FR_TAC_*": 18,
       "LOC_PLY_FOLEY_*": 5
     },
+    "campaign_extension_breakdown": {
+      "LOC_VI_HN46_*": 12,
+      "LOC_FR_HN46_*": 6,
+      "LOC_VI_AA54_*": 6
+    },
     "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
     "source_script": "design/narrative/battlefield-callouts-vi-fr.md",
+    "campaign_extension_script": "design/narrative/four-protagonists-1946-1954.md",
     "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
     "cost_usd": 0.0
   },
@@ -771,6 +1255,59 @@
       "occlusion_floor_db": 0.0,
       "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
       "legal_source": "MythForge Original Dry Foley/Breath Recording ($0) + Freesound CC0 (Cloth/Gauze)",
+      "cost_usd": 0.0
+    }
+  ],
+  "campaign_extension_callout_categories": [
+    {
+      "category_prefix": "LOC_VI_HN46_*",
+      "bank": "VO_Campaign_Expansion.bank",
+      "fmod_event_pattern": "event:/VO/Campaign_VI/<LOC_ID>",
+      "metasound_pattern": "/Game/Audio/MetaSounds/VO/Campaign_VI/MSS_VO_<LOC_ID>.MSS_VO_<LOC_ID>",
+      "bus": "bus:/Master/Voices/Squad_VI",
+      "critical_override_bus": "bus:/Master/Tactical_Priority/Threat_Telegraphs",
+      "critical_loc_ids": ["LOC_VI_HN46_02", "LOC_VI_HN46_03", "LOC_VI_HN46_10", "LOC_VI_HN46_11", "LOC_VI_HN46_12"],
+      "line_count": 12,
+      "spatialization": "Steam Audio HRTF + Volumetric Occlusion + Hanoi Brick Flutter Pathing",
+      "cooldown_sec": 4.0,
+      "occlusion_floor_db": -16.0,
+      "critical_occlusion_floor_db": -12.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
+      "cost_usd": 0.0
+    },
+    {
+      "category_prefix": "LOC_FR_HN46_*",
+      "bank": "VO_Campaign_Expansion.bank",
+      "fmod_event_pattern": "event:/VO/Campaign_FR/<LOC_ID>",
+      "metasound_pattern": "/Game/Audio/MetaSounds/VO/Campaign_FR/MSS_VO_<LOC_ID>.MSS_VO_<LOC_ID>",
+      "bus": "bus:/Master/Voices/Defenders_FR",
+      "critical_override_bus": "bus:/Master/Tactical_Priority/Threat_Telegraphs",
+      "critical_loc_ids": ["LOC_FR_HN46_01", "LOC_FR_HN46_02", "LOC_FR_HN46_06"],
+      "line_count": 6,
+      "spatialization": "Steam Audio HRTF + Volumetric Occlusion + Pathing",
+      "cooldown_sec": 4.0,
+      "occlusion_floor_db": -16.0,
+      "critical_occlusion_floor_db": -12.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
+      "cost_usd": 0.0
+    },
+    {
+      "category_prefix": "LOC_VI_AA54_*",
+      "bank": "VO_Campaign_Expansion.bank",
+      "fmod_event_pattern": "event:/VO/Campaign_AA54/<LOC_ID>",
+      "metasound_pattern": "/Game/Audio/MetaSounds/VO/Campaign_AA54/MSS_VO_<LOC_ID>.MSS_VO_<LOC_ID>",
+      "bus": "bus:/Master/Voices/Squad_VI",
+      "critical_override_bus": "bus:/Master/Tactical_Priority/Threat_Telegraphs",
+      "critical_loc_ids": ["LOC_VI_AA54_01", "LOC_VI_AA54_06"],
+      "line_count": 6,
+      "spatialization": "Steam Audio HRTF + Open Clay AA Pit Doppler Acoustics",
+      "cooldown_sec": 3.0,
+      "occlusion_floor_db": -14.0,
+      "critical_occlusion_floor_db": -12.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
       "cost_usd": 0.0
     }
   ],

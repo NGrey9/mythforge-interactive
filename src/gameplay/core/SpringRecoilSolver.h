@@ -14,6 +14,7 @@ struct RecoilFireContext {
     Stance stance = Stance::Standing;
     float adsAlpha = 0.0f;         // [0, 1]
     bool isMoving = false;
+    bool isBipodDeployed = false;
     float suppression01 = 0.0f;    // [0, 1] (maps Suppression 0..100 -> 0..1)
 };
 
@@ -51,7 +52,7 @@ struct SpringRecoilOutput {
     }
 };
 
-class SpringRecoilSolver {
+class P54_CORE_API SpringRecoilSolver {
 public:
     SpringRecoilSolver() = default;
     explicit SpringRecoilSolver(uint32_t rngSeed);

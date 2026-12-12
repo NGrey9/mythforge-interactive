@@ -4,11 +4,6 @@
 #include <cmath>
 
 namespace p54 {
-namespace {
-
-constexpr float kMaxFrameDtSec = 0.25f;
-
-}  // namespace
 
 void HealthSuppression::Reset(float maxHealth, int initialBandages) {
     maxHealth_ = std::max(1.0f, std::isfinite(maxHealth) ? maxHealth : kMaxHealth);
@@ -63,9 +58,6 @@ TNT960BlastResult HealthSuppression::ApplyTNT960Blast(Stance playerStance) {
     suppression_ = kMaxSuppression;
     timeSinceSuppressionSec_ = 0.0f;
 
-    // Gunplay Bible Section 7.3:
-    // Crouch or Prone inside 195 cm trench -> 0 HP damage, full control kept!
-    // Standing exposed above trench rim -> 35 HP concussive damage, knocked Prone, Stunned 2.2s.
     if (playerStance == Stance::Standing) {
         res.damageTaken = ApplyDamage(35.0f, /*bypassDifficultyScale=*/true);
         res.forcedProne = true;
@@ -106,7 +98,6 @@ DiegeticVitalsOutput HealthSuppression::Tick(float deltaTimeSec, const HealthTic
 
     const float dt = std::min(deltaTimeSec, kMaxFrameDtSec);
 
-    // 1. Bleeding drain (-2.2 HP/s) or post-bandage recovery toward 65 HP over 8s
     if (isBleeding_) {
         health_ = std::max(0.0f, health_ - kBleedDrainPerSec * dt);
         if (health_ <= 0.0f) {
@@ -121,14 +112,12 @@ DiegeticVitalsOutput HealthSuppression::Tick(float deltaTimeSec, const HealthTic
         }
     }
 
-    // 2. Suppression decay (-12/s Player, -15/s AI after 1.2s quiet delay)
     timeSinceSuppressionSec_ += dt;
     if (timeSinceSuppressionSec_ >= kSuppressionDecayDelaySec && suppression_ > 0.0f) {
         const float decayRate = input.isAI ? kAISuppressionDecayPerSec : kPlayerSuppressionDecayPerSec;
         suppression_ = std::max(0.0f, suppression_ - decayRate * dt);
     }
 
-    // 3. Stamina drain & recovery
     float drainPerSec = 0.0f;
     if (input.isSprinting && stamina_ >= kExhaustionThreshold) {
         drainPerSec += input.isInMud ? kSprintDrainMudPerSec : kSprintDrainDryPerSec;
@@ -165,7 +154,6 @@ DiegeticVitalsOutput HealthSuppression::GetVitals() const {
     out.canBandage = out.isAlive && (bandageCount_ > 0) && (isBleeding_ || health_ < kBandageHealTargetHP);
     out.lowHealthAudioSnapshot = (out.healthPct < 35.0f);
 
-    // Heart rate rises from 72 BPM up to 165 BPM under injury, bleeding, exhaustion & suppression
     const float injuryStress = Clamp01(1.0f - (out.healthPct / 100.0f));
     const float staminaStress = Clamp01(1.0f - (stamina_ / kMaxStamina));
     const float bleedBonus = isBleeding_ ? 0.25f : 0.0f;
@@ -173,8 +161,6 @@ DiegeticVitalsOutput HealthSuppression::GetVitals() const {
         0.45f * out.suppression01 + 0.35f * injuryStress + 0.20f * staminaStress + bleedBonus);
     out.heartRateBPM = Lerp(72.0f, 165.0f, combinedStress);
 
-    // Diegetic Zero-HUD visual cues (diegetic-ux-and-accessibility.md Section 2.2)
-    // Desaturation strictly capped <= 0.35 (35%), soft dark vignette <= 0.42 (ZERO red jelly overlay)
     if (out.healthPct < 35.0f) {
         out.desaturation = 0.35f;
         out.vignetteAlpha = 0.42f;
@@ -187,7 +173,6 @@ DiegeticVitalsOutput HealthSuppression::GetVitals() const {
         out.vignetteAlpha = 0.0f;
     }
 
-    // Tunnel-vision soft vignette boost at Suppression >= 75 (+0.15, capped at 0.42)
     if (suppression_ >= 75.0f) {
         const float supT = Clamp01((suppression_ - 75.0f) / 25.0f);
         out.vignetteAlpha = std::min(0.42f, out.vignetteAlpha + 0.15f * supT);

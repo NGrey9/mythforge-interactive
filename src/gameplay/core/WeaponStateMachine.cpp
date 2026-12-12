@@ -4,9 +4,7 @@
 #include <cmath>
 
 namespace p54 {
-namespace {
-
-constexpr float kMaxFrameDtSec = 0.25f;
+namespace fsm_detail {
 
 bool IsTimedState(WeaponState s) {
     return s != WeaponState::Ready &&
@@ -14,10 +12,14 @@ bool IsTimedState(WeaponState s) {
            s != WeaponState::WallCompressed;
 }
 
-}  // namespace
+bool IsDirectOrdnanceCategory(WeaponCategory c) {
+    return c == WeaponCategory::AntiArmorLungeMine ||
+           c == WeaponCategory::BreachingCharge;
+}
+
+}  // namespace fsm_detail
 
 float WeaponStateMachine::GetSafetyTimeoutSec(WeaponState state) {
-    // Strictly matches gunplay-bible.md Section 6.3 SafetyTimeoutSec column
     switch (state) {
         case WeaponState::Ready:             return 0.0f;  // Unbounded
         case WeaponState::Firing:            return 0.5f;
@@ -57,7 +59,7 @@ void WeaponStateMachine::EquipWeapon(const WeaponSpec& spec, int initialMagAmmo,
     spec_ = spec;
     hasWeapon_ = true;
 
-    // Enforce Open-Bolt invariant (WPN_MAT49, WPN_PPSh41): NEVER allow MagCapacity + 1 chamber round
+    // Enforce Open-Bolt invariant (WPN_MAT49, WPN_PPSh41, WPN_StenMkII, WPN_FM2429_LMG): NEVER MagCapacity + 1
     const int maxAllowedMag = (!spec_.openBolt && spec_.chamberRoundSupported)
         ? std::max(0, spec_.magCapacity + 1)
         : std::max(0, spec_.magCapacity);
@@ -104,7 +106,10 @@ void WeaponStateMachine::EnterState(WeaponState newState) {
 DiegeticAmmoReadout WeaponStateMachine::ComputeDiegeticAmmoReadout() const {
     DiegeticAmmoReadout r;
     if (spec_.category == WeaponCategory::BoltActionRifle ||
-        spec_.category == WeaponCategory::ThrownExplosive) {
+        spec_.category == WeaponCategory::ThrownExplosive ||
+        spec_.category == WeaponCategory::AntiArmorLungeMine ||
+        spec_.category == WeaponCategory::BreachingCharge ||
+        spec_.category == WeaponCategory::EmplacedAutocannon) {
         r.isExactCount = true;
         r.exactRounds = ammoInMag_;
     } else {
@@ -131,19 +136,24 @@ DiegeticAmmoReadout WeaponStateMachine::ComputeDiegeticAmmoReadout() const {
 }
 
 void WeaponStateMachine::UpdateWallObstruction(const WeaponInputState& input, float dt) {
+    // Emplaced cannons (WPN_AA37mm_M1939, ObstructionPullbackCm == 0) never wall-compress
+    if (spec_.isEmplaced || spec_.obstructionPullbackCm <= 1.0f) {
+        compressionAlpha_ = 0.0f;
+        wallReadyPose_ = WallReadyPose::Normal;
+        return;
+    }
+
     float targetCompression = 0.0f;
     const float maxPullbackCm = std::max(10.0f, spec_.obstructionPullbackCm);
 
     if (input.wallObstructionDistanceCm >= 0.0f &&
         input.wallObstructionDistanceCm < maxPullbackCm) {
         targetCompression = Clamp01(1.0f - (input.wallObstructionDistanceCm / maxPullbackCm));
-        // Embrasure Assist: if center ray clears firing slit >= 120 cm, prevent false full compression
         if (input.embrasureClear) {
             targetCompression *= 0.35f;
         }
     }
 
-    // Smooth fold/unfold in ~0.14s per gunplay-bible.md Section 6.2
     const float rate = 1.0f / kWallUnfoldDurationSec;
     const float delta = targetCompression - compressionAlpha_;
     const float maxStep = rate * dt;
@@ -183,13 +193,24 @@ void WeaponStateMachine::UpdateADSAlpha(const WeaponInputState& input, float dt)
 }
 
 bool WeaponStateMachine::TryStartReload(WeaponTickEvents& outEvents) {
-    if (!spec_.isFirearm || reserveAmmo_ <= 0 || ammoInMag_ >= spec_.magCapacity) {
+    if (reserveAmmo_ <= 0 || ammoInMag_ >= spec_.magCapacity) {
+        return false;
+    }
+
+    // Bangalore Torpedo backup tube reload (CarryReserveRounds = 1)
+    if (!spec_.isFirearm) {
+        if (spec_.category == WeaponCategory::BreachingCharge && ammoInMag_ == 0) {
+            isEmptyReload_ = true;
+            activeStateDurationSec_ = std::max(0.5f, spec_.reloadEmptySec);
+            EnterState(WeaponState::ReloadingMag);
+            outEvents.reloadStarted = true;
+            return true;
+        }
         return false;
     }
 
     if (spec_.category == WeaponCategory::BoltActionRifle) {
         if (ammoInMag_ == 0) {
-            // Empty 5-round stripper clip reload (WPN_MosinM44 = 3.60s)
             isEmptyReload_ = true;
             boltCyclePending_ = false;
             activeStateDurationSec_ = spec_.reloadEmptySec;
@@ -197,7 +218,6 @@ bool WeaponStateMachine::TryStartReload(WeaponTickEvents& outEvents) {
             outEvents.reloadStarted = true;
             return true;
         }
-        // Partial single-round tactical reload (1.10s open/close overhead + 0.55s per round)
         isEmptyReload_ = false;
         boltCyclePending_ = false;
         singleReloadSubphase_ = SingleReloadSubphase::OpeningBolt;
@@ -208,7 +228,14 @@ bool WeaponStateMachine::TryStartReload(WeaponTickEvents& outEvents) {
         return true;
     }
 
-    // Detachable magazine SMG (WPN_MAT49 / WPN_PPSh41 — Open-Bolt!)
+    if (spec_.category == WeaponCategory::EmplacedAutocannon) {
+        isEmptyReload_ = (ammoInMag_ == 0);
+        activeStateDurationSec_ = isEmptyReload_ ? spec_.reloadEmptySec : spec_.reloadTacticalSec;
+        EnterState(WeaponState::ReloadingClip);
+        outEvents.reloadStarted = true;
+        return true;
+    }
+
     isEmptyReload_ = (ammoInMag_ == 0);
     activeStateDurationSec_ = isEmptyReload_ ? spec_.reloadEmptySec : spec_.reloadTacticalSec;
     EnterState(WeaponState::ReloadingMag);
@@ -218,6 +245,19 @@ bool WeaponStateMachine::TryStartReload(WeaponTickEvents& outEvents) {
 
 bool WeaponStateMachine::TryFireShot(const WeaponInputState& input, WeaponTickEvents& outEvents) {
     if (compressionAlpha_ > kWallCompressEnterThreshold || sprintRaiseRemainingSec_ > 0.0f) {
+        return false;
+    }
+
+    // Direct contact/placement heavy ordnance (WPN_BomBaCang / WPN_BangaloreTorpedo)
+    if (!spec_.isFirearm && fsm_detail::IsDirectOrdnanceCategory(spec_.category)) {
+        if (input.firePressed && ammoInMag_ > 0 && shotCooldownRemainingSec_ <= 0.0f) {
+            ammoInMag_ -= 1;
+            shotCooldownRemainingSec_ = std::max(0.25f, spec_.minTimeBetweenShotsSec);
+            activeStateDurationSec_ = 0.35f;
+            EnterState(WeaponState::Firing);
+            outEvents.ordnanceDeployed = true;
+            return true;
+        }
         return false;
     }
 
@@ -234,7 +274,6 @@ bool WeaponStateMachine::TryFireShot(const WeaponInputState& input, WeaponTickEv
         return false;
     }
 
-    // Complete pending bolt cycle if player previously interrupted BoltCycling before 75%
     if (boltCyclePending_) {
         if (input.firePressed || input.fireHeld) {
             activeStateDurationSec_ = std::max(0.1f, spec_.boltCycleSec);
@@ -257,17 +296,14 @@ bool WeaponStateMachine::TryFireShot(const WeaponInputState& input, WeaponTickEv
         return false;
     }
 
-    // Discharge live physical round!
     ammoInMag_ -= 1;
     shotCooldownRemainingSec_ = std::max(0.01f, spec_.minTimeBetweenShotsSec);
     outEvents.weaponFired = true;
 
     if (spec_.boltCycleSec > 0.0f) {
-        // Bolt-action rifle (Mosin M44 / MAS-36): single-frame Firing impulse -> BoltCycling if rounds remain
         activeStateDurationSec_ = 0.01f;
         EnterState(WeaponState::Firing);
     } else {
-        // Automatic / Semi-auto firearm stays in Firing for shot cycle duration
         activeStateDurationSec_ = std::min(spec_.minTimeBetweenShotsSec, 0.45f);
         EnterState(WeaponState::Firing);
     }
@@ -280,14 +316,12 @@ void WeaponStateMachine::FinishMagReload(WeaponTickEvents& outEvents) {
     ammoInMag_ += transfer;
     reserveAmmo_ -= transfer;
 
-    // Strictly enforce Open-Bolt cap (never MagCapacity + 1)
     if (spec_.openBolt && ammoInMag_ > spec_.magCapacity) {
         ammoInMag_ = spec_.magCapacity;
     }
 
     outEvents.reloadCompleted = true;
     if (spec_.openBolt && isEmptyReload_ && ammoInMag_ > 0) {
-        // Empty open-bolt reload requires racking the bolt back -> loud metallic CLACK (12m AI hearing)
         outEvents.openBoltCockedLoud = true;
     }
     isEmptyReload_ = false;
@@ -316,14 +350,12 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
     shotCooldownRemainingSec_ = std::max(0.0f, shotCooldownRemainingSec_ - dt);
     sprintRaiseRemainingSec_ = std::max(0.0f, sprintRaiseRemainingSec_ - dt);
 
-    // Always update smooth wall-obstruction compression every tick
     UpdateWallObstruction(input, dt);
 
-    // 1. Highest-priority external interrupt: Stunned (960 kg TNT / close grenade concussion)
+    // 1. Highest-priority external interrupt: Stunned
     if (input.triggerStun && state_ != WeaponState::Stunned) {
         if (state_ == WeaponState::ThrowingGrenade &&
             (grenadeSubphase_ == GrenadeSubphase::Priming || grenadeSubphase_ == GrenadeSubphase::Holding)) {
-            // Gunplay bible Section 6.3: Stunned while priming/holding drops live grenade at feet!
             if (ammoInMag_ > 0 && !spec_.isFirearm) {
                 ammoInMag_ -= 1;
             }
@@ -346,7 +378,7 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
     }
 
     // 2. Universal Safety Timeout Guardrail (ZERO SOFT-LOCK GUARANTEE!)
-    if (IsTimedState(state_)) {
+    if (fsm_detail::IsTimedState(state_)) {
         const float safetyTimeout = GetSafetyTimeoutSec(state_);
         if (safetyTimeout > 0.0f && stateElapsedSec_ >= safetyTimeout) {
             reloadPressActive_ = false;
@@ -361,7 +393,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
     // 3. State-specific deterministic transition rules
     switch (state_) {
         case WeaponState::Ready: {
-            // Wall compression entry (> 0.65)
             if (compressionAlpha_ > kWallCompressEnterThreshold) {
                 reloadPressActive_ = false;
                 reloadHoldAccumSec_ = 0.0f;
@@ -369,14 +400,12 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                 break;
             }
 
-            // Fire mode selector (e.g., WPN_PPSh41 FullAuto <-> SemiAuto)
             if (input.toggleFireModePressed && spec_.fireModes.size() > 1) {
                 fireModeIndex_ = (fireModeIndex_ + 1) % spec_.fireModes.size();
                 activeFireMode_ = spec_.fireModes[fireModeIndex_];
                 events.fireModeChanged = true;
             }
 
-            // Swap weapon interrupt
             if (input.swapWeaponRequested) {
                 reloadPressActive_ = false;
                 reloadHoldAccumSec_ = 0.0f;
@@ -384,7 +413,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                 break;
             }
 
-            // Bandage (Hold H 3.0s)
             if (input.bandageHeld && input.canBandage) {
                 reloadPressActive_ = false;
                 reloadHoldAccumSec_ = 0.0f;
@@ -394,7 +422,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                 break;
             }
 
-            // Quick grenade throw request
             if (input.throwGrenadePressed) {
                 reloadPressActive_ = false;
                 reloadHoldAccumSec_ = 0.0f;
@@ -406,22 +433,19 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                 break;
             }
 
-            // Sprint Low-Ready
-            if (input.sprintHeld && input.movingForward && !input.adsHeld && !input.firePressed) {
+            if (input.sprintHeld && input.movingForward && !input.adsHeld && !input.firePressed && !spec_.isEmplaced) {
                 reloadPressActive_ = false;
                 reloadHoldAccumSec_ = 0.0f;
                 EnterState(WeaponState::SprintingLowReady);
                 break;
             }
 
-            // Fire check takes precedence over reload hold
             if (TryFireShot(input, events)) {
                 reloadPressActive_ = false;
                 reloadHoldAccumSec_ = 0.0f;
                 break;
             }
 
-            // Discriminate Hold R (>= 0.35s) = Diegetic Mag Check vs Tap R (< 0.35s) = Reload
             if (input.reloadHeld) {
                 if (!reloadPressActive_) {
                     reloadPressActive_ = true;
@@ -438,7 +462,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                     events.magCheckReadout = ComputeDiegeticAmmoReadout();
                 }
             } else if (reloadPressActive_) {
-                // Released R before 0.35s -> Tap R Reload!
                 reloadPressActive_ = false;
                 reloadHoldAccumSec_ = 0.0f;
                 TryStartReload(events);
@@ -461,7 +484,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                     events.boltCycleStarted = true;
                 } else {
                     EnterState(WeaponState::Ready);
-                    // Allow seamless full-auto follow-up shot if trigger remains held
                     if (activeFireMode_ == FireMode::FullAuto && input.fireHeld && shotCooldownRemainingSec_ <= 0.0f) {
                         TryFireShot(input, events);
                     }
@@ -496,7 +518,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
         }
 
         case WeaponState::CheckingMag: {
-            // Instantly interruptible by Fire, ADS, Sprint, ThrowGrenade (gunplay-bible.md 6.3)
             if (input.firePressed || input.fireHeld) {
                 EnterState(WeaponState::Ready);
                 TryFireShot(input, events);
@@ -510,7 +531,7 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                 events.grenadePrimed = true;
                 break;
             }
-            if (input.sprintHeld && input.movingForward) {
+            if (input.sprintHeld && input.movingForward && !spec_.isEmplaced) {
                 EnterState(WeaponState::SprintingLowReady);
                 break;
             }
@@ -526,7 +547,7 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                 EnterState(WeaponState::Ready);
                 break;
             }
-            if (input.sprintHeld && input.movingForward) {
+            if (input.sprintHeld && input.movingForward && !spec_.isEmplaced) {
                 EnterState(WeaponState::SprintingLowReady);
                 break;
             }
@@ -546,7 +567,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                 EnterState(WeaponState::SprintingLowReady);
                 break;
             }
-            // Interruptible by Fire -> immediately close bolt and prepare to shoot!
             if (input.firePressed && ammoInMag_ > 0) {
                 singleReloadFireInterrupt_ = true;
                 if (singleReloadSubphase_ != SingleReloadSubphase::ClosingBolt) {
@@ -579,7 +599,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                     }
                 }
             } else {
-                // ClosingBolt
                 if (singleReloadSubtimerSec_ >= halfOverhead) {
                     events.reloadCompleted = true;
                     EnterState(WeaponState::Ready);
@@ -594,7 +613,7 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
                 EnterState(WeaponState::Ready);
                 break;
             }
-            if (input.sprintHeld && input.movingForward) {
+            if (input.sprintHeld && input.movingForward && !spec_.isEmplaced) {
                 EnterState(WeaponState::SprintingLowReady);
                 break;
             }
@@ -644,7 +663,6 @@ WeaponTickEvents WeaponStateMachine::Tick(const WeaponInputState& input, float d
         }
 
         case WeaponState::WallCompressed: {
-            // Hysteresis exit below 0.60 prevents chatter at boundary
             if (compressionAlpha_ < kWallCompressExitThreshold) {
                 EnterState(WeaponState::Ready);
             }

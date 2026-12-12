@@ -101,8 +101,8 @@ namespace Project54::AI
         // Humanized Perception (Zero Aimbot)
         static constexpr float FocusConeHalfAngleDeg = 27.5f;       // 55 deg total focus cone
         static constexpr float PeripheralConeHalfAngleDeg = 60.0f;  // 120 deg total peripheral cone
-        static constexpr float FocusReactionMinSec = 0.25f;
-        static constexpr float FocusReactionMaxSec = 0.45f;
+        static constexpr float FocusReactionMinSec = 0.28f;         // 280 ms minimum human focus reaction
+        static constexpr float FocusReactionMaxSec = 0.45f;         // 450 ms maximum focus cone reaction
         static constexpr float PeripheralReactionMinSec = 0.70f;
         static constexpr float PeripheralReactionMaxSec = 1.20f;
         static constexpr float ProneDarkDetectionMultiplier = 2.20f;
@@ -142,15 +142,21 @@ namespace Project54::AI
         static constexpr float MinCoverScoreGainToSwitch = 0.20f;
         static constexpr float FlankerMinAngleDeg = 45.0f;
 
-        // Suppression & OF-37 / Thu Phao Grenade Evasion
+        // Suppression & OF-37 / Thu Phao / Bom Ba Cang Evasion
         static constexpr float BulletWhizRadiusCm = 180.0f;
         static constexpr float DefaultNearMissSuppression = 25.0f;
         static constexpr float SuppressionDecayPerSec = 15.0f;
         static constexpr float SuppressionDuckThreshold = 60.0f;
         static constexpr float SuppressionRecoverThreshold = 35.0f;
+        static constexpr float SuppressionSafetyFloor = 40.0f;
+        static constexpr float WeightSuppressionSafetyBonus = 0.18f;
+        static constexpr float WeightBreachFlankBonus = 0.24f;
         static constexpr float GrenadeDetectRadiusCm = 600.0f;      // weapons-1954-hill-a1.json AIScatterDetectRadiusCm
         static constexpr float GrenadeLethalRadiusCm = 380.0f;      // weapons-1954-hill-a1.json LethalBlastRadiusCm
         static constexpr float GrenadeSafeEscapeRadiusCm = 680.0f;
+        static constexpr float BomBaCangDetectRadiusCm = 700.0f;    // weapons-full-campaign-1946-1954.json AIScatterDetectRadiusCm
+        static constexpr float BomBaCangLethalRadiusCm = 420.0f;    // weapons-full-campaign-1946-1954.json LethalBlastRadiusCm
+        static constexpr float BomBaCangSafeEscapeRadiusCm = 780.0f;
         static constexpr float GrenadeReactionDelaySec = 0.35f;
 
         // Friendly Squad Etiquette (Zero-Frustration Allies)
@@ -191,6 +197,16 @@ namespace Project54::AI
         static constexpr const char* VI_Audio_Suppressing = "LOC_VI_TAC_06";   // "Toi ban ap che! Tien di!"
         static constexpr const char* VI_Audio_Suppressed = "LOC_VI_TAC_16";    // "Ban rat qua - khong ngang duoc!"
         static constexpr const char* VI_Audio_FriendlyFire = "LOC_VI_TAC_17";  // "Can than! Quan ta!"
+
+        // Hanoi 1946 CQB Callouts (four-protagonists-1946-1954.md)
+        static constexpr const char* VI_HN46_WallBreach = "LOC_VI_HN46_01";    // "Duc tuong xong roi! Luon sang!"
+        static constexpr const char* VI_HN46_ArmoredCar = "LOC_VI_HN46_02";    // "Xe thiet giap! Dau pho Hang Dao!"
+        static constexpr const char* VI_HN46_BomBaCang = "LOC_VI_HN46_03";     // "Yem tro! Toi om ba cang len!"
+        static constexpr const char* VI_HN46_TramCover = "LOC_VI_HN46_04";     // "Nap sau tau dien! Sung may quet!"
+        static constexpr const char* FR_HN46_AntiTank = "LOC_FR_HN46_01";      // "Mine antichar! Feu sur le coureur!"
+        static constexpr const char* FR_HN46_DoorGrenade = "LOC_FR_HN46_02";   // "Barricade devant! Grenade dedans!"
+        static constexpr const char* FR_HN46_WallBreach = "LOC_FR_HN46_03";    // "Ils passent par les murs! Repli!"
+        static constexpr const char* FR_HN46_ReloadStreet = "LOC_FR_HN46_04";  // "Chargeur vide! Tenez la rue!"
     };
 
     // -------------------------------------------------------------------------
@@ -239,7 +255,10 @@ namespace Project54::AI
         FiringStep110cm = 1,
         HighCorner = 2,
         BunkerSlit130cm = 3,
-        HighLandmarkBanyan = 4
+        HighLandmarkBanyan = 4,
+        WindowSill110cm = 5,
+        Balcony110cm = 6,
+        BreachCorner = 7
     };
 
     enum class EAgentState : std::uint8_t
@@ -289,6 +308,10 @@ namespace Project54::AI
         [[nodiscard]] static WeaponAIProfile MakeMAT49();
         [[nodiscard]] static WeaponAIProfile MakePPSh41();
         [[nodiscard]] static WeaponAIProfile MakeOF37();
+        [[nodiscard]] static WeaponAIProfile MakeStenMkII();
+        [[nodiscard]] static WeaponAIProfile MakeFM2429LMG();
+        [[nodiscard]] static WeaponAIProfile MakeRubyPistol();
+        [[nodiscard]] static WeaponAIProfile MakeBomBaCang();
     };
 
     struct CoverNode
@@ -301,6 +324,8 @@ namespace Project54::AI
         bool CanLeanRight = true;
         int Act = 1;
         std::string ZoneId;
+        std::string Sector;
+        std::string RequiredBreachWallId;
     };
 
     struct OccluderBox
@@ -314,6 +339,8 @@ namespace Project54::AI
         bool BlocksVision = true;
         bool BlocksBullets = true;
         bool IsPenetrableWood = false;
+        bool IsBreachable = false;
+        bool IsBreached = false;
     };
 
     struct LightingZone
@@ -334,6 +361,7 @@ namespace Project54::AI
         float WidthCm = 120.0f;
         float HeightCm = 230.0f;
         int Act = 2;
+        bool IsBreachOpening = false;
     };
 
     struct PlayerMuzzleState
@@ -356,6 +384,7 @@ namespace Project54::AI
         float FuseRemainingSec = 3.5f;
         float LethalRadiusCm = TacticalAIConstants::GrenadeLethalRadiusCm;
         float ScatterRadiusCm = TacticalAIConstants::GrenadeDetectRadiusCm;
+        bool IsBomBaCang = false;
         bool Detonated = false;
     };
 
@@ -380,11 +409,15 @@ namespace Project54::AI
         std::vector<OccluderBox> Occluders;
         std::vector<LightingZone> LightingZones;
         std::vector<DoorwayPortal> Doorways;
+        std::vector<std::string> BreachedWallIds;
 
         [[nodiscard]] bool SegmentIntersectsAABB(const Vec3& Start, const Vec3& End, const Vec3& BoxMin, const Vec3& BoxMax) const noexcept;
         [[nodiscard]] bool HasVisualLOS(const Vec3& FromPos, const Vec3& ToPos) const noexcept;
         [[nodiscard]] float GetTargetEV100At(const Vec3& Pos, bool* OutIsDarkInterior = nullptr) const noexcept;
         [[nodiscard]] const CoverNode* FindCoverById(const std::string& CoverId) const noexcept;
+        [[nodiscard]] bool IsWallBreached(const std::string& WallId) const noexcept;
+        [[nodiscard]] bool IsCoverUnlockedByBreach(const CoverNode& Node) const noexcept;
+        bool BreachWall(const std::string& WallId, Vec3* OutBreachCenter = nullptr, float* OutBreachWidthCm = nullptr);
         void AutoDetectDoorwaysFromOccluders();
     };
 
@@ -591,6 +624,8 @@ namespace Project54::AI
         float FlankAngleGain = 0.0f;
         float DistancePenalty = 0.0f;
         float ExposedToFlank = 0.0f;
+        float SuppressionSafetyBonus = 0.0f;
+        float BreachFlankBonus = 0.0f;
         float HardPenalties = 0.0f;
         float FlankAngleDeg = 0.0f;
         float TotalScore = -10000.0f;

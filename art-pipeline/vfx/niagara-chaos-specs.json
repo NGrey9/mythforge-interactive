@@ -1,0 +1,356 @@
+{
+  "schema_version": "1.0.0",
+  "project": "Project: 54",
+  "studio": "MythForge Interactive",
+  "owner": "ue5-animation-physics-architect",
+  "engine_target": "Unreal Engine 5.5",
+  "zero_cost_compliance": {
+    "budget_usd": 0.0,
+    "toolchain": [
+      "Unreal Engine 5.5 Niagara GPU Simulation (Native Free)",
+      "Unreal Engine 5.5 Chaos Destruction & Geometry Collections (Native Free)",
+      "Blender 4.2+ Headless Fluid/Smoke Flipbook Baking on Kaggle Cloud GPU T4 x2 (Free)"
+    ]
+  },
+  "frame_time_budgets_ms": {
+    "target_fps": 60,
+    "total_frame_budget_ms": 16.6,
+    "vfx_and_destruction_ceiling_ms": 1.10,
+    "steady_state_combat_breakdown_ms": {
+      "NS_P54_MonsoonRain": 0.240,
+      "NS_P54_MuzzleCordite": 0.180,
+      "NS_P54_BrassCasing": 0.090,
+      "NS_P54_MudSplash": 0.128,
+      "NS_P54_BrickSpall": 0.144,
+      "impact_decal_ring_pool_96": 0.110,
+      "chaos_fracture_runtime_pass": 0.140,
+      "total_ms": 1.032,
+      "headroom_ms": 0.068
+    },
+    "peak_960kg_detonation_breakdown_ms": {
+      "NS_P54_960kgDetonation": 0.420,
+      "NS_P54_MonsoonRain_throttled_45pct": 0.120,
+      "NS_P54_MuzzleCordite_priority": 0.090,
+      "surface_spall_throttled": 0.070,
+      "impact_decal_ring_pool_96": 0.110,
+      "chaos_crater_fracture_pass": 0.260,
+      "total_ms": 1.070,
+      "headroom_ms": 0.030
+    },
+    "adaptive_shedding_policy": {
+      "trigger_threshold_ms": 1.00,
+      "priority_keep_systems": [
+        "NS_P54_960kgDetonation",
+        "NS_P54_MuzzleCordite"
+      ],
+      "shed_order": [
+        "NS_P54_BrassCasing",
+        "NS_P54_BrickSpall",
+        "NS_P54_MudSplash",
+        "NS_P54_MonsoonRain_throttle_45pct"
+      ]
+    }
+  },
+  "vram_and_draw_call_budgets": {
+    "max_vfx_decal_vram_mb_profile_b": 165,
+    "performance_bible_cap_mb_profile_b": 180,
+    "performance_bible_cap_mb_profile_a": 220,
+    "max_flipbook_resolution": "2048x2048",
+    "max_vfx_draw_calls_steady": 24,
+    "max_vfx_draw_calls_peak": 38,
+    "texture_compression": {
+      "flipbooks_albedo_alpha": "BC7_2K",
+      "flipbooks_motion_vectors": "BC5_1K",
+      "impact_decal_orm": "BC7_1K_ORM_sRGB_OFF"
+    }
+  },
+  "decal_pooling_spec": {
+    "manager_class": "UP54DestructionAndVFXManager",
+    "strategy": "FixedRingBuffer_ZeroRuntimeSpawn",
+    "MaxActiveDecals": 96,
+    "performance_bible_decal_ceiling": 128,
+    "fade_screen_size": 0.008,
+    "dbuffer_instancing_enabled": true,
+    "per_material_decal_sizes_cm": {
+      "Wood_Timber": [5.0, 8.0, 8.0],
+      "Sandbag_Wet": [6.0, 10.0, 10.0],
+      "Colonial_Plaster_Brick_1946": [6.0, 11.0, 11.0],
+      "Brick_Masonry": [6.0, 10.0, 10.0],
+      "Clay_Mud": [7.0, 12.0, 12.0],
+      "Bunker_Concrete": [5.0, 8.0, 8.0],
+      "Corrugated_Iron": [4.0, 6.0, 6.0]
+    }
+  },
+  "niagara_systems": {
+    "NS_P54_MuzzleCordite": {
+      "enum_binding": "EP54NiagaraEffectType::MuzzleCordite",
+      "sim_target": "GPUComputeSim",
+      "pool_capacity": 12,
+      "max_simultaneous_active": 4,
+      "max_gpu_particles_per_instance": 164,
+      "max_total_gpu_particles": 656,
+      "estimated_gpu_ms_per_active": 0.045,
+      "draw_calls_per_active": 2,
+      "lifetime_sec": 2.4,
+      "layers": [
+        "Core incandescent flash cone (0.04s, non-shadow point light hook)",
+        "Directional propellant gas blast jet (0.12s)",
+        "Lingering 1954 white-grey cordite smoke plume catching Lumen/flare bounce (2.4s)"
+      ],
+      "user_parameters": [
+        "User.FlashIntensity",
+        "User.CorditeSmokeDensity"
+      ]
+    },
+    "NS_P54_BrassCasing": {
+      "enum_binding": "EP54NiagaraEffectType::BrassCasing",
+      "sim_target": "GPUComputeSim_DepthBufferCollision",
+      "pool_capacity": 16,
+      "max_simultaneous_active": 6,
+      "max_gpu_particles_per_instance": 12,
+      "max_total_gpu_particles": 72,
+      "estimated_gpu_ms_per_active": 0.015,
+      "draw_calls_per_active": 1,
+      "lifetime_sec": 3.5,
+      "ejection_profiles": {
+        "BoltCycle_MosinM44": {
+          "caliber": "7.62x54mmR",
+          "local_velocity_cm_s": [-45.0, 125.0, 110.0],
+          "casing_scale": 1.15
+        },
+        "SideEject_MAT49": {
+          "caliber": "9x19mm",
+          "local_velocity_cm_s": [15.0, 185.0, 65.0],
+          "casing_scale": 0.78
+        },
+        "TopRight_PPSh41": {
+          "caliber": "7.62x25mm",
+          "local_velocity_cm_s": [-20.0, 165.0, 160.0],
+          "casing_scale": 0.85
+        }
+      },
+      "user_parameters": [
+        "User.EjectVelocityCmPerSec",
+        "User.CasingScale"
+      ]
+    },
+    "NS_P54_MonsoonRain": {
+      "enum_binding": "EP54NiagaraEffectType::MonsoonRain",
+      "sim_target": "GPUComputeSim",
+      "pool_capacity": 1,
+      "max_simultaneous_active": 1,
+      "max_gpu_particles_per_instance": 2800,
+      "max_total_gpu_particles": 2800,
+      "estimated_gpu_ms_per_active": 0.240,
+      "draw_calls_per_active": 1,
+      "frustum_anchor_forward_cm": 260.0,
+      "frustum_anchor_height_cm": 220.0,
+      "sub_emitters": {
+        "rain_streaks_gpu_sprites": 2400,
+        "wet_puddle_ripples": 400
+      },
+      "user_parameters": [
+        "User.RainIntensity01"
+      ]
+    },
+    "NS_P54_MudSplash": {
+      "enum_binding": "EP54NiagaraEffectType::MudSplash",
+      "sim_target": "GPUComputeSim",
+      "pool_capacity": 16,
+      "max_simultaneous_active": 4,
+      "max_gpu_particles_per_instance": 180,
+      "max_total_gpu_particles": 720,
+      "estimated_gpu_ms_per_active": 0.032,
+      "draw_calls_per_active": 1,
+      "lifetime_sec": 1.35,
+      "lens_mud_droplet_trigger_radius_cm": 450.0,
+      "user_parameters": [
+        "User.EnergyScale",
+        "User.MaterialProfileIndex",
+        "User.BlastYieldKg"
+      ]
+    },
+    "NS_P54_BrickSpall": {
+      "enum_binding": "EP54NiagaraEffectType::BrickSpall",
+      "sim_target": "GPUComputeSim",
+      "pool_capacity": 20,
+      "max_simultaneous_active": 4,
+      "max_gpu_particles_per_instance": 220,
+      "max_total_gpu_particles": 880,
+      "estimated_gpu_ms_per_active": 0.036,
+      "draw_calls_per_active": 2,
+      "lifetime_sec": 2.8,
+      "layers": [
+        "Ballistic ochre plaster / lime dust cloud",
+        "High-velocity clay brick & timber splinter chips"
+      ],
+      "user_parameters": [
+        "User.EnergyScale",
+        "User.MaterialProfileIndex",
+        "User.IsExitSpall",
+        "User.BlastYieldKg"
+      ]
+    },
+    "NS_P54_960kgDetonation": {
+      "enum_binding": "EP54NiagaraEffectType::TNT960Detonation",
+      "sim_target": "GPUComputeSim",
+      "pool_capacity": 2,
+      "max_simultaneous_active": 1,
+      "max_gpu_particles_per_instance": 12000,
+      "max_total_gpu_particles": 12000,
+      "estimated_gpu_ms_per_active": 0.420,
+      "draw_calls_per_active": 4,
+      "debris_dome_radius_m": 45.0,
+      "three_stage_timeline_sec": [
+        {
+          "stage": 1,
+          "delay_sec": 0.00,
+          "name": "Subterranean_Ground_Heave_Shockwave",
+          "lens_mud_splash_intensity": 1.0
+        },
+        {
+          "stage": 2,
+          "delay_sec": 0.18,
+          "name": "45m_RedClay_Timber_Debris_Dome",
+          "chaos_debris_chunks_max": 320
+        },
+        {
+          "stage": 3,
+          "delay_sec": 0.85,
+          "name": "Hanging_Ash_Ember_Crater_Haze",
+          "duration_sec": 14.0
+        }
+      ],
+      "user_parameters": [
+        "User.DetonationStage",
+        "User.DebrisDomeRadiusM"
+      ]
+    }
+  },
+  "chaos_destruction_profiles": {
+    "Wood_Timber": {
+      "penetration_matrix_surface": "Wood",
+      "chaos_destruction_tag": "Chaos.Surface.Wood.DirectionalSplinter",
+      "nominal_thickness_cm": 15.0,
+      "external_strain_threshold": 32000.0,
+      "ballistic_strain_radius_cm": 22.0,
+      "propagation_depth": 1,
+      "propagation_factor": 0.70,
+      "chunk_linear_velocity_cm_s": 380.0,
+      "supports_full_wall_breach": true,
+      "wall_breach_yield_kg_tnt": 1.5,
+      "max_active_fracture_chunks": 48,
+      "chunk_sleep_timeout_sec": 4.0,
+      "primary_niagara_system": "NS_P54_BrickSpall",
+      "triggers_lens_mud_within_450cm": false
+    },
+    "Sandbag_Wet": {
+      "penetration_matrix_surface": "WetMudSandbag",
+      "chaos_destruction_tag": "Chaos.Surface.WetMudSandbag.BurlapTear_ClaySlump",
+      "nominal_thickness_cm": 38.0,
+      "guaranteed_small_arms_stop_cm": 30.0,
+      "external_strain_threshold": 48000.0,
+      "ballistic_strain_radius_cm": 26.0,
+      "propagation_depth": 1,
+      "propagation_factor": 0.55,
+      "chunk_linear_velocity_cm_s": 240.0,
+      "supports_full_wall_breach": false,
+      "wall_breach_yield_kg_tnt": 3.0,
+      "slump_height_reduction_cm": 12.0,
+      "max_active_fracture_chunks": 32,
+      "chunk_sleep_timeout_sec": 3.5,
+      "primary_niagara_system": "NS_P54_MudSplash",
+      "triggers_lens_mud_within_450cm": true
+    },
+    "Colonial_Plaster_Brick_1946": {
+      "penetration_matrix_surface": "ColonialPlasterBrick_1946",
+      "chaos_destruction_tag": "Chaos.Surface.ColonialPlasterBrick1946.ChunkSpall_WallBreach",
+      "theater_scope": ["T1_HANOI_1946"],
+      "nominal_thickness_cm": 14.0,
+      "breach_aperture_standing_cm": {
+        "width_cm": 125.0,
+        "height_cm": 240.0
+      },
+      "external_strain_threshold": 42000.0,
+      "ballistic_strain_radius_cm": 28.0,
+      "propagation_depth": 2,
+      "propagation_factor": 0.72,
+      "chunk_linear_velocity_cm_s": 350.0,
+      "supports_full_wall_breach": true,
+      "wall_breach_yield_kg_tnt": 3.0,
+      "breach_ordnance_ids": [
+        "WPN_BomBaCang",
+        "WPN_BangaloreTorpedo"
+      ],
+      "max_active_fracture_chunks": 72,
+      "chunk_sleep_timeout_sec": 5.0,
+      "primary_niagara_system": "NS_P54_BrickSpall",
+      "triggers_lens_mud_within_450cm": false
+    },
+    "Brick_Masonry": {
+      "penetration_matrix_surface": "ColonialBrick",
+      "chaos_destruction_tag": "Chaos.Surface.ColonialBrick.ChunkSpall",
+      "nominal_thickness_cm": 28.0,
+      "external_strain_threshold": 68000.0,
+      "ballistic_strain_radius_cm": 24.0,
+      "propagation_depth": 1,
+      "propagation_factor": 0.55,
+      "chunk_linear_velocity_cm_s": 290.0,
+      "supports_full_wall_breach": true,
+      "wall_breach_yield_kg_tnt": 4.8,
+      "max_active_fracture_chunks": 56,
+      "chunk_sleep_timeout_sec": 4.5,
+      "primary_niagara_system": "NS_P54_BrickSpall",
+      "triggers_lens_mud_within_450cm": false
+    },
+    "Clay_Mud": {
+      "penetration_matrix_surface": "WetMudSandbag",
+      "chaos_destruction_tag": "Chaos.Surface.WetMudSandbag.BurlapTear_ClaySlump",
+      "nominal_thickness_cm": 60.0,
+      "external_strain_threshold": 35000.0,
+      "ballistic_strain_radius_cm": 28.0,
+      "propagation_depth": 1,
+      "propagation_factor": 0.45,
+      "chunk_linear_velocity_cm_s": 410.0,
+      "supports_full_wall_breach": false,
+      "wall_breach_yield_kg_tnt": 10.0,
+      "max_active_fracture_chunks": 24,
+      "chunk_sleep_timeout_sec": 3.0,
+      "primary_niagara_system": "NS_P54_MudSplash",
+      "triggers_lens_mud_within_450cm": true
+    },
+    "Bunker_Concrete": {
+      "penetration_matrix_surface": "BunkerConcrete",
+      "chaos_destruction_tag": "Chaos.Surface.BunkerConcrete.HeavySpall",
+      "nominal_thickness_cm": 35.0,
+      "blocks_all_small_arms": true,
+      "external_strain_threshold": 145000.0,
+      "ballistic_strain_radius_cm": 18.0,
+      "propagation_depth": 0,
+      "propagation_factor": 0.35,
+      "chunk_linear_velocity_cm_s": 260.0,
+      "supports_full_wall_breach": false,
+      "wall_breach_yield_kg_tnt": 25.0,
+      "max_active_fracture_chunks": 28,
+      "chunk_sleep_timeout_sec": 4.0,
+      "primary_niagara_system": "NS_P54_BrickSpall",
+      "triggers_lens_mud_within_450cm": false
+    },
+    "Corrugated_Iron": {
+      "penetration_matrix_surface": "CorrugatedIron",
+      "chaos_destruction_tag": "Chaos.Surface.CorrugatedIron.SheetBuckle_Punch",
+      "nominal_thickness_cm": 0.15,
+      "external_strain_threshold": 28000.0,
+      "ballistic_strain_radius_cm": 18.0,
+      "propagation_depth": 1,
+      "propagation_factor": 0.50,
+      "chunk_linear_velocity_cm_s": 310.0,
+      "supports_full_wall_breach": true,
+      "wall_breach_yield_kg_tnt": 0.5,
+      "max_active_fracture_chunks": 20,
+      "chunk_sleep_timeout_sec": 3.5,
+      "primary_niagara_system": "NS_P54_BrickSpall",
+      "triggers_lens_mud_within_450cm": false
+    }
+  }
+}

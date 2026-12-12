@@ -40,7 +40,7 @@ enum class DiegeticAmmoTier : uint8_t {
 };
 
 struct DiegeticAmmoReadout {
-    bool isExactCount = false;  // True for Mosin M44 (0-5 visible brass) & OF-37 pouch (0-2)
+    bool isExactCount = false;  // True for Mosin M44 (0-5 visible brass), 37mm 5-rd hopper & ordnance pouch
     int exactRounds = 0;        // Only valid when isExactCount == true
     DiegeticAmmoTier tier = DiegeticAmmoTier::Empty;
 };
@@ -78,10 +78,11 @@ struct WeaponTickEvents {
     bool magCheckStarted = false;
     bool reloadStarted = false;
     bool reloadCompleted = false;
-    bool openBoltCockedLoud = false;     // MAT-49 / PPSh-41 empty reload -> 12m AI hearing event
+    bool openBoltCockedLoud = false;     // MAT-49 / PPSh-41 / Sten / FM2429 empty reload -> 12m AI hearing event
     bool grenadePrimed = false;
     bool grenadeReleased = false;
     bool grenadeDroppedAtFeet = false;   // Stunned while holding primed grenade
+    bool ordnanceDeployed = false;       // Bom Ba Cang contact thrust / Bangalore Torpedo slide placement
     bool bandageStarted = false;
     bool bandageCompleted = false;
     bool bandageCancelled = false;
@@ -92,7 +93,7 @@ struct WeaponTickEvents {
     DiegeticAmmoReadout magCheckReadout{};
 };
 
-class WeaponStateMachine {
+class P54_CORE_API WeaponStateMachine {
 public:
     static constexpr float kHoldRMagCheckThresholdSec = 0.35f;
     static constexpr float kBandageDurationSec = 3.0f;
@@ -107,14 +108,14 @@ public:
 
     WeaponStateMachine() = default;
 
-    // Configures FSM from data-driven WeaponSpec (loaded from weapons-1954-hill-a1.json)
+    // Configures FSM from data-driven WeaponSpec (loaded from design/gunplay/data/weapons-*.json)
     void EquipWeapon(const WeaponSpec& spec, int initialMagAmmo, int initialReserveAmmo);
     void Reset();
 
     // Advances FSM deterministically; guarantees zero soft-locks across 20..120+ FPS
     WeaponTickEvents Tick(const WeaponInputState& input, float deltaTimeSec);
 
-    // Evaluates Diegetic Zero-HUD ammo feedback (exact for Mosin/OF-37, 4-tier for MAT-49/PPSh-41)
+    // Evaluates Diegetic Zero-HUD ammo feedback (exact for Mosin/MAS36/37mm/ordnance, 4-tier for SMGs/LMG)
     DiegeticAmmoReadout ComputeDiegeticAmmoReadout() const;
 
     static float GetSafetyTimeoutSec(WeaponState state);
@@ -174,7 +175,7 @@ private:
     bool reloadPressActive_ = false;
     float reloadHoldAccumSec_ = 0.0f;
 
-    // Single-round reload (Mosin M44 partial tactical reload)
+    // Single-round reload (Mosin M44 / MAS-36 partial tactical reload)
     SingleReloadSubphase singleReloadSubphase_ = SingleReloadSubphase::OpeningBolt;
     float singleReloadSubtimerSec_ = 0.0f;
     bool singleReloadFireInterrupt_ = false;

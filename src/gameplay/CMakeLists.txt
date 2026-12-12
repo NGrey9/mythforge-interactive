@@ -13,6 +13,7 @@ add_library(project54_gameplay_core STATIC
     core/BallisticsSolver.cpp
     core/WeaponStateMachine.cpp
     core/HealthSuppression.cpp
+    core/TrueFirstPersonIK.cpp
 )
 
 target_include_directories(project54_gameplay_core
@@ -52,3 +53,22 @@ else()
 endif()
 
 add_test(NAME GameplayCoreUnitTests COMMAND test_gameplay_core)
+
+add_executable(test_true_fp_ik
+    tests/test_true_fp_ik.cpp
+)
+
+target_link_libraries(test_true_fp_ik PRIVATE project54_gameplay_core)
+
+target_compile_definitions(test_true_fp_ik
+    PRIVATE
+        PROJECT54_DESIGN_DATA_DIR="${P54_DESIGN_DATA_DIR}"
+)
+
+if (MSVC)
+    target_compile_options(test_true_fp_ik PRIVATE /W4 /WX /permissive-)
+else()
+    target_compile_options(test_true_fp_ik PRIVATE -Wall -Wextra -Werror -Wpedantic)
+endif()
+
+add_test(NAME test_true_fp_ik COMMAND test_true_fp_ik)

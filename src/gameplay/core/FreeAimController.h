@@ -56,7 +56,7 @@ struct FreeAimOutput {
     bool autoCenterActive = false;
 };
 
-class FreeAimController {
+class P54_CORE_API FreeAimController {
 public:
     FreeAimController() = default;
     explicit FreeAimController(const FreeAimConfig& config);

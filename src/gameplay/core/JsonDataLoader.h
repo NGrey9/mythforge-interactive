@@ -11,7 +11,7 @@ struct JsonLoadResult {
     std::string errorMessage;
 };
 
-class JsonDataLoader {
+class P54_CORE_API JsonDataLoader {
 public:
     static JsonLoadResult LoadWeaponDatabaseFromFile(const std::string& filePath, WeaponDatabase& outDb);
     static JsonLoadResult LoadWeaponDatabaseFromString(const std::string& jsonText, WeaponDatabase& outDb);

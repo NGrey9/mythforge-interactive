@@ -10,7 +10,7 @@
 #include <variant>
 
 namespace p54 {
-namespace {
+namespace json_detail {
 
 struct JsonValue;
 using JsonObject = std::map<std::string, JsonValue>;
@@ -27,34 +27,40 @@ struct JsonValue {
     bool IsObject() const { return std::holds_alternative<JsonObject>(data); }
 
     bool AsBool(bool fallback = false) const {
-        return IsBool() ? std::get<bool>(data) : fallback;
+        const auto* val = std::get_if<bool>(&data);
+        return (val != nullptr) ? *val : fallback;
     }
     float AsFloat(float fallback = 0.0f) const {
-        return IsNumber() ? static_cast<float>(std::get<double>(data)) : fallback;
+        const auto* val = std::get_if<double>(&data);
+        return (val != nullptr) ? static_cast<float>(*val) : fallback;
     }
     int AsInt(int fallback = 0) const {
-        return IsNumber() ? static_cast<int>(std::lround(std::get<double>(data))) : fallback;
+        const auto* val = std::get_if<double>(&data);
+        return (val != nullptr) ? static_cast<int>(std::lround(*val)) : fallback;
     }
     const std::string& AsString() const {
         static const std::string kEmpty;
-        return IsString() ? std::get<std::string>(data) : kEmpty;
+        const auto* val = std::get_if<std::string>(&data);
+        return (val != nullptr) ? *val : kEmpty;
     }
     const JsonArray& AsArray() const {
         static const JsonArray kEmpty;
-        return IsArray() ? std::get<JsonArray>(data) : kEmpty;
+        const auto* val = std::get_if<JsonArray>(&data);
+        return (val != nullptr) ? *val : kEmpty;
     }
     const JsonObject& AsObject() const {
         static const JsonObject kEmpty;
-        return IsObject() ? std::get<JsonObject>(data) : kEmpty;
+        const auto* val = std::get_if<JsonObject>(&data);
+        return (val != nullptr) ? *val : kEmpty;
     }
 
     const JsonValue* Find(const std::string& key) const {
-        if (!IsObject()) {
+        const auto* obj = std::get_if<JsonObject>(&data);
+        if (obj == nullptr) {
             return nullptr;
         }
-        const auto& obj = std::get<JsonObject>(data);
-        const auto it = obj.find(key);
-        return (it != obj.end()) ? &it->second : nullptr;
+        const auto it = obj->find(key);
+        return (it != obj->end()) ? &it->second : nullptr;
     }
 };
 
@@ -320,18 +326,20 @@ CameraMountOffsetCm ParseCameraMount(const JsonValue& obj, const std::string& ke
     return def;
 }
 
-}  // namespace
+}  // namespace json_detail
 
 JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromFile(const std::string& filePath, WeaponDatabase& outDb) {
     std::string content;
     std::string err;
-    if (!ReadWholeFile(filePath, content, err)) {
+    if (!json_detail::ReadWholeFile(filePath, content, err)) {
         return {false, err};
     }
     return LoadWeaponDatabaseFromString(content, outDb);
 }
 
 JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& jsonText, WeaponDatabase& outDb) {
+    using namespace json_detail;
+
     JsonValue root;
     std::string err;
     MiniJsonParser parser(jsonText);
@@ -349,7 +357,10 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
         outDb.invariants.playerBaseMaxHealth = GetFloatField(*inv, "PlayerBaseMaxHealth", 100.0f);
         outDb.invariants.enemyBaseMaxHealth = GetFloatField(*inv, "EnemyBaseMaxHealth", 100.0f);
         outDb.invariants.maxSubstepDtSec = GetFloatField(*inv, "MaxSubstepDtSec", kMaxSubstepDtSec);
-        outDb.invariants.playerLockedWeaponCount = GetIntField(*inv, "PlayerLockedWeaponCount", 4);
+        outDb.invariants.playerLockedWeaponCount = GetIntField(
+            *inv,
+            "PlayerLockedWeaponCount",
+            GetIntField(*inv, "Year1VerticalSlicePlayerLockedWeaponCount", 4));
 
         if (const JsonValue* db = inv->Find("DampingRatioBounds"); db != nullptr && db->IsObject()) {
             outDb.invariants.dampingRatioMin = GetFloatField(*db, "min", kMinDampingRatioZeta);
@@ -373,9 +384,14 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
         WeaponSpec w;
         w.weaponId = GetStringField(wj, "WeaponId");
         w.displayName = GetStringField(wj, "DisplayName");
+        w.displayNameVI = GetStringField(wj, "DisplayNameVI");
         w.category = ParseWeaponCategory(GetStringField(wj, "WeaponCategory"));
         w.isFirearm = GetBoolField(wj, "IsFirearm", true);
+        w.isExplosiveOrdnance = GetBoolField(wj, "IsExplosiveOrdnance", !w.isFirearm);
+        w.isEmplaced = GetBoolField(wj, "IsEmplaced", w.category == WeaponCategory::EmplacedAutocannon);
+        w.bipodSupported = GetBoolField(wj, "BipodSupported", false);
         w.playerUsable = GetBoolField(wj, "player_usable", true);
+        w.verticalSlicePlayerUsable = GetBoolField(wj, "vertical_slice_player_usable", w.playerUsable);
         w.aiUsable = GetBoolField(wj, "ai_usable", true);
         w.caliberId = GetStringField(wj, "Caliber");
         w.caliber = ParseCaliberType(w.caliberId);
@@ -393,11 +409,15 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
         w.muzzleVelocityMPS = GetFloatField(wj, "MuzzleVelocityMPS", 0.0f);
         w.throwVelocityMPS = GetFloatField(wj, "ThrowVelocityMPS", 0.0f);
         w.underhandThrowVelocityMPS = GetFloatField(wj, "UnderhandThrowVelocityMPS", 0.0f);
+        w.chargeThrustVelocityMPS = GetFloatField(wj, "ChargeThrustVelocityMPS", 0.0f);
+        w.placementSlideVelocityMPS = GetFloatField(wj, "PlacementSlideVelocityMPS", 0.0f);
         w.rpm = GetFloatField(wj, "RPM", 0.0f);
         w.minTimeBetweenShotsSec = GetFloatField(wj, "MinTimeBetweenShotsSec", 0.1f);
         w.magCapacity = GetIntField(wj, "MagCapacity", 0);
         w.carryReserveRounds = GetIntField(wj, "CarryReserveRounds", 0);
         w.feedMechanism = GetStringField(wj, "FeedMechanism");
+        w.diegeticCheckAction = GetStringField(wj, "DiegeticCheckAction");
+        w.chaosDestructionTag = GetStringField(wj, "ChaosDestructionTag");
         w.boltCycleSec = GetFloatField(wj, "BoltCycleSec", 0.0f);
         w.reloadEmptySec = GetFloatField(wj, "ReloadEmptySec", GetFloatField(wj, "ReloadSec", 2.5f));
         w.reloadTacticalSec = GetFloatField(wj, "ReloadTacticalSec", w.reloadEmptySec);
@@ -408,6 +428,7 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
         w.weaponWeightKg = GetFloatField(wj, "WeaponWeightKg", 3.5f);
         w.obstructionPullbackCm = GetFloatField(wj, "ObstructionPullbackCm", 60.0f);
         w.penetrationPowerCm = GetFloatField(wj, "PenetrationPower", 0.0f);
+        w.armorPenetrationRhaCm = GetFloatField(wj, "ArmorPenetrationRHA_Cm", 0.0f);
 
         if (const JsonValue* b = wj.Find("Ballistics"); b != nullptr && b->IsObject()) {
             w.ballistics.airDragCoeff = GetFloatField(*b, "AirDragCoeff", 0.0003f);
@@ -415,6 +436,7 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
             w.ballistics.supersonic = GetBoolField(*b, "Supersonic", true);
             w.ballistics.muzzleFlashIntensity = GetFloatField(*b, "MuzzleFlashIntensity", 0.5f);
             w.ballistics.smokePerShot = GetFloatField(*b, "SmokePerShot", 0.05f);
+            w.ballistics.tracerEveryNRounds = GetIntField(*b, "TracerEveryNRounds", 0);
         }
 
         if (const JsonValue* e = wj.Find("ExplosiveProfile"); e != nullptr && e->IsObject()) {
@@ -422,13 +444,34 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
             w.explosive.fuseDelayMaxSec = GetFloatField(*e, "FuseDelayMaxSec", 4.5f);
             w.explosive.fuseDefaultSec = GetFloatField(*e, "FuseDefaultSec", 4.0f);
             w.explosive.yieldKgTNT = GetFloatField(*e, "YieldKgTNT", 0.14f);
+            w.explosive.shapedChargeJetVelocityMPS = GetFloatField(*e, "ShapedChargeJetVelocityMPS", 0.0f);
             w.explosive.lethalBlastRadiusCm = GetFloatField(*e, "LethalBlastRadiusCm", 380.0f);
             w.explosive.injuryBlastRadiusCm = GetFloatField(*e, "InjuryBlastRadiusCm", 750.0f);
             w.explosive.tinnitusTriggerRadiusCm = GetFloatField(*e, "TinnitusTriggerRadiusCm", 800.0f);
             w.explosive.aiScatterDetectRadiusCm = GetFloatField(*e, "AIScatterDetectRadiusCm", 600.0f);
+            w.explosive.barbedWireClearRadiusCm = GetFloatField(*e, "BarbedWireClearRadiusCm", 0.0f);
+            w.explosive.barricadeBreachRadiusCm = GetFloatField(*e, "BarricadeBreachRadiusCm", 0.0f);
             w.explosive.cameraShockwavePunchDeg = GetFloatField(*e, "CameraShockwavePunchDeg", 7.5f);
             w.explosive.lensMudSplashRadiusCm = GetFloatField(*e, "LensMudSplashRadiusCm", 650.0f);
             w.explosive.indoorOverpressureMultiplier = GetFloatField(*e, "IndoorOverpressureMultiplier", 1.45f);
+            w.explosive.antiArmorDirectDamage = GetFloatField(*e, "AntiArmorDirectDamage", 0.0f);
+            w.explosive.antiAircraftDamage = GetFloatField(*e, "AntiAircraftDamage", 0.0f);
+            w.explosive.selfBlastSurvivalRequiresBraceOrRelease =
+                GetBoolField(*e, "SelfBlastSurvivalRequiresBraceOrRelease", false);
+        }
+
+        if (const JsonValue* turret = wj.Find("EmplacedTurretMechanics"); turret != nullptr && turret->IsObject()) {
+            w.emplacedTurret.traverseSpeedDegPerSec = GetFloatField(*turret, "TraverseSpeedDegPerSec", 28.0f);
+            w.emplacedTurret.elevationSpeedDegPerSec = GetFloatField(*turret, "ElevationSpeedDegPerSec", 20.0f);
+            w.emplacedTurret.elevationMinDeg = GetFloatField(*turret, "ElevationMinDeg", -5.0f);
+            w.emplacedTurret.elevationMaxDeg = GetFloatField(*turret, "ElevationMaxDeg", 85.0f);
+            w.emplacedTurret.traverseArcDeg = GetFloatField(*turret, "TraverseArcDeg", 360.0f);
+            w.emplacedTurret.handwheelInertiaSec = GetFloatField(*turret, "HandwheelInertiaSec", 0.38f);
+            w.emplacedTurret.barrelOverheatThresholdRounds = GetIntField(*turret, "BarrelOverheatThresholdRounds", 45);
+            w.emplacedTurret.barrelHeatPerRound = GetFloatField(*turret, "BarrelHeatPerRound", 2.25f);
+            w.emplacedTurret.passiveCoolRatePerSec = GetFloatField(*turret, "PassiveCoolRatePerSec", 3.2f);
+            w.emplacedTurret.wetRagCoolRatePerSec = GetFloatField(*turret, "WetRagCoolRatePerSec", 14.5f);
+            w.emplacedTurret.crewLoaderSeatAssisted = GetBoolField(*turret, "CrewLoaderSeatAssisted", false);
         }
 
         if (const JsonValue* dz = wj.Find("DamageZones"); dz != nullptr && dz->IsObject()) {
@@ -454,11 +497,20 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
                       });
         }
 
-        if (const JsonValue* dHip = wj.Find("DeadzoneHipfireDeg"); dHip != nullptr && dHip->IsObject()) {
+        const JsonValue* dHip = wj.Find("DeadzoneHipfireDeg");
+        if (dHip == nullptr || !dHip->IsObject()) {
+            dHip = wj.Find("DeadzoneHipDeg");
+        }
+        if (dHip != nullptr && dHip->IsObject()) {
             w.deadzoneHipfire.yawDeg = GetFloatField(*dHip, "Yaw", 11.0f);
             w.deadzoneHipfire.pitchDeg = GetFloatField(*dHip, "Pitch", 8.0f);
         }
-        if (const JsonValue* dAds = wj.Find("DeadzoneADSDeg"); dAds != nullptr && dAds->IsObject()) {
+
+        const JsonValue* dAds = wj.Find("DeadzoneADSDeg");
+        if (dAds == nullptr || !dAds->IsObject()) {
+            dAds = wj.Find("DeadzoneAdsDeg");
+        }
+        if (dAds != nullptr && dAds->IsObject()) {
             w.deadzoneADS.yawDeg = GetFloatField(*dAds, "Yaw", 2.5f);
             w.deadzoneADS.pitchDeg = GetFloatField(*dAds, "Pitch", 2.0f);
         }
@@ -479,6 +531,7 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
             w.recoil.adsMultiplier = GetFloatField(*rp, "ADSMultiplier", 0.80f);
             w.recoil.crouchMultiplier = GetFloatField(*rp, "CrouchMultiplier", 0.82f);
             w.recoil.proneMultiplier = GetFloatField(*rp, "ProneMultiplier", 0.65f);
+            w.recoil.bipodDeployedMultiplier = GetFloatField(*rp, "BipodDeployedMultiplier", 0.50f);
         }
 
         if (const JsonValue* sp = wj.Find("Suppression"); sp != nullptr && sp->IsObject()) {
@@ -518,13 +571,15 @@ JsonLoadResult JsonDataLoader::LoadWeaponDatabaseFromString(const std::string& j
 JsonLoadResult JsonDataLoader::LoadPenetrationMatrixFromFile(const std::string& filePath, PenetrationMatrix& outMatrix) {
     std::string content;
     std::string err;
-    if (!ReadWholeFile(filePath, content, err)) {
+    if (!json_detail::ReadWholeFile(filePath, content, err)) {
         return {false, err};
     }
     return LoadPenetrationMatrixFromString(content, outMatrix);
 }
 
 JsonLoadResult JsonDataLoader::LoadPenetrationMatrixFromString(const std::string& jsonText, PenetrationMatrix& outMatrix) {
+    using namespace json_detail;
+
     JsonValue root;
     std::string err;
     MiniJsonParser parser(jsonText);
@@ -537,6 +592,7 @@ JsonLoadResult JsonDataLoader::LoadPenetrationMatrixFromString(const std::string
     if (const JsonValue* inv = root.Find("cover_integrity_invariants"); inv != nullptr && inv->IsObject()) {
         outMatrix.wetSandbagMinStopThicknessCm = GetFloatField(*inv, "WetSandbagMinStopThicknessCm", 30.0f);
         outMatrix.concreteStopsAllSmallArms = GetBoolField(*inv, "ConcreteStopsAllSmallArms", true);
+        outMatrix.lightTankArmorStopsAllSmallArms = GetBoolField(*inv, "LightTankArmorStopsAllSmallArms", true);
         outMatrix.maxPenetrationsPerProjectile = GetIntField(*inv, "MaxPenetrationsPerProjectile", 2);
         outMatrix.minRetainedEnergyRatioToContinue = GetFloatField(*inv, "MinRetainedEnergyRatioToContinue", 0.15f);
         outMatrix.penetrationExitTraceStepBackCm = GetFloatField(*inv, "PenetrationExitTraceStepBackCm", 1.0f);
@@ -563,7 +619,11 @@ JsonLoadResult JsonDataLoader::LoadPenetrationMatrixFromString(const std::string
         s.blocksAllSmallArmsAt30Cm = GetBoolField(sj, "BlocksAllSmallArmsAt30Cm", true);
         s.impactVFXTag = GetStringField(sj, "ImpactVFXTag");
         s.exitVFXTag = GetStringField(sj, "ExitVFXTag");
+        s.chaosDestructionTag = GetStringField(sj, "ChaosDestructionTag");
         s.impactAudioTag = GetStringField(sj, "ImpactAudioTag");
+        s.impactAudioTagSMG = GetStringField(sj, "ImpactAudioTagSMG");
+        s.exitAudioTag = GetStringField(sj, "ExitAudioTag");
+        s.casingBounceAudioTag = GetStringField(sj, "CasingBounceAudioTag");
         s.fmodSurfaceType = GetStringField(sj, "FMODSurfaceType");
         s.steamAudioTransmission = GetFloatField(sj, "SteamAudioTransmission", 0.05f);
 
@@ -572,6 +632,15 @@ JsonLoadResult JsonDataLoader::LoadPenetrationMatrixFromString(const std::string
                 const CaliberType ct = ParseCaliberType(calKey);
                 if (ct != CaliberType::Unknown) {
                     s.maxPenetrationCm[ct] = calVal.AsFloat(0.0f);
+                }
+            }
+        }
+
+        if (const JsonValue* heavyPen = sj.Find("HeavyOrdnancePenetrationCm"); heavyPen != nullptr && heavyPen->IsObject()) {
+            for (const auto& [calKey, calVal] : heavyPen->AsObject()) {
+                const CaliberType ct = ParseCaliberType(calKey);
+                if (ct != CaliberType::Unknown) {
+                    s.heavyOrdnancePenetrationCm[ct] = calVal.AsFloat(0.0f);
                 }
             }
         }

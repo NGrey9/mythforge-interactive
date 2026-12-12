@@ -5,9 +5,8 @@
 #include <cmath>
 
 namespace p54 {
-namespace {
+namespace recoil_detail {
 
-constexpr float kMaxFrameDtSec = 0.25f;
 constexpr float kCameraPunchStiffness = 110.0f;
 constexpr float kCameraPunchDamping = 17.5f;   // zeta = 17.5 / (2 * 10.488) = 0.834
 constexpr float kSmokeDecayPerSec = 0.22f;
@@ -37,17 +36,12 @@ float FadeQuintic(float t) {
 }
 
 float Grad1D(uint8_t hash, float x) {
-    // 16 discrete symmetric gradients in [-1, 1]
     const int h = hash & 15;
     const float g = 1.0f + static_cast<float>(h & 7) * 0.125f;
     return ((h & 8) != 0) ? -g * x : g * x;
 }
 
-float SanitizeFinite(float v, float fallback = 0.0f) {
-    return std::isfinite(v) ? v : fallback;
-}
-
-}  // namespace
+}  // namespace recoil_detail
 
 SpringRecoilSolver::SpringRecoilSolver(uint32_t rngSeed)
     : rngState_(rngSeed == 0u ? 0x541954A1u : rngSeed) {}
@@ -107,16 +101,13 @@ bool SpringRecoilSolver::IsSchurCohnStable(float stiffnessK, float dampingC, flo
     if (stiffnessK <= 0.0f || dampingC <= 0.0f || dtSec <= 0.0f) {
         return false;
     }
-    // Semi-Implicit Euler transition matrix M:
-    //   det(M)   = D = 1 - c * dt
-    //   trace(M) = T = 2 - c * dt - k * dt^2
-    // Schur-Cohn asymptotic stability <=> |D| < 1 and |T| < 1 + D
     const float D = 1.0f - dampingC * dtSec;
     const float T = 2.0f - dampingC * dtSec - stiffnessK * dtSec * dtSec;
     return (std::fabs(D) < 1.0f) && (std::fabs(T) < (1.0f + D));
 }
 
 float SpringRecoilSolver::Perlin1D(float x) {
+    using namespace recoil_detail;
     if (!std::isfinite(x)) return 0.0f;
     const float fl = std::floor(x);
     const int xi = static_cast<int>(fl) & 255;
@@ -139,7 +130,6 @@ float SpringRecoilSolver::ComputeVelocityForPeakAmplitude(float peakAmplitude, f
     const float wn = std::sqrt(stiffnessK);
     const float zeta = ComputeDampingRatio(stiffnessK, dampingC);
 
-    // Analytical peak displacement factor for unit impulse response x(t) with x(0)=0, x'(0)=v0
     float peakFactor = 0.36787944f;  // 1 / e at critical damping zeta == 1
     if (zeta < 0.999f) {
         const float root = std::sqrt(std::max(1e-6f, 1.0f - zeta * zeta));
@@ -152,15 +142,18 @@ float SpringRecoilSolver::ComputeVelocityForPeakAmplitude(float peakAmplitude, f
 }
 
 void SpringRecoilSolver::StepSpringAxis(SpringAxisState& axis, float stiffnessK, float dampingC, float dtSec) {
-    // Semi-Implicit (Symplectic) Euler: a = k * (target - x) - c * v
     const float accel = stiffnessK * (axis.target - axis.position) - dampingC * axis.velocity;
     axis.velocity += accel * dtSec;
     axis.position += axis.velocity * dtSec;
 }
 
 void SpringRecoilSolver::ApplyFireImpulse(const RecoilFireContext& ctx) {
+    using namespace recoil_detail;
+
     float mult = 1.0f;
-    if (ctx.stance == Stance::Prone) {
+    if (ctx.isBipodDeployed) {
+        mult *= std::clamp(SanitizeFinite(profile_.bipodDeployedMultiplier, 0.50f), 0.25f, 1.0f);
+    } else if (ctx.stance == Stance::Prone) {
         mult *= profile_.proneMultiplier;
     } else if (ctx.stance == Stance::Crouch) {
         mult *= profile_.crouchMultiplier;
@@ -169,7 +162,6 @@ void SpringRecoilSolver::ApplyFireImpulse(const RecoilFireContext& ctx) {
     if (ctx.isMoving) {
         mult *= 1.20f;
     }
-    // Suppression increases arm tension recoil up to 1.35x at Suppression >= 60%
     const float sup01 = Clamp01(SanitizeFinite(ctx.suppression01, 0.0f));
     const float supRamp = Clamp01(sup01 / 0.60f);
     mult *= Lerp(1.0f, 1.35f, supRamp);
@@ -179,7 +171,6 @@ void SpringRecoilSolver::ApplyFireImpulse(const RecoilFireContext& ctx) {
     const float kr = profile_.rotSpringStiffness;
     const float cr = profile_.rotSpringDamping;
 
-    // 1. Translation impulse: backward kick along -X (cm), subtle lateral jitter Y and upward lift Z
     const float kickBack = profile_.kickBackCm * mult;
     const float lateralCm = NextRandomRange(rngState_, -0.18f, 0.18f) * kickBack;
     const float liftCm = 0.16f * kickBack;
@@ -188,7 +179,6 @@ void SpringRecoilSolver::ApplyFireImpulse(const RecoilFireContext& ctx) {
     transY_.velocity += ComputeVelocityForPeakAmplitude(lateralCm, kt, ct);
     transZ_.velocity += ComputeVelocityForPeakAmplitude(liftCm, kt, ct);
 
-    // 2. Rotation impulse: upward pitch kick (+PitchDeg), deterministic random Yaw & Roll snap
     const float pitchKick = profile_.pitchKickDeg * mult;
     const float yawKick = NextRandomRange(rngState_, profile_.yawKickMinDeg, profile_.yawKickMaxDeg) * mult;
     const float rollSnap = NextRandomRange(rngState_, profile_.rollSnapMinDeg, profile_.rollSnapMaxDeg) * mult;
@@ -197,18 +187,17 @@ void SpringRecoilSolver::ApplyFireImpulse(const RecoilFireContext& ctx) {
     rotYaw_.velocity += ComputeVelocityForPeakAmplitude(yawKick, kr, cr);
     rotRoll_.velocity += ComputeVelocityForPeakAmplitude(rollSnap, kr, cr);
 
-    // 3. Rotational camera punch (output later scaled by CameraStabilityMode in Tick)
     const float camRollDir = (rollSnap >= 0.0f) ? 1.0f : -1.0f;
     camPunchPitch_.velocity += ComputeVelocityForPeakAmplitude(
         profile_.cameraPunchPitchDeg * mult, kCameraPunchStiffness, kCameraPunchDamping);
     camPunchRoll_.velocity += ComputeVelocityForPeakAmplitude(
         profile_.cameraPunchRollDeg * mult * camRollDir, kCameraPunchStiffness, kCameraPunchDamping);
 
-    // 4. Accumulate cordite barrel smoke obscuration
     corditeSmokeDensity_ = Clamp01(corditeSmokeDensity_ + smokePerShot_);
 }
 
 void SpringRecoilSolver::ApplyExplosionShockwave(float pitchPunchDeg, float rollPunchDeg) {
+    using namespace recoil_detail;
     const float p = SanitizeFinite(pitchPunchDeg, 0.0f);
     const float r = SanitizeFinite(rollPunchDeg, 0.0f);
     camPunchPitch_.velocity += ComputeVelocityForPeakAmplitude(p, kCameraPunchStiffness, kCameraPunchDamping);
@@ -216,6 +205,7 @@ void SpringRecoilSolver::ApplyExplosionShockwave(float pitchPunchDeg, float roll
 }
 
 SpringRecoilOutput SpringRecoilSolver::Tick(float deltaTimeSec, const LocomotionCameraInput& locoInput) {
+    using namespace recoil_detail;
     SpringRecoilOutput out;
 
     if (!std::isfinite(deltaTimeSec) || deltaTimeSec <= 0.0f) {
@@ -227,8 +217,6 @@ SpringRecoilOutput SpringRecoilSolver::Tick(float deltaTimeSec, const Locomotion
 
     const float dt = std::min(deltaTimeSec, kMaxFrameDtSec);
 
-    // Fixed substep subdivision (MaxSubstepDt <= 0.008333s) guarantees numerical parity
-    // and Schur-Cohn stability across 120 FPS (dt=0.008s) AND 20 FPS spikes (dt=0.05s)
     const int numSubsteps = std::max(1, static_cast<int>(std::ceil(dt / kMaxSubstepDtSec)));
     const float subDt = dt / static_cast<float>(numSubsteps);
 
@@ -250,13 +238,11 @@ SpringRecoilOutput SpringRecoilSolver::Tick(float deltaTimeSec, const Locomotion
         StepSpringAxis(camPunchRoll_, kCameraPunchStiffness, kCameraPunchDamping, subDt);
     }
 
-    // Exponentially dissipate barrel cordite smoke
     corditeSmokeDensity_ *= std::exp(-kSmokeDecayPerSec * dt);
     if (corditeSmokeDensity_ < 1e-4f) {
         corditeSmokeDensity_ = 0.0f;
     }
 
-    // Locomotion Perlin bob, breathing sway & heart-rate tremor
     const float maxSprint = std::max(10.0f, SanitizeFinite(locoInput.maxSprintSpeedCmPerSec, 520.0f));
     const float speedRatio = Clamp01(SanitizeFinite(locoInput.speedCmPerSec, 0.0f) / maxSprint);
     const float heartBPM = std::clamp(SanitizeFinite(locoInput.heartRateBPM, 72.0f), 60.0f, 180.0f);
@@ -266,23 +252,19 @@ SpringRecoilOutput SpringRecoilSolver::Tick(float deltaTimeSec, const Locomotion
     const float adsAlpha = Clamp01(SanitizeFinite(locoInput.adsAlpha, 0.0f));
     const float leanAlpha = std::clamp(SanitizeFinite(locoInput.leanAlpha, 0.0f), -1.0f, 1.0f);
 
-    // P0 Comfort slider strictly bounded in [0.15, 1.0]
     const float comfortScale = std::clamp(
         SanitizeFinite(locoInput.cameraStabilityMode, 1.0f),
         kMinCameraStabilityMode,
         kMaxCameraStabilityMode);
 
-    // Advance phase clocks
     locoPhase_ += dt * (2.2f + 4.8f * speedRatio);
     breathPhase_ += dt * (0.28f + 0.42f * heartStress);
     heartPhase_ += dt * (heartBPM / 60.0f);
 
-    // Keep phases bounded to maintain float precision over long play sessions
     if (locoPhase_ > 10000.0f) locoPhase_ = std::fmod(locoPhase_, 256.0f);
     if (breathPhase_ > 10000.0f) breathPhase_ = std::fmod(breathPhase_, 256.0f);
     if (heartPhase_ > 10000.0f) heartPhase_ = std::fmod(heartPhase_, 256.0f);
 
-    // Weapon breathing sway (scaled by Suppression 1.0x..1.85x and Low Stamina <30% -> 1.6x in ADS)
     float swayScale = Lerp(1.0f, 1.85f, sup01);
     if (stamina01 < 0.30f) {
         swayScale *= Lerp(1.25f, 1.60f, adsAlpha);
@@ -294,7 +276,6 @@ SpringRecoilOutput SpringRecoilSolver::Tick(float deltaTimeSec, const Locomotion
     const float weaponSwayPitchDeg = TwoOctavePerlin(breathPhase_) * 0.32f * swayScale;
     const float weaponSwayYawDeg = TwoOctavePerlin(breathPhase_ + 41.7f) * 0.28f * swayScale;
 
-    // 100% authentic 3D weapon recoil + sway (unaffected by ComfortScale)
     out.weaponLocationOffsetCm = {transX_.position, transY_.position, transZ_.position};
     out.weaponRotationOffsetDeg = {
         rotPitch_.position + weaponSwayPitchDeg,
@@ -302,8 +283,6 @@ SpringRecoilOutput SpringRecoilSolver::Tick(float deltaTimeSec, const Locomotion
         rotRoll_.position
     };
 
-    // Camera-mounted Perlin bob + heartbeat tremor + camera recoil punch + lean roll
-    // ALL scaled strictly by CameraStabilityMode (0.15..1.0)
     const float bobAmpCm = (0.25f + 2.40f * speedRatio) * (1.0f - 0.55f * adsAlpha);
     const float bobY = TwoOctavePerlin(locoPhase_ + 7.1f) * bobAmpCm;
     const float bobZ = TwoOctavePerlin(locoPhase_ * 1.5f + 23.4f) * bobAmpCm * 1.15f;
@@ -312,10 +291,7 @@ SpringRecoilOutput SpringRecoilSolver::Tick(float deltaTimeSec, const Locomotion
     const float bobYawDeg = TwoOctavePerlin(locoPhase_ + 89.6f) * (0.95f * speedRatio + 0.25f * heartStress);
     const float bobRollDeg = TwoOctavePerlin(locoPhase_ + 121.8f) * (1.60f * speedRatio + 0.45f * sup01);
 
-    // Subtle heartbeat pulse at high stress/suppression
     const float heartPulse = std::sin(heartPhase_ * 2.0f * kPi) * 0.22f * heartStress;
-
-    // Lean camera roll is capped at +/-8.5 deg (gunplay-bible.md Section 2) and scaled by ComfortScale
     const float leanCameraRollDeg = leanAlpha * kMaxLeanCameraRollDeg;
 
     out.cameraBobOffsetCm = {

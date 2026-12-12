@@ -42,7 +42,7 @@ struct DiegeticVitalsOutput {
     int bandageCount = 2;
 };
 
-class HealthSuppression {
+class P54_CORE_API HealthSuppression {
 public:
     static constexpr float kMaxHealth = 100.0f;
     static constexpr float kMaxStamina = 100.0f;

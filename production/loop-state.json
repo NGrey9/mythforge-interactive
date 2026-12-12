@@ -4,12 +4,12 @@
   "studio": "MythForge Interactive",
   "owner_agent": "project54-cloud-producer",
   "initialized_at": "2026-12-12T10:39:30+07:00",
-  "updated_at": "2026-12-12T11:11:15+07:00",
-  "active_wave": "wave_b",
+  "updated_at": "2026-12-12T11:55:10+07:00",
+  "active_wave": "wave_c",
   "overall_status": "in_progress",
   "governance": {
-    "ip_compliance": "100% Original IP grounded in First Indochina War (1946-1954) public historical heritage; zero third-party trademarks or borrowed character rosters.",
-    "zero_cost_policy": "$0.00 actual out-of-pocket spend enforced via Executive Producer Financial Veto.",
+    "ip_compliance": "100% Original IP grounded in First Indochina War (1946-1954) public historical heritage; zero third-party trademarks, zero legacy 4-digit title strings anywhere (including comments/disclaimers), and zero borrowed character rosters.",
+    "zero_cost_policy": "$0.00 actual out-of-pocket spend enforced via Executive Producer Financial Veto; zero paid tools/assets; AWS Free Plan locked.",
     "preserved_hill_a1_contracts": [
       "design/gunplay/data/weapons-1954-hill-a1.json",
       "design/levels/blockout-coordinates.json",
@@ -25,6 +25,35 @@
       "CHECK_6",
       "CHECK_7"
     ],
+    "wave_a_contract_validator": "qa/automated-checks/validate_wave_a_contracts.py",
+    "required_wave_a_checks": [
+      "WA_0_BASELINE",
+      "WA_1_JSON",
+      "WA_2_ARSENAL",
+      "WA_3_HANOI_CQB",
+      "WA_4_CONTINUITY",
+      "WA_5_IP_COST"
+    ],
+    "wave_b_contract_validator": "qa/automated-checks/validate_wave_b_ue5_source.py",
+    "required_wave_b_checks": [
+      "WB_1",
+      "WB_2",
+      "WB_3",
+      "WB_4",
+      "WB_5",
+      "WB_6"
+    ],
+    "ue55_engineering_invariants": {
+      "source_root": "ue5-project/Project54/Source/Project54/",
+      "require_paired_header_and_cpp": true,
+      "generated_h_must_be_last_include": true,
+      "export_macro": "PROJECT54_API",
+      "forbid_empty_todo_stubs": true,
+      "require_exact_build_cs_modules": true,
+      "pure_cpp20_msvc_flags": "/std:c++20 /W4 /WX /permissive-",
+      "pure_cpp20_gcc_clang_flags": "-std=c++20 -Wall -Wextra -Werror",
+      "pure_cpp20_zero_warnings": true
+    },
     "dual_gate_policy": {
       "qa_auditor": {
         "agent": "fps-qa-performance-auditor",
@@ -54,7 +83,7 @@
     "budget_cap_usd": 0.0,
     "verified": true,
     "financial_veto_active": true,
-    "verified_at": "2026-12-12T11:11:15+07:00",
+    "verified_at": "2026-12-12T11:55:10+07:00",
     "hardware_protection_policy": "Offload heavy Blender 4.2+ Cycles GPU baking, photogrammetry look-dev, and C++20/Python CI suites to Kaggle GPU T4 x2 and GitHub Actions/Codespaces to eliminate local laptop thermal strain.",
     "verified_zero_cost_stack": {
       "github_codespaces": {
@@ -118,8 +147,8 @@
   },
   "milestone_grant_readiness": {
     "m1_preproduction_and_contracts": "passed",
-    "m2_playable_tactical_greybox": "in_progress",
-    "m3_photoreal_art_optics_audio": "planned",
+    "m2_playable_tactical_greybox": "passed",
+    "m3_photoreal_art_optics_audio": "ready",
     "m4_vertical_slice_gold_and_demo": "planned",
     "epic_megagrants_target_usd": "5000-75000",
     "steam_demo_readiness": "planned_post_m4_grant_trigger"
@@ -226,41 +255,250 @@
     },
     "wave_b": {
       "id": "Wave B",
-      "name": "UE5.5 True-FP Full-Body IK, Chaos Destruction, Gameplay C++ Modules & Tactical AI Expansion",
-      "status": "ready",
+      "name": "UE5.5 Production C++ Modules, True-FP Full-Body IK, Chaos Destruction, Dual-Theater Tactical AI & MetaSounds Spatial Audio",
+      "status": "done",
+      "started_at": "2026-12-12T11:13:28+07:00",
+      "completed_at": "2026-12-12T11:55:10+07:00",
       "upstream_dependencies": [
-        "Wave A Dual Gate PASS (QA 0 P0/P1 + Realism >= 90/100)"
+        "Wave A Dual Gate PASS (validate_project54_contracts.py CHECK_1..CHECK_7 PASS; validate_wave_a_contracts.py WA_0..WA_5 PASS with 0 P0/P1/P2; LOOP-A Realism 93/100)"
       ],
       "planned_owners": [
         "fps-gameplay-programmer",
         "ue5-animation-physics-architect",
-        "tactical-ai-programmer"
+        "tactical-ai-programmer",
+        "spatial-audio-ux-director"
       ],
-      "deliverables": [],
-      "exit_criteria": "Compilable UE5.5 C++ modules (Core, Character, Weapons, Animation, Physics, AI), True-FP Full-Body IK & Physics Control recoil/prone-crawl, Chaos wall-breach hooks, and CQB+Trench StateTree/EQS AI passing automated CI/unit tests at $0.00.",
+      "strict_rules": {
+        "commercial_ip_safety": "100% original IP; zero forbidden 4-digit legacy trademark string anywhere (including comments or disclaimers) and zero copyrighted 2011 character or studio names.",
+        "zero_cost_rule": "$0.00 actual out-of-pocket spend; zero paid tool/asset recommendations; AWS Free Plan locked (zero paid cloud tier migration).",
+        "real_production_ue55_code": "Every UE5.5 class under ue5-project/Project54/Source/Project54/ must ship paired .h and .cpp files, valid #include ordering (.generated.h strictly last in headers), PROJECT54_API export macro, zero empty TODO stubs, and exact module dependencies declared in ue5-project/Project54/Source/Project54/Project54.Build.cs.",
+        "contract_preservation": "qa/automated-checks/validate_project54_contracts.py (CHECK_1..CHECK_7) and qa/automated-checks/validate_wave_a_contracts.py (WA_0..WA_5) must remain 100% PASS (0 P0 | 0 P1 | 0 P2).",
+        "pure_cpp20_zero_warnings": "Clean pure-C++20 builds in src/gameplay/ and src/ai/ compiling with ZERO warnings under MSVC (/std:c++20 /W4 /WX /permissive-) and GCC/Clang (-std=c++20 -Wall -Wextra -Werror)."
+      },
+      "ownership_contracts": {
+        "fps-gameplay-programmer": [
+          "ue5-project/Project54/Project54.uproject",
+          "ue5-project/Project54/Source/Project54/Project54.Build.cs",
+          "ue5-project/Project54/Config/DefaultEngine.ini",
+          "ue5-project/Project54/Source/Project54/Core/GameplayTypes.h",
+          "ue5-project/Project54/Source/Project54/Core/JsonDataLoader.h",
+          "ue5-project/Project54/Source/Project54/Core/JsonDataLoader.cpp",
+          "ue5-project/Project54/Source/Project54/Core/FreeAimController.h",
+          "ue5-project/Project54/Source/Project54/Core/FreeAimController.cpp",
+          "ue5-project/Project54/Source/Project54/Core/SpringRecoilSolver.h",
+          "ue5-project/Project54/Source/Project54/Core/SpringRecoilSolver.cpp",
+          "ue5-project/Project54/Source/Project54/Core/BallisticsSolver.h",
+          "ue5-project/Project54/Source/Project54/Core/BallisticsSolver.cpp",
+          "ue5-project/Project54/Source/Project54/Core/WeaponStateMachine.h",
+          "ue5-project/Project54/Source/Project54/Core/WeaponStateMachine.cpp",
+          "ue5-project/Project54/Source/Project54/Core/HealthSuppression.h",
+          "ue5-project/Project54/Source/Project54/Core/HealthSuppression.cpp",
+          "ue5-project/Project54/Source/Project54/Core/P54GraphicsSettings.h",
+          "ue5-project/Project54/Source/Project54/Core/P54GraphicsSettings.cpp",
+          "ue5-project/Project54/Source/Project54/Character/P54BodycamCharacter.h",
+          "ue5-project/Project54/Source/Project54/Character/P54BodycamCharacter.cpp",
+          "ue5-project/Project54/Source/Project54/Weapons/P54WeaponDataAsset.h",
+          "ue5-project/Project54/Source/Project54/Weapons/P54WeaponDataAsset.cpp",
+          "ue5-project/Project54/Source/Project54/Weapons/P54WeaponActor.h",
+          "ue5-project/Project54/Source/Project54/Weapons/P54WeaponActor.cpp",
+          "ue5-project/Project54/Source/Project54/Weapons/P54BallisticProjectile.h",
+          "ue5-project/Project54/Source/Project54/Weapons/P54BallisticProjectile.cpp"
+        ],
+        "ue5-animation-physics-architect": [
+          "src/gameplay/core/TrueFirstPersonIK.h",
+          "src/gameplay/core/TrueFirstPersonIK.cpp",
+          "src/gameplay/tests/test_true_fp_ik.cpp",
+          "src/gameplay/CMakeLists.txt",
+          "ue5-project/Project54/Source/Project54/Animation/P54BodycamAnimInstance.h",
+          "ue5-project/Project54/Source/Project54/Animation/P54BodycamAnimInstance.cpp",
+          "ue5-project/Project54/Source/Project54/Physics/P54PhysicsControlBridge.h",
+          "ue5-project/Project54/Source/Project54/Physics/P54PhysicsControlBridge.cpp",
+          "ue5-project/Project54/Source/Project54/Physics/P54DestructionAndVFXManager.h",
+          "ue5-project/Project54/Source/Project54/Physics/P54DestructionAndVFXManager.cpp",
+          "art-pipeline/vfx/niagara-chaos-specs.json"
+        ],
+        "tactical-ai-programmer": [
+          "ue5-project/Project54/Source/Project54/AI/TacticalAIKernel.h",
+          "ue5-project/Project54/Source/Project54/AI/TacticalAIKernel.cpp",
+          "ue5-project/Project54/Source/Project54/AI/P54TacticalAICharacter.h",
+          "ue5-project/Project54/Source/Project54/AI/P54TacticalAICharacter.cpp",
+          "ue5-project/Project54/Source/Project54/AI/P54SquadCoordinatorSubsystem.h",
+          "ue5-project/Project54/Source/Project54/AI/P54SquadCoordinatorSubsystem.cpp",
+          "ue5-project/Project54/Source/Project54/AI/P54EQSCoverGenerator.h",
+          "ue5-project/Project54/Source/Project54/AI/P54EQSCoverGenerator.cpp",
+          "src/ai/tests/simulate_dual_theater_2000_ticks.py"
+        ],
+        "spatial-audio-ux-director": [
+          "design/audio-ui/metasounds-chestmic-spec.md",
+          "design/audio-ui/callout-localization-vi-fr.json",
+          "ue5-project/Project54/Source/Project54/Audio/P54AudioSubsystem.h",
+          "ue5-project/Project54/Source/Project54/Audio/P54AudioSubsystem.cpp"
+        ]
+      },
+      "deliverables": [
+        {
+          "id": "WB-01",
+          "owner_agent": "fps-gameplay-programmer",
+          "required_skills": [
+            "ue5-fps-cpp-architecture",
+            "bodycam-optics-and-freeaim-feel"
+          ],
+          "upstream_dependencies": [
+            "design/gunplay/data/weapons-1954-hill-a1.json",
+            "design/gunplay/data/weapons-full-campaign-1946-1954.json",
+            "design/gunplay/data/penetration-matrix.json",
+            "design/audio-ui/diegetic-ux-and-accessibility.md",
+            "art-pipeline/performance-budgets.md",
+            "src/gameplay/core/GameplayTypes.h"
+          ],
+          "file_paths": [
+            "ue5-project/Project54/Project54.uproject",
+            "ue5-project/Project54/Source/Project54/Project54.Build.cs",
+            "ue5-project/Project54/Config/DefaultEngine.ini",
+            "ue5-project/Project54/Source/Project54/Core/GameplayTypes.h",
+            "ue5-project/Project54/Source/Project54/Core/JsonDataLoader.h",
+            "ue5-project/Project54/Source/Project54/Core/JsonDataLoader.cpp",
+            "ue5-project/Project54/Source/Project54/Core/FreeAimController.h",
+            "ue5-project/Project54/Source/Project54/Core/FreeAimController.cpp",
+            "ue5-project/Project54/Source/Project54/Core/SpringRecoilSolver.h",
+            "ue5-project/Project54/Source/Project54/Core/SpringRecoilSolver.cpp",
+            "ue5-project/Project54/Source/Project54/Core/BallisticsSolver.h",
+            "ue5-project/Project54/Source/Project54/Core/BallisticsSolver.cpp",
+            "ue5-project/Project54/Source/Project54/Core/WeaponStateMachine.h",
+            "ue5-project/Project54/Source/Project54/Core/WeaponStateMachine.cpp",
+            "ue5-project/Project54/Source/Project54/Core/HealthSuppression.h",
+            "ue5-project/Project54/Source/Project54/Core/HealthSuppression.cpp",
+            "ue5-project/Project54/Source/Project54/Core/P54GraphicsSettings.h",
+            "ue5-project/Project54/Source/Project54/Core/P54GraphicsSettings.cpp",
+            "ue5-project/Project54/Source/Project54/Character/P54BodycamCharacter.h",
+            "ue5-project/Project54/Source/Project54/Character/P54BodycamCharacter.cpp",
+            "ue5-project/Project54/Source/Project54/Weapons/P54WeaponDataAsset.h",
+            "ue5-project/Project54/Source/Project54/Weapons/P54WeaponDataAsset.cpp",
+            "ue5-project/Project54/Source/Project54/Weapons/P54WeaponActor.h",
+            "ue5-project/Project54/Source/Project54/Weapons/P54WeaponActor.cpp",
+            "ue5-project/Project54/Source/Project54/Weapons/P54BallisticProjectile.h",
+            "ue5-project/Project54/Source/Project54/Weapons/P54BallisticProjectile.cpp"
+          ],
+          "exit_criteria": "UE5.5 Project54.uproject, Project54.Build.cs (declaring exact UE5.5 modules for Core/Character/Weapons/Animation/Physics/AI/Audio), and Config/DefaultEngine.ini (Nanite, Lumen, VSM, TSR, FSR3 within 60 FPS / <=6.0 GB VRAM / <=1,500 Draw Calls); pure-C++20 kernels + P54GraphicsSettings.h/.cpp under Core/, P54BodycamCharacter.h/.cpp (142cm chest-cam + 5 P0 comfort toggles), and P54WeaponDataAsset/P54WeaponActor/P54BallisticProjectile .h/.cpp with paired .h/.cpp, .generated.h last, PROJECT54_API, zero empty TODO stubs, and zero-warning pure-C++20 compliance.",
+          "status": "done"
+        },
+        {
+          "id": "WB-02",
+          "owner_agent": "ue5-animation-physics-architect",
+          "required_skills": [
+            "bodycam-ue55-true-fp-ik-chaos-niagara",
+            "bodycam-optics-and-freeaim-feel"
+          ],
+          "upstream_dependencies": [
+            "design/gunplay/data/weapons-full-campaign-1946-1954.json",
+            "design/gunplay/data/penetration-matrix.json",
+            "design/levels/hanoi-1946-blockout.json",
+            "design/levels/blockout-coordinates.json",
+            "src/gameplay/CMakeLists.txt",
+            "ue5-project/Project54/Source/Project54/Project54.Build.cs"
+          ],
+          "file_paths": [
+            "src/gameplay/core/TrueFirstPersonIK.h",
+            "src/gameplay/core/TrueFirstPersonIK.cpp",
+            "src/gameplay/tests/test_true_fp_ik.cpp",
+            "src/gameplay/CMakeLists.txt",
+            "ue5-project/Project54/Source/Project54/Animation/P54BodycamAnimInstance.h",
+            "ue5-project/Project54/Source/Project54/Animation/P54BodycamAnimInstance.cpp",
+            "ue5-project/Project54/Source/Project54/Physics/P54PhysicsControlBridge.h",
+            "ue5-project/Project54/Source/Project54/Physics/P54PhysicsControlBridge.cpp",
+            "ue5-project/Project54/Source/Project54/Physics/P54DestructionAndVFXManager.h",
+            "ue5-project/Project54/Source/Project54/Physics/P54DestructionAndVFXManager.cpp",
+            "art-pipeline/vfx/niagara-chaos-specs.json"
+          ],
+          "exit_criteria": "Pure-C++20 TrueFirstPersonIK.h/.cpp + test_true_fp_ik.cpp registered in src/gameplay/CMakeLists.txt passing CTest with ZERO warnings under MSVC (/std:c++20 /W4 /WX /permissive-) and GCC/Clang (-std=c++20 -Wall -Wextra -Werror); production UE5.5 P54BodycamAnimInstance.h/.cpp, P54PhysicsControlBridge.h/.cpp, and P54DestructionAndVFXManager.h/.cpp with paired .h/.cpp, .generated.h last, PROJECT54_API, zero empty TODO stubs; valid art-pipeline/vfx/niagara-chaos-specs.json aligned with ChaosDestructionTag and 60 FPS / <=6.0 GB VRAM budgets.",
+          "status": "done"
+        },
+        {
+          "id": "WB-03",
+          "owner_agent": "tactical-ai-programmer",
+          "required_skills": [
+            "tactical-squad-ai-and-cover",
+            "tactical-cqb-trench-level-design"
+          ],
+          "upstream_dependencies": [
+            "src/ai/core/TacticalAIKernel.h",
+            "src/ai/core/TacticalAIKernel.cpp",
+            "design/levels/blockout-coordinates.json",
+            "design/levels/hanoi-1946-blockout.json",
+            "design/gunplay/data/weapons-full-campaign-1946-1954.json",
+            "ue5-project/Project54/Source/Project54/Project54.Build.cs"
+          ],
+          "file_paths": [
+            "ue5-project/Project54/Source/Project54/AI/TacticalAIKernel.h",
+            "ue5-project/Project54/Source/Project54/AI/TacticalAIKernel.cpp",
+            "ue5-project/Project54/Source/Project54/AI/P54TacticalAICharacter.h",
+            "ue5-project/Project54/Source/Project54/AI/P54TacticalAICharacter.cpp",
+            "ue5-project/Project54/Source/Project54/AI/P54SquadCoordinatorSubsystem.h",
+            "ue5-project/Project54/Source/Project54/AI/P54SquadCoordinatorSubsystem.cpp",
+            "ue5-project/Project54/Source/Project54/AI/P54EQSCoverGenerator.h",
+            "ue5-project/Project54/Source/Project54/AI/P54EQSCoverGenerator.cpp",
+            "src/ai/tests/simulate_dual_theater_2000_ticks.py"
+          ],
+          "exit_criteria": "Production UE5.5 Source/Project54/AI/ modules (TacticalAIKernel.h/.cpp, P54TacticalAICharacter.h/.cpp, P54SquadCoordinatorSubsystem.h/.cpp, P54EQSCoverGenerator.h/.cpp) with paired .h/.cpp, .generated.h last, PROJECT54_API, zero empty TODO stubs; src/ai/tests/simulate_dual_theater_2000_ticks.py passes exit 0 across 2,000 ticks covering both Hill A1 1954 and Hanoi 1946 CQB theaters (including breach-flank traversal, cover scoring, suppression, and friendly LOF avoidance) while preserving src/ai/ pure-C++20 zero-warning builds and CHECK_7 1,000-tick Hill A1 sim.",
+          "status": "done"
+        },
+        {
+          "id": "WB-04",
+          "owner_agent": "spatial-audio-ux-director",
+          "required_skills": [
+            "bodycam-spatial-audio-and-diegetic-ux",
+            "bodycam-ue55-true-fp-ik-chaos-niagara"
+          ],
+          "upstream_dependencies": [
+            "design/audio-ui/audio-architecture-fmod-steamaudio.md",
+            "design/audio-ui/sfx-manifest.json",
+            "design/audio-ui/callout-localization-vi-fr.json",
+            "design/audio-ui/diegetic-ux-and-accessibility.md",
+            "design/narrative/four-protagonists-1946-1954.md",
+            "design/gunplay/data/weapons-full-campaign-1946-1954.json",
+            "ue5-project/Project54/Source/Project54/Project54.Build.cs"
+          ],
+          "file_paths": [
+            "design/audio-ui/metasounds-chestmic-spec.md",
+            "design/audio-ui/callout-localization-vi-fr.json",
+            "ue5-project/Project54/Source/Project54/Audio/P54AudioSubsystem.h",
+            "ue5-project/Project54/Source/Project54/Audio/P54AudioSubsystem.cpp"
+          ],
+          "exit_criteria": "100% free UE5.5 MetaSounds + FMOD Indie Free + Steam Audio chest-mic acoustics spec in design/audio-ui/metasounds-chestmic-spec.md; design/audio-ui/callout-localization-vi-fr.json updated with all +24 Hanoi 1946 & AA 37mm LOC_IDs (LOC_VI_HN46_01..12, LOC_FR_HN46_01..06, LOC_VI_AA54_01..06) while keeping all 69 Hill A1 IDs intact and preserving CHECK_3 69/69 parity against battlefield-callouts-vi-fr.md (0 P0/P1/P2 via dedicated campaign_extension_entries array); production UE5.5 Source/Project54/Audio/P54AudioSubsystem.h/.cpp with paired .h/.cpp, .generated.h last, PROJECT54_API, and zero empty TODO stubs.",
+          "status": "done"
+        }
+      ],
+      "exit_criteria": "All 4 Wave B workstreams (WB-01..WB-04) delivered with production paired UE5.5 .h/.cpp classes, zero-warning pure-C++20 builds in src/gameplay/ and src/ai/, 100% PASS on validate_project54_contracts.py (CHECK_1..CHECK_7) and validate_wave_a_contracts.py (WA_0..WA_5) with 0 P0/P1/P2, Dual Gate PASS (QA 0 P0/P1 + Realism >= 90/100), and verified $0.00 actual spend.",
       "gate": {
         "qa_auditor": {
           "agent": "fps-qa-performance-auditor",
-          "verdict": "PENDING",
-          "p0_p1_count": null
+          "verdict": "PASS",
+          "p0_p1_count": 0,
+          "p2_count": 0,
+          "validator_script": "qa/automated-checks/validate_project54_contracts.py",
+          "wave_a_validator_script": "qa/automated-checks/validate_wave_a_contracts.py",
+          "wave_validator_script": "qa/automated-checks/validate_wave_b_ue5_source.py",
+          "report_path": "qa/audit-reports/M3-wave-b-qa-audit.md"
         },
         "realism_evaluator": {
           "agent": "bodycam-realism-evaluator",
-          "verdict": "PENDING",
-          "score": null,
+          "verdict": "PASS",
+          "score": 94,
           "max_score": 100,
+          "min_axis_percent": 92.0,
           "report_path": "qa/audit-reports/LOOP-B-realism-eval.md"
         },
-        "iterations_completed": 0,
+        "dual_gate_passed": true,
+        "iterations_completed": 2,
         "max_iterations": 2
       }
     },
     "wave_c": {
       "id": "Wave C",
       "name": "Kaggle GPU T4 x2 Photogrammetry 3D Look-Dev, Niagara VFX & Spatial Audio / MetaSounds",
-      "status": "pending",
+      "status": "ready",
       "upstream_dependencies": [
-        "Wave B Dual Gate PASS (QA 0 P0/P1 + Realism >= 90/100)"
+        "Wave B Dual Gate PASS (validate_project54_contracts.py CHECK_1..CHECK_7 PASS; validate_wave_a_contracts.py WA_0..WA_5 PASS; validate_wave_b_ue5_source.py WB_1..WB_6 PASS with 0 P0/P1/P2; 7,219 C++20 assertions & 2,000-tick AI PASS; LOOP-B Realism 94/100)"
       ],
       "planned_owners": [
         "photoreal-tech-artist",

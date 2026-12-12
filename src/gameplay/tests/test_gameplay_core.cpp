@@ -123,7 +123,54 @@ void TestJsonDataContracts(p54::WeaponDatabase& outDb, p54::PenetrationMatrix& o
     EXPECT_TRUE(pRes.success);
     EXPECT_NEAR(outMatrix.wetSandbagMinStopThicknessCm, 30.0f, 1e-3f);
     EXPECT_TRUE(outMatrix.concreteStopsAllSmallArms);
-    EXPECT_TRUE(outMatrix.surfaces.size() == 5);
+    EXPECT_TRUE(outMatrix.lightTankArmorStopsAllSmallArms);
+    EXPECT_TRUE(outMatrix.surfaces.size() == 8);
+    EXPECT_TRUE(outMatrix.FindSurface(p54::SurfaceType::ColonialPlasterBrick_1946) != nullptr);
+    EXPECT_TRUE(outMatrix.FindSurface(p54::SurfaceType::BarricadeTimberFurniture) != nullptr);
+    EXPECT_TRUE(outMatrix.FindSurface(p54::SurfaceType::LightTankArmor_M24) != nullptr);
+
+    // Full-campaign 12-weapon contract verification (weapons-full-campaign-1946-1954.json)
+    p54::WeaponDatabase fullDb;
+    const auto fullRes = p54::JsonDataLoader::LoadWeaponDatabaseFromFile(
+        DataPath("weapons-full-campaign-1946-1954.json"), fullDb);
+    EXPECT_TRUE(fullRes.success);
+    EXPECT_TRUE(fullDb.weapons.size() == 12);
+
+    const auto* bomBaCang = fullDb.FindById("WPN_BomBaCang");
+    const auto* bangalore = fullDb.FindById("WPN_BangaloreTorpedo");
+    const auto* aa37 = fullDb.FindById("WPN_AA37mm_M1939");
+    EXPECT_TRUE(bomBaCang != nullptr && bomBaCang->category == p54::WeaponCategory::AntiArmorLungeMine);
+    EXPECT_TRUE(bangalore != nullptr && bangalore->category == p54::WeaponCategory::BreachingCharge);
+    EXPECT_TRUE(aa37 != nullptr && aa37->category == p54::WeaponCategory::EmplacedAutocannon);
+    EXPECT_NEAR(aa37->muzzleVelocityMPS, 880.0f, 1e-2f);
+    EXPECT_NEAR(bomBaCang->armorPenetrationRhaCm, 15.0f, 1e-2f);
+    EXPECT_NEAR(bangalore->explosive.yieldKgTNT, 4.80f, 1e-2f);
+
+    // Verify LightTankArmor_M24 blocks ALL infantry small arms while 37mm AA penetrates <= 4.6 cm RHA!
+    const auto* mosinFull = fullDb.FindById("WPN_MosinM44");
+    EXPECT_TRUE(mosinFull != nullptr);
+    auto m44Tank = p54::BallisticsSolver::SpawnFromMuzzle(*mosinFull, {0.0f, 0.0f, 132.0f}, {1.0f, 0.0f, 0.0f}, 901u);
+    const auto m44TankHit = p54::BallisticsSolver::ResolveSurfaceHit(
+        m44Tank, outMatrix, p54::SurfaceType::LightTankArmor_M24, {2000.0f, 0.0f, 132.0f}, {-1.0f, 0.0f, 0.0f}, 2.5f);
+    EXPECT_TRUE(m44TankHit.outcome == p54::ImpactOutcome::Stopped);
+
+    auto aa37Tank = p54::BallisticsSolver::SpawnFromMuzzle(*aa37, {0.0f, 0.0f, 150.0f}, {1.0f, 0.0f, 0.0f}, 902u);
+    const auto aa37TankHit = p54::BallisticsSolver::ResolveSurfaceHit(
+        aa37Tank, outMatrix, p54::SurfaceType::LightTankArmor_M24, {2000.0f, 0.0f, 150.0f}, {-1.0f, 0.0f, 0.0f}, 2.5f);
+    EXPECT_TRUE(aa37TankHit.outcome == p54::ImpactOutcome::Penetrated);
+    EXPECT_TRUE(aa37Tank.active);
+
+    // Verify Bom Ba Cang & Bangalore Torpedo FSM direct ordnance deployment without soft-locks
+    p54::WeaponStateMachine ordFsm;
+    ordFsm.EquipWeapon(*bomBaCang, 1, 0);
+    p54::WeaponInputState ordIn;
+    ordIn.firePressed = true;
+    const auto bomEv = ordFsm.Tick(ordIn, 0.016f);
+    EXPECT_TRUE(bomEv.ordnanceDeployed && ordFsm.GetAmmoInMag() == 0);
+
+    ordFsm.EquipWeapon(*bangalore, 1, 1);
+    const auto bangEv = ordFsm.Tick(ordIn, 0.016f);
+    EXPECT_TRUE(bangEv.ordnanceDeployed && ordFsm.GetAmmoInMag() == 0);
 }
 
 // -----------------------------------------------------------------------------

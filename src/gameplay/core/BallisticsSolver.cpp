@@ -4,15 +4,15 @@
 #include <cmath>
 
 namespace p54 {
-namespace {
+namespace ballistics_detail {
 
-constexpr float kMaxFrameDtSec = 0.25f;
-
-bool IsRifleCaliber(CaliberType c) {
-    return (c == CaliberType::Caliber_762x54mmR || c == CaliberType::Caliber_75x54mm);
+bool IsRifleOrHeavyCaliber(CaliberType c) {
+    return (c == CaliberType::Caliber_762x54mmR ||
+            c == CaliberType::Caliber_75x54mm ||
+            c == CaliberType::Caliber_37x252mmSR);
 }
 
-}  // namespace
+}  // namespace ballistics_detail
 
 ProjectileState BallisticsSolver::SpawnFromMuzzle(
     const WeaponSpec& weapon,
@@ -56,7 +56,6 @@ void BallisticsSolver::StepFlight(ProjectileState& proj, float deltaTimeSec) {
     const float dt = std::min(deltaTimeSec, kMaxFrameDtSec);
     proj.prevPositionCm = proj.positionCm;
 
-    // Fixed substep subdivision guarantees trajectory parity at 120 FPS (dt=0.008s) and 20 FPS (dt=0.05s)
     const int numSubsteps = std::max(1, static_cast<int>(std::ceil(dt / kMaxSubstepDtSec)));
     const float subDt = dt / static_cast<float>(numSubsteps);
 
@@ -70,12 +69,9 @@ void BallisticsSolver::StepFlight(ProjectileState& proj, float deltaTimeSec) {
             return;
         }
 
-        // Quadratic aerodynamic drag: dv/dt = -AirDragCoeff * |v| * v (in m/s -> converted back to cm/s)
-        // Clamp drag reduction factor to < 0.5 per substep so velocity can never invert
         const float dragFactor = std::min(proj.airDragCoeff * speedMps * subDt, 0.5f);
         const Vec3 velAfterDrag = proj.velocityCmPerSec * (1.0f - dragFactor);
 
-        // Semi-Implicit Euler integration for velocity & position
         proj.velocityCmPerSec = velAfterDrag + gravityAccel * subDt;
         const Vec3 stepDisp = proj.velocityCmPerSec * subDt;
         proj.positionCm += stepDisp;
@@ -100,12 +96,10 @@ Vec3 BallisticsSolver::ApplyConeDeflection(
         return unitDir;
     }
 
-    // Build orthonormal basis (tangentU, tangentV, unitDir)
     const Vec3 upRef = (std::fabs(unitDir.z) < 0.9f) ? Vec3{0.0f, 0.0f, 1.0f} : Vec3{1.0f, 0.0f, 0.0f};
     const Vec3 tangentU = Vec3::Cross(upRef, unitDir).Normalized({0.0f, 1.0f, 0.0f});
     const Vec3 tangentV = Vec3::Cross(unitDir, tangentU).Normalized({0.0f, 0.0f, 1.0f});
 
-    // Uniform cone sample within [0, maxJitterDeg]
     const float u = NextRandomFloat01(rngState);
     const float phi = NextRandomRange(rngState, 0.0f, 2.0f * kPi);
     const float thetaDeg = maxJitterDeg * std::sqrt(u);
@@ -173,24 +167,34 @@ SurfaceHitResolution BallisticsSolver::ResolveSurfaceHit(
 
     res.impactVFXTag = surf->impactVFXTag;
     res.exitVFXTag = surf->exitVFXTag;
+    res.chaosDestructionTag = surf->chaosDestructionTag;
     res.impactAudioTag = surf->impactAudioTag;
     res.fmodSurfaceType = surf->fmodSurfaceType;
 
-    // 2. Enforce P0 Cover Integrity Invariants (Concrete stops all; >= 30 cm WetMudSandbag stops all)
+    // 2. Enforce P0 Cover Integrity Invariants for infantry small arms while permitting
+    // heavy ordnance (37x252mmSR / HEAT_ShapedCharge / HE_Bangalore_Breach) per HeavyOrdnancePenetrationCm.
+    const bool isHeavyOrdnance = IsHeavyOrdnanceCaliber(proj.caliber);
     const float baseMaxPenCm = surf->GetMaxPenetrationCm(proj.caliber);
+
     const bool blockedByConcreteInvariant =
-        matrix.concreteStopsAllSmallArms && (surfaceType == SurfaceType::BunkerConcrete);
+        !isHeavyOrdnance && matrix.concreteStopsAllSmallArms && (surfaceType == SurfaceType::BunkerConcrete);
+    const bool blockedByTankArmorInvariant =
+        !isHeavyOrdnance && matrix.lightTankArmorStopsAllSmallArms && (surfaceType == SurfaceType::LightTankArmor_M24);
     const bool blockedByWetSandbagInvariant =
+        !isHeavyOrdnance &&
         (surfaceType == SurfaceType::WetMudSandbag) &&
         (res.wallThicknessCm >= matrix.wetSandbagMinStopThicknessCm);
     const bool blockedByGuaranteedStop =
+        !isHeavyOrdnance &&
         (surf->guaranteedStopThicknessCm >= 0.0f) &&
         (res.wallThicknessCm >= surf->guaranteedStopThicknessCm);
+    const bool blockedBySmallArmsFlag = (!isHeavyOrdnance && surf->blocksAllSmallArms);
 
     const float remainingPenCm = baseMaxPenCm * proj.retainedEnergyRatio;
     const bool cannotPenetrate =
-        surf->blocksAllSmallArms ||
+        blockedBySmallArmsFlag ||
         blockedByConcreteInvariant ||
+        blockedByTankArmorInvariant ||
         blockedByWetSandbagInvariant ||
         blockedByGuaranteedStop ||
         (baseMaxPenCm <= 0.0f) ||
@@ -198,7 +202,6 @@ SurfaceHitResolution BallisticsSolver::ResolveSurfaceHit(
         (res.wallThicknessCm > remainingPenCm);
 
     if (cannotPenetrate) {
-        // Shallow-angle grazing ricochet check (e.g., < 20 deg on BunkerConcrete, < 15 deg on ColonialBrick)
         if (surf->ricochetMaxGrazingAngleDeg > 0.0f &&
             res.grazingAngleDeg > 0.0f &&
             res.grazingAngleDeg < surf->ricochetMaxGrazingAngleDeg &&
@@ -235,11 +238,18 @@ SurfaceHitResolution BallisticsSolver::ResolveSurfaceHit(
         return res;
     }
 
-    // 3. Penetrable surface: compute kinetic energy bleed per penetration-matrix.json formula
-    // Loss = max(MinPerPassEnergyLossPercent, EnergyLossPercentPer10Cm * (WallThicknessCm / 10.0)) / 100.0
-    const float thicknessLossPct = surf->energyLossPercentPer10Cm * (res.wallThicknessCm * 0.1f);
-    const float lossPct = std::max(surf->minPerPassEnergyLossPercent, thicknessLossPct);
-    const float lossFrac = Clamp01(lossPct * 0.01f);
+    // 3. Penetrable surface: compute kinetic energy bleed
+    // For heavy ordnance penetrating armor/concrete (where small-arms energyLoss=100%), scale proportionally
+    // by wallThickness / remainingPenCm so 37mm AP/HEAT punches through 2.5cm RHA cleanly!
+    float lossFrac = 0.0f;
+    if (isHeavyOrdnance && surf->blocksAllSmallArms) {
+        lossFrac = Clamp01((res.wallThicknessCm / std::max(0.1f, remainingPenCm)) * 0.72f);
+    } else {
+        const float thicknessLossPct = surf->energyLossPercentPer10Cm * (res.wallThicknessCm * 0.1f);
+        const float lossPct = std::max(surf->minPerPassEnergyLossPercent, thicknessLossPct);
+        lossFrac = Clamp01(lossPct * 0.01f);
+    }
+
     const float newEnergy = proj.retainedEnergyRatio * (1.0f - lossFrac);
 
     if (newEnergy < matrix.minRetainedEnergyRatioToContinue) {
@@ -252,7 +262,6 @@ SurfaceHitResolution BallisticsSolver::ResolveSurfaceHit(
         return res;
     }
 
-    // Bullet punches cleanly through wall: scale speed by sqrt(1 - loss), apply cone deflection
     float deflectDeg = 0.0f;
     const Vec3 outDir = ApplyConeDeflection(inDir, surf->deflectionJitterDeg, proj.rngState, deflectDeg);
     const float newSpeedCmPS = proj.velocityCmPerSec.Length() * std::sqrt(std::max(0.0f, 1.0f - lossFrac));
@@ -297,7 +306,6 @@ std::optional<SurfaceHitResolution> BallisticsSolver::StepAndTrace(
     const SurfacePenetrationSpec* surf = matrix.FindSurface(entryHit.surfaceType);
     const float maxProbeCm = (surf != nullptr) ? std::max(surf->GetMaxPenetrationCm(proj.caliber), 35.0f) : 35.0f;
 
-    // Exit-trace backward from (HitPoint + Dir * MaxProbeCm) toward HitPoint to measure actual wall thickness
     const Vec3 probeEnd = entryHit.hitPointCm + inDir * (maxProbeCm + matrix.penetrationExitTraceStepBackCm);
     const BallisticTraceHit exitHit = worldQuery.LineTrace(probeEnd, entryHit.hitPointCm);
 
@@ -337,7 +345,6 @@ BulletPassbyEvent BallisticsSolver::EvaluatePassby(
         return ev;
     }
 
-    // Project listener onto swept flight segment [prevPositionCm, positionCm]
     const float t = Clamp01(Vec3::Dot(listenerPosCm - proj.prevPositionCm, seg) / segLenSq);
     const Vec3 cpa = proj.prevPositionCm + seg * t;
     const float distCm = (listenerPosCm - cpa).Length();
@@ -346,7 +353,7 @@ BulletPassbyEvent BallisticsSolver::EvaluatePassby(
     ev.distanceCm = distCm;
     ev.bulletSpeedMPS = proj.GetSpeedMPS();
     ev.isSupersonic = (ev.bulletSpeedMPS > speedOfSoundMPS);
-    ev.isRifleCaliber = IsRifleCaliber(proj.caliber);
+    ev.isRifleCaliber = ballistics_detail::IsRifleOrHeavyCaliber(proj.caliber);
 
     if (distCm <= whizRadiusCm) {
         ev.triggered = true;

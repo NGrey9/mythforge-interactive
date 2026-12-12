@@ -9,7 +9,7 @@ public class Project54Target : TargetRules
 	{
 		Type = TargetType.Game;
 		DefaultBuildSettings = BuildSettingsVersion.V5;
-		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_4;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_5;
 		CppStandard = CppStandardVersion.Cpp20;
 
 		ExtraModuleNames.AddRange(new string[] { "Project54" });

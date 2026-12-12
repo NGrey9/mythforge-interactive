@@ -173,6 +173,90 @@ namespace Project54::AI
         return P;
     }
 
+    WeaponAIProfile WeaponAIProfile::MakeStenMkII()
+    {
+        WeaponAIProfile P;
+        P.WeaponId = "WPN_StenMkII";
+        P.OptimalRangeMinCm = 350.0f;
+        P.OptimalRangeMaxCm = 1650.0f;
+        P.MaxEffectiveRangeCm = 2600.0f;
+        P.AIHearingRadiusCm = 8200.0f;
+        P.LoudnessDb = 153.0f;
+        P.MuzzleFlashDetectMultiplier = 1.5f;
+        P.NearMissSuppressionImpulse = 20.0f;
+        P.WhizRadiusAICm = 180.0f;
+        P.ReloadEmptySec = 2.85f;
+        P.MinTimeBetweenShotsSec = 0.12f;
+        P.MagCapacity = 32;
+        P.BurstMinShots = 3;
+        P.BurstMaxShots = 5;
+        P.IsBoltAction = false;
+        return P;
+    }
+
+    WeaponAIProfile WeaponAIProfile::MakeFM2429LMG()
+    {
+        WeaponAIProfile P;
+        P.WeaponId = "WPN_FM2429_LMG";
+        P.OptimalRangeMinCm = 1000.0f;
+        P.OptimalRangeMaxCm = 3200.0f;
+        P.MaxEffectiveRangeCm = 4500.0f;
+        P.AIHearingRadiusCm = 13500.0f;
+        P.LoudnessDb = 165.0f;
+        P.MuzzleFlashDetectMultiplier = 2.5f;
+        P.NearMissSuppressionImpulse = 38.0f;
+        P.WhizRadiusAICm = 220.0f;
+        P.ReloadEmptySec = 4.10f;
+        P.MinTimeBetweenShotsSec = 0.12f;
+        P.MagCapacity = 25;
+        P.BurstMinShots = 4;
+        P.BurstMaxShots = 7;
+        P.IsBoltAction = false;
+        return P;
+    }
+
+    WeaponAIProfile WeaponAIProfile::MakeRubyPistol()
+    {
+        WeaponAIProfile P;
+        P.WeaponId = "WPN_RubyPistol";
+        P.OptimalRangeMinCm = 200.0f;
+        P.OptimalRangeMaxCm = 1100.0f;
+        P.MaxEffectiveRangeCm = 1800.0f;
+        P.AIHearingRadiusCm = 6500.0f;
+        P.LoudnessDb = 148.0f;
+        P.MuzzleFlashDetectMultiplier = 1.3f;
+        P.NearMissSuppressionImpulse = 14.0f;
+        P.WhizRadiusAICm = 150.0f;
+        P.ReloadEmptySec = 2.35f;
+        P.MinTimeBetweenShotsSec = 0.1875f;
+        P.MagCapacity = 9;
+        P.BurstMinShots = 2;
+        P.BurstMaxShots = 3;
+        P.IsBoltAction = false;
+        return P;
+    }
+
+    WeaponAIProfile WeaponAIProfile::MakeBomBaCang()
+    {
+        WeaponAIProfile P;
+        P.WeaponId = "WPN_BomBaCang";
+        P.OptimalRangeMinCm = 120.0f;
+        P.OptimalRangeMaxCm = 300.0f;
+        P.MaxEffectiveRangeCm = 450.0f;
+        P.AIHearingRadiusCm = 22000.0f;
+        P.LoudnessDb = 188.0f;
+        P.MuzzleFlashDetectMultiplier = 3.5f;
+        P.NearMissSuppressionImpulse = 100.0f;
+        P.WhizRadiusAICm = 1200.0f;
+        P.ReloadEmptySec = 1.60f;
+        P.MinTimeBetweenShotsSec = 1.60f;
+        P.MagCapacity = 1;
+        P.BurstMinShots = 1;
+        P.BurstMaxShots = 1;
+        P.IsBoltAction = false;
+        return P;
+    }
+
     // =========================================================================
     // TacticalWorld — 3D Ray-AABB LOS, Lighting Zones & Auto Doorway Extraction
     // =========================================================================
@@ -271,6 +355,110 @@ namespace Project54::AI
         return nullptr;
     }
 
+    bool TacticalWorld::IsWallBreached(const std::string& WallId) const noexcept
+    {
+        if (WallId.empty())
+        {
+            return true;
+        }
+        for (const std::string& BreachedId : BreachedWallIds)
+        {
+            if (BreachedId == WallId)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool TacticalWorld::IsCoverUnlockedByBreach(const CoverNode& Node) const noexcept
+    {
+        if (Node.RequiredBreachWallId.empty())
+        {
+            return true;
+        }
+        return IsWallBreached(Node.RequiredBreachWallId);
+    }
+
+    bool TacticalWorld::BreachWall(const std::string& WallId, Vec3* OutBreachCenter, float* OutBreachWidthCm)
+    {
+        if (WallId.empty())
+        {
+            return false;
+        }
+
+        for (OccluderBox& Box : Occluders)
+        {
+            if (Box.Id != WallId)
+            {
+                continue;
+            }
+            if (!Box.IsBreachable && Box.Role != "breachable_brick_wall")
+            {
+                return false;
+            }
+
+            const Vec3 Center{
+                0.5f * (Box.Min.X + Box.Max.X),
+                0.5f * (Box.Min.Y + Box.Max.Y),
+                Box.Min.Z
+            };
+            const float SizeX = Box.Max.X - Box.Min.X;
+            const float SizeY = Box.Max.Y - Box.Min.Y;
+            const float BreachWidth = std::max(SizeX, SizeY);
+
+            if (OutBreachCenter != nullptr)
+            {
+                *OutBreachCenter = Center;
+            }
+            if (OutBreachWidthCm != nullptr)
+            {
+                *OutBreachWidthCm = BreachWidth;
+            }
+
+            if (Box.IsBreached)
+            {
+                return true;
+            }
+
+            Box.IsBreached = true;
+            Box.BlocksVision = false;
+            Box.BlocksBullets = false;
+
+            if (!IsWallBreached(WallId))
+            {
+                BreachedWallIds.push_back(WallId);
+            }
+
+            // Register newly opened 125cm breach portal into Doorways so NavMesh & friendly anti-jam track it
+            bool AlreadyRegistered = false;
+            for (const DoorwayPortal& Existing : Doorways)
+            {
+                if (Existing.Id == WallId ||
+                    (std::fabs(Existing.Center.Z - Center.Z) < 120.0f && Vec3::Dist2D(Existing.Center, Center) < 50.0f))
+                {
+                    AlreadyRegistered = true;
+                    break;
+                }
+            }
+
+            if (!AlreadyRegistered)
+            {
+                DoorwayPortal BreachPortal;
+                BreachPortal.Id = WallId;
+                BreachPortal.Center = Center;
+                BreachPortal.Normal2D = (SizeX <= SizeY) ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f};
+                BreachPortal.WidthCm = BreachWidth;
+                BreachPortal.HeightCm = Box.Max.Z - Box.Min.Z;
+                BreachPortal.Act = Box.Act;
+                BreachPortal.IsBreachOpening = true;
+                Doorways.push_back(BreachPortal);
+            }
+            return true;
+        }
+        return false;
+    }
+
     void TacticalWorld::AutoDetectDoorwaysFromOccluders()
     {
         Doorways.clear();
@@ -279,6 +467,26 @@ namespace Project54::AI
         {
             return Box.Role.rfind("high_cover_", 0) == 0 &&
                    (Box.Max.Z - Box.Min.Z) >= 200.0f;
+        };
+
+        auto IsGapBlockedBySillOrUnbreachedWall = [&](const Vec3& GapCenter, float GapZMid) -> bool
+        {
+            for (const OccluderBox& Obj : Occluders)
+            {
+                const bool IsUnbreachedPanel = (Obj.IsBreachable || Obj.Role == "breachable_brick_wall") && !Obj.IsBreached;
+                const bool IsWindowSill = Obj.Role.rfind("low_cover", 0) == 0;
+                if (!IsUnbreachedPanel && !IsWindowSill)
+                {
+                    continue;
+                }
+                if (GapCenter.X >= Obj.Min.X - 8.0f && GapCenter.X <= Obj.Max.X + 8.0f &&
+                    GapCenter.Y >= Obj.Min.Y - 8.0f && GapCenter.Y <= Obj.Max.Y + 8.0f &&
+                    GapZMid >= Obj.Min.Z - 10.0f && GapZMid <= Obj.Max.Z + 140.0f)
+                {
+                    return true;
+                }
+            }
+            return false;
         };
 
         std::uint32_t DoorIndex = 1;
@@ -304,6 +512,7 @@ namespace Project54::AI
                 const float BSizeY = B.Max.Y - B.Min.Y;
                 const float BCenterX = 0.5f * (B.Min.X + B.Max.X);
                 const float BCenterY = 0.5f * (B.Min.Y + B.Max.Y);
+                const float GapZMid = 0.5f * (std::max(A.Min.Z, B.Min.Z) + std::min(A.Max.Z, B.Max.Z));
 
                 std::optional<DoorwayPortal> Candidate;
 
@@ -318,14 +527,18 @@ namespace Project54::AI
                     {
                         const float MidY = (A.Max.Y < B.Min.Y) ? 0.5f * (A.Max.Y + B.Min.Y)
                                                                : 0.5f * (B.Max.Y + A.Min.Y);
-                        DoorwayPortal Portal;
-                        Portal.Id = "DOOR_" + std::to_string(DoorIndex);
-                        Portal.Center = {0.5f * (ACenterX + BCenterX), MidY, std::min(A.Min.Z, B.Min.Z)};
-                        Portal.Normal2D = {1.0f, 0.0f, 0.0f};
-                        Portal.WidthCm = GapY;
-                        Portal.HeightCm = 230.0f;
-                        Portal.Act = A.Act;
-                        Candidate = Portal;
+                        const Vec3 Center{0.5f * (ACenterX + BCenterX), MidY, std::min(A.Min.Z, B.Min.Z)};
+                        if (!IsGapBlockedBySillOrUnbreachedWall(Center, GapZMid))
+                        {
+                            DoorwayPortal Portal;
+                            Portal.Id = "DOOR_" + std::to_string(DoorIndex);
+                            Portal.Center = Center;
+                            Portal.Normal2D = {1.0f, 0.0f, 0.0f};
+                            Portal.WidthCm = GapY;
+                            Portal.HeightCm = 230.0f;
+                            Portal.Act = A.Act;
+                            Candidate = Portal;
+                        }
                     }
                 }
                 // Walls collinear in Y (running along X; portal passage along Y)
@@ -339,14 +552,18 @@ namespace Project54::AI
                     {
                         const float MidX = (A.Max.X < B.Min.X) ? 0.5f * (A.Max.X + B.Min.X)
                                                                : 0.5f * (B.Max.X + A.Min.X);
-                        DoorwayPortal Portal;
-                        Portal.Id = "DOOR_" + std::to_string(DoorIndex);
-                        Portal.Center = {MidX, 0.5f * (ACenterY + BCenterY), std::min(A.Min.Z, B.Min.Z)};
-                        Portal.Normal2D = {0.0f, 1.0f, 0.0f};
-                        Portal.WidthCm = GapX;
-                        Portal.HeightCm = 230.0f;
-                        Portal.Act = A.Act;
-                        Candidate = Portal;
+                        const Vec3 Center{MidX, 0.5f * (ACenterY + BCenterY), std::min(A.Min.Z, B.Min.Z)};
+                        if (!IsGapBlockedBySillOrUnbreachedWall(Center, GapZMid))
+                        {
+                            DoorwayPortal Portal;
+                            Portal.Id = "DOOR_" + std::to_string(DoorIndex);
+                            Portal.Center = Center;
+                            Portal.Normal2D = {0.0f, 1.0f, 0.0f};
+                            Portal.WidthCm = GapX;
+                            Portal.HeightCm = 230.0f;
+                            Portal.Act = A.Act;
+                            Candidate = Portal;
+                        }
                     }
                 }
 
@@ -355,7 +572,8 @@ namespace Project54::AI
                     bool Duplicate = false;
                     for (const DoorwayPortal& Existing : Doorways)
                     {
-                        if (Vec3::Dist2D(Existing.Center, Candidate->Center) < 50.0f)
+                        if (std::fabs(Existing.Center.Z - Candidate->Center.Z) < 120.0f &&
+                            Vec3::Dist2D(Existing.Center, Candidate->Center) < 50.0f)
                         {
                             Duplicate = true;
                             break;
@@ -951,8 +1169,9 @@ namespace Project54::AI
         CoverScoreBreakdown Out;
         Out.CoverId = Node.Id;
 
-        // 1. Exclusive Blackboard Reservation Check
-        if (Blackboard.IsCoverReservedByOther(Node.Id, Agent.AgentId))
+        // 1. Exclusive Blackboard Reservation Check & Dynamic Wall-Breach Unlock Gate
+        if (Blackboard.IsCoverReservedByOther(Node.Id, Agent.AgentId) ||
+            !World.IsCoverUnlockedByBreach(Node))
         {
             Out.HardPenalties = TacticalAIConstants::PenaltyReservedBySquadmate;
             Out.TotalScore = Out.HardPenalties;
@@ -1064,14 +1283,43 @@ namespace Project54::AI
             Out.ExposedToFlank = 0.0f;
         }
 
-        // Exact EQS Cover Scoring Formula:
-        // Score = 0.40*LOSBlock + 0.25*OptRange + 0.20*FlankGain - 0.15*Dist - 0.50*Exposed + HardPenalties
+        // 9. Suppression Safety Bonus (prioritizes hard occluded cover when suppressed >= 40)
+        if (Agent.Suppression >= TacticalAIConstants::SuppressionSafetyFloor)
+        {
+            const float SuppressionAlpha = ClampFloat(
+                (Agent.Suppression - TacticalAIConstants::SuppressionSafetyFloor) /
+                (100.0f - TacticalAIConstants::SuppressionSafetyFloor),
+                0.0f,
+                1.0f);
+            const float HardCoverFactor =
+                (Node.HeightType == ECoverHeightType::HighCorner ||
+                 Node.HeightType == ECoverHeightType::HighLandmarkBanyan ||
+                 Node.HeightType == ECoverHeightType::BreachCorner ||
+                 PhysicalOccluded)
+                    ? 1.0f
+                    : 0.45f;
+            Out.SuppressionSafetyBonus =
+                TacticalAIConstants::WeightSuppressionSafetyBonus * SuppressionAlpha *
+                (HardCoverFactor * Out.BlocksThreatLOS - Out.ExposedToFlank);
+        }
+
+        // 10. Dynamic Hanoi 1946 Wall-Breach Flank Bonus (exploits freshly opened 14cm partitions)
+        if (!Node.RequiredBreachWallId.empty() && World.IsWallBreached(Node.RequiredBreachWallId))
+        {
+            const float RoleScale = (Agent.Role == ESquadRole::Flanker) ? 1.0f : 0.45f;
+            Out.BreachFlankBonus = TacticalAIConstants::WeightBreachFlankBonus * RoleScale;
+        }
+
+        // Exact EQS Cover Scoring Formula + Suppression Safety & Dynamic Breach Flank Bonus:
+        // Score = 0.40*LOSBlock + 0.25*OptRange + 0.20*FlankGain - 0.15*Dist - 0.50*Exposed + Safety + Breach + HardPenalties
         Out.TotalScore =
             TacticalAIConstants::WeightBlocksThreatLOS * Out.BlocksThreatLOS +
             TacticalAIConstants::WeightOptimalWeaponRange * Out.OptimalWeaponRange +
             TacticalAIConstants::WeightFlankAngleGain * Out.FlankAngleGain -
             TacticalAIConstants::WeightDistancePenalty * Out.DistancePenalty -
             TacticalAIConstants::WeightExposedToFlank * Out.ExposedToFlank +
+            Out.SuppressionSafetyBonus +
+            Out.BreachFlankBonus +
             Out.HardPenalties;
 
         Out.Valid = (Out.HardPenalties > -500.0f);
@@ -1323,9 +1571,18 @@ namespace Project54::AI
 
             if (Agent.Faction == EFaction::FrenchUnion_CEFEO)
             {
-                Ev.TelegraphId = CalloutIds::FR_Telegraph_Grenade;
-                Ev.AudioLocId = CalloutIds::FR_Audio_Grenade;
-                Ev.LineText = "Grenade!";
+                if (NearestThreat->IsBomBaCang)
+                {
+                    Ev.TelegraphId = CalloutIds::FR_HN46_AntiTank;
+                    Ev.AudioLocId = CalloutIds::FR_HN46_AntiTank;
+                    Ev.LineText = "Mine antichar! Feu sur le coureur!";
+                }
+                else
+                {
+                    Ev.TelegraphId = CalloutIds::FR_Telegraph_Grenade;
+                    Ev.AudioLocId = CalloutIds::FR_Audio_Grenade;
+                    Ev.LineText = "Grenade!";
+                }
             }
             else
             {
@@ -1341,16 +1598,21 @@ namespace Project54::AI
             Blackboard.ReleaseCoverForAgent(Agent.AgentId);
             Agent.ReservedCoverId.clear();
 
-            // Pick safe unreserved cover outside 680 cm, or sprint radially away
+            // Pick safe unreserved cover outside escape radius (680 cm OF-37 / 780 cm Bom ba cang), or sprint radially away
+            const float RequiredSafeRadius = NearestThreat->IsBomBaCang
+                ? TacticalAIConstants::BomBaCangSafeEscapeRadiusCm
+                : TacticalAIConstants::GrenadeSafeEscapeRadiusCm;
+
             const CoverNode* SafeCover = nullptr;
             float BestEscapeDist = std::numeric_limits<float>::infinity();
             for (const CoverNode& Node : World.CoverNodes)
             {
+                if (!World.IsCoverUnlockedByBreach(Node)) continue;
                 if (Blackboard.IsCoverReservedByOther(Node.Id, Agent.AgentId)) continue;
                 const float DistFromBlast = Vec3::Dist(Node.Pos, NearestThreat->Origin);
                 const float DistFromAgent = Vec3::Dist(Node.Pos, Agent.Pos);
-                if (DistFromBlast >= TacticalAIConstants::GrenadeSafeEscapeRadiusCm &&
-                    DistFromAgent <= 1500.0f &&
+                if (DistFromBlast >= RequiredSafeRadius &&
+                    DistFromAgent <= 1600.0f &&
                     DistFromAgent < BestEscapeDist)
                 {
                     BestEscapeDist = DistFromAgent;
@@ -1366,7 +1628,7 @@ namespace Project54::AI
             else
             {
                 Vec3 Away = (Agent.Pos - NearestThreat->Origin).Normalized2D();
-                Agent.GrenadeReaction.EscapeTargetPos = NearestThreat->Origin + Away * TacticalAIConstants::GrenadeSafeEscapeRadiusCm;
+                Agent.GrenadeReaction.EscapeTargetPos = NearestThreat->Origin + Away * RequiredSafeRadius;
                 Agent.GrenadeReaction.EscapeTargetPos.Z = Agent.Pos.Z;
             }
         }

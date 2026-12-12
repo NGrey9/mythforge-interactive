@@ -1,5 +1,19 @@
 #pragma once
 
+// Dual-mode UE5.5 / Standalone C++20 API export & platform macro wrapper
+#if defined(PROJECT54_API)
+    #define P54_CORE_API PROJECT54_API
+#elif defined(__UNREAL__) || defined(UE_GAME) || defined(UE_EDITOR) || defined(WITH_ENGINE)
+    #include "HAL/Platform.h"
+    #if defined(PROJECT54_API)
+        #define P54_CORE_API PROJECT54_API
+    #else
+        #define P54_CORE_API
+    #endif
+#else
+    #define P54_CORE_API
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -13,16 +27,21 @@ constexpr float kPi = 3.14159265358979323846f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
 
-// Locked Global Simulation Invariants (match design/gunplay/data/weapons-1954-hill-a1.json & spatial-metrics.md)
+// Locked Global Simulation Invariants (match design/gunplay/data/*.json & spatial-metrics.md)
 constexpr float kDefaultGravityCmPerSecSq = -980.0f;
 constexpr float kSpeedOfSoundMPS = 343.0f;
 constexpr float kMaxSubstepDtSec = 0.008333f;  // 120 Hz fixed substep ceiling
+constexpr float kMaxFrameDtSec = 0.25f;        // Shared frame delta clamp (UE5 Unity-build safe)
 constexpr float kMinDampingRatioZeta = 0.55f;
 constexpr float kMaxDampingRatioZeta = 1.15f;
 constexpr float kMinCameraStabilityMode = 0.15f;
 constexpr float kMaxCameraStabilityMode = 1.00f;
 constexpr float kMaxLeanAngleDeg = 22.0f;
 constexpr float kMaxLeanCameraRollDeg = 8.5f;
+
+inline float SanitizeFinite(float v, float fallback = 0.0f) {
+    return std::isfinite(v) ? v : fallback;
+}
 
 struct Vec2 {
     float x = 0.0f;
@@ -123,7 +142,13 @@ enum class Stance : uint8_t {
 enum class WeaponCategory : uint8_t {
     BoltActionRifle = 0,
     SubmachineGun = 1,
-    ThrownExplosive = 2
+    ThrownExplosive = 2,
+    LightMachineGun = 3,
+    SemiAutoCarbine = 4,
+    PistolSidearm = 5,
+    AntiArmorLungeMine = 6,
+    BreachingCharge = 7,
+    EmplacedAutocannon = 8
 };
 
 enum class FireMode : uint8_t {
@@ -131,7 +156,9 @@ enum class FireMode : uint8_t {
     SemiAuto = 1,
     FullAuto = 2,
     ThrownOverhand = 3,
-    ThrownUnderhand = 4
+    ThrownUnderhand = 4,
+    ContactThrustDetonate = 5,
+    SlidePlaceAndPullFuse = 6
 };
 
 enum class CaliberType : uint8_t {
@@ -140,16 +167,39 @@ enum class CaliberType : uint8_t {
     Caliber_762x54mmR = 2,
     Caliber_75x54mm = 3,
     Caliber_HE_TNT = 4,
+    Caliber_762x33mm = 5,
+    Caliber_765x17mm = 6,
+    Caliber_37x252mmSR = 7,
+    Caliber_HEAT_ShapedCharge = 8,
+    Caliber_HE_Bangalore_Breach = 9,
     Unknown = 255
 };
 
-// Matches EProject54SurfaceType in design/audio-ui/audio-architecture-fmod-steamaudio.md
+inline bool IsHeavyOrdnanceCaliber(CaliberType c) {
+    return c == CaliberType::Caliber_37x252mmSR ||
+           c == CaliberType::Caliber_HEAT_ShapedCharge ||
+           c == CaliberType::Caliber_HE_Bangalore_Breach;
+}
+
+inline bool IsSmallArmsCaliber(CaliberType c) {
+    return c == CaliberType::Caliber_9x19mm ||
+           c == CaliberType::Caliber_762x25mm ||
+           c == CaliberType::Caliber_762x33mm ||
+           c == CaliberType::Caliber_765x17mm ||
+           c == CaliberType::Caliber_762x54mmR ||
+           c == CaliberType::Caliber_75x54mm;
+}
+
+// Matches EProject54SurfaceType & design/gunplay/data/penetration-matrix.json (v1.1.0, 8 surfaces)
 enum class SurfaceType : uint8_t {
     Wood = 0,
     ColonialBrick = 1,
     WetMudSandbag = 2,
     BunkerConcrete = 3,
     CorrugatedIron = 4,
+    ColonialPlasterBrick_1946 = 5,
+    BarricadeTimberFurniture = 6,
+    LightTankArmor_M24 = 7,
     None = 255
 };
 
@@ -194,6 +244,7 @@ struct RecoilProfileSpec {
     float adsMultiplier = 0.80f;
     float crouchMultiplier = 0.82f;
     float proneMultiplier = 0.65f;
+    float bipodDeployedMultiplier = 0.50f;
 };
 
 struct BallisticsProfileSpec {
@@ -202,6 +253,7 @@ struct BallisticsProfileSpec {
     bool supersonic = true;
     float muzzleFlashIntensity = 0.5f;
     float smokePerShot = 0.05f;
+    int tracerEveryNRounds = 0;
 };
 
 struct ExplosiveProfileSpec {
@@ -209,13 +261,33 @@ struct ExplosiveProfileSpec {
     float fuseDelayMaxSec = 4.5f;
     float fuseDefaultSec = 4.0f;
     float yieldKgTNT = 0.14f;
+    float shapedChargeJetVelocityMPS = 0.0f;
     float lethalBlastRadiusCm = 380.0f;
     float injuryBlastRadiusCm = 750.0f;
     float tinnitusTriggerRadiusCm = 800.0f;
     float aiScatterDetectRadiusCm = 600.0f;
+    float barbedWireClearRadiusCm = 0.0f;
+    float barricadeBreachRadiusCm = 0.0f;
     float cameraShockwavePunchDeg = 7.5f;
     float lensMudSplashRadiusCm = 650.0f;
     float indoorOverpressureMultiplier = 1.45f;
+    float antiArmorDirectDamage = 0.0f;
+    float antiAircraftDamage = 0.0f;
+    bool selfBlastSurvivalRequiresBraceOrRelease = false;
+};
+
+struct EmplacedTurretSpec {
+    float traverseSpeedDegPerSec = 28.0f;
+    float elevationSpeedDegPerSec = 20.0f;
+    float elevationMinDeg = -5.0f;
+    float elevationMaxDeg = 85.0f;
+    float traverseArcDeg = 360.0f;
+    float handwheelInertiaSec = 0.38f;
+    int barrelOverheatThresholdRounds = 45;
+    float barrelHeatPerRound = 2.25f;
+    float passiveCoolRatePerSec = 3.2f;
+    float wetRagCoolRatePerSec = 14.5f;
+    bool crewLoaderSeatAssisted = false;
 };
 
 struct SuppressionProfileSpec {
@@ -238,13 +310,18 @@ struct AcousticsProfileSpec {
     std::string fmodShellDropEvent;
 };
 
-// Populated 100% from design/gunplay/data/weapons-1954-hill-a1.json (ZERO hardcoded weapon stats!)
+// Populated 100% from design/gunplay/data/weapons-*.json (ZERO hardcoded weapon stats!)
 struct WeaponSpec {
     std::string weaponId;
     std::string displayName;
+    std::string displayNameVI;
     WeaponCategory category = WeaponCategory::BoltActionRifle;
     bool isFirearm = true;
+    bool isExplosiveOrdnance = false;
+    bool isEmplaced = false;
+    bool bipodSupported = false;
     bool playerUsable = true;
+    bool verticalSlicePlayerUsable = false;
     bool aiUsable = true;
 
     std::string caliberId;
@@ -256,12 +333,16 @@ struct WeaponSpec {
     float muzzleVelocityMPS = 0.0f;
     float throwVelocityMPS = 0.0f;
     float underhandThrowVelocityMPS = 0.0f;
+    float chargeThrustVelocityMPS = 0.0f;
+    float placementSlideVelocityMPS = 0.0f;
     float rpm = 0.0f;
     float minTimeBetweenShotsSec = 0.1f;
 
     int magCapacity = 0;
     int carryReserveRounds = 0;
     std::string feedMechanism;
+    std::string diegeticCheckAction;
+    std::string chaosDestructionTag;
 
     float boltCycleSec = 0.0f;
     float reloadEmptySec = 0.0f;
@@ -273,9 +354,11 @@ struct WeaponSpec {
     float weaponWeightKg = 3.5f;
     float obstructionPullbackCm = 60.0f;
     float penetrationPowerCm = 0.0f;
+    float armorPenetrationRhaCm = 0.0f;
 
     BallisticsProfileSpec ballistics;
     ExplosiveProfileSpec explosive;
+    EmplacedTurretSpec emplacedTurret;
     DamageZonesSpec damageZones;
     std::vector<DamageFalloffPoint> damageFalloff;
     DeadzoneAxesSpec deadzoneHipfire;
@@ -306,7 +389,7 @@ struct GlobalWeaponInvariants {
     CameraMountOffsetCm standingHipfire{142.0f, 8.0f, 132.0f};
     CameraMountOffsetCm standingADS{165.0f, 0.0f, 162.0f};
     CameraMountOffsetCm crouchHipfire{105.0f, 6.0f, 92.0f};
-    CameraMountOffsetCm prone{32.0f, 4.0f, 26.0f};
+    CameraMountOffsetCm prone{38.0f, 4.0f, 26.0f};
 };
 
 struct WeaponDatabase {
@@ -327,22 +410,31 @@ struct SurfacePenetrationSpec {
     std::string surfaceId;
     SurfaceType surfaceType = SurfaceType::None;
     std::unordered_map<CaliberType, float> maxPenetrationCm;
+    std::unordered_map<CaliberType, float> heavyOrdnancePenetrationCm;
     float energyLossPercentPer10Cm = 100.0f;
     float minPerPassEnergyLossPercent = 100.0f;
     float deflectionJitterDeg = 0.0f;
     float ricochetMaxGrazingAngleDeg = 0.0f;
-    float guaranteedStopThicknessCm = -1.0f;  // >= 0 enforces hard stop at or above this thickness
+    float guaranteedStopThicknessCm = -1.0f;  // >= 0 enforces hard stop for small arms at or above this thickness
     bool blocksAllSmallArms = false;
     bool blocksAllSmallArmsAt30Cm = true;
     std::string impactVFXTag;
     std::string exitVFXTag;
+    std::string chaosDestructionTag;
     std::string impactAudioTag;
+    std::string impactAudioTagSMG;
+    std::string exitAudioTag;
+    std::string casingBounceAudioTag;
     std::string fmodSurfaceType;
     float steamAudioTransmission = 0.05f;
 
     float GetMaxPenetrationCm(CaliberType caliber) const {
         const auto it = maxPenetrationCm.find(caliber);
-        return (it != maxPenetrationCm.end()) ? it->second : 0.0f;
+        if (it != maxPenetrationCm.end()) {
+            return it->second;
+        }
+        const auto hit = heavyOrdnancePenetrationCm.find(caliber);
+        return (hit != heavyOrdnancePenetrationCm.end()) ? hit->second : 0.0f;
     }
 };
 
@@ -358,6 +450,7 @@ struct PropMaterialMapping {
 struct PenetrationMatrix {
     float wetSandbagMinStopThicknessCm = 30.0f;
     bool concreteStopsAllSmallArms = true;
+    bool lightTankArmorStopsAllSmallArms = true;
     int maxPenetrationsPerProjectile = 2;
     float minRetainedEnergyRatioToContinue = 0.15f;
     float penetrationExitTraceStepBackCm = 1.0f;
@@ -400,8 +493,13 @@ inline float Clamp01(float v) {
 inline CaliberType ParseCaliberType(const std::string& caliberStr) {
     if (caliberStr == "9x19mm") return CaliberType::Caliber_9x19mm;
     if (caliberStr == "7.62x25mm") return CaliberType::Caliber_762x25mm;
+    if (caliberStr == "7.62x33mm") return CaliberType::Caliber_762x33mm;
+    if (caliberStr == "7.65x17mm") return CaliberType::Caliber_765x17mm;
     if (caliberStr == "7.62x54mmR") return CaliberType::Caliber_762x54mmR;
     if (caliberStr == "7.5x54mm") return CaliberType::Caliber_75x54mm;
+    if (caliberStr == "37x252mmSR") return CaliberType::Caliber_37x252mmSR;
+    if (caliberStr == "HEAT_ShapedCharge") return CaliberType::Caliber_HEAT_ShapedCharge;
+    if (caliberStr == "HE_Bangalore_Breach") return CaliberType::Caliber_HE_Bangalore_Breach;
     if (caliberStr == "HE_TNT_Blast") return CaliberType::Caliber_HE_TNT;
     return CaliberType::Unknown;
 }
@@ -412,12 +510,22 @@ inline SurfaceType ParseSurfaceType(const std::string& surfaceStr) {
     if (surfaceStr == "WetMudSandbag") return SurfaceType::WetMudSandbag;
     if (surfaceStr == "BunkerConcrete") return SurfaceType::BunkerConcrete;
     if (surfaceStr == "CorrugatedIron") return SurfaceType::CorrugatedIron;
+    if (surfaceStr == "ColonialPlasterBrick_1946") return SurfaceType::ColonialPlasterBrick_1946;
+    if (surfaceStr == "BarricadeTimberFurniture") return SurfaceType::BarricadeTimberFurniture;
+    if (surfaceStr == "LightTankArmor_M24") return SurfaceType::LightTankArmor_M24;
     return SurfaceType::None;
 }
 
 inline WeaponCategory ParseWeaponCategory(const std::string& catStr) {
     if (catStr == "BoltActionRifle") return WeaponCategory::BoltActionRifle;
     if (catStr == "SubmachineGun") return WeaponCategory::SubmachineGun;
+    if (catStr == "ThrownExplosive") return WeaponCategory::ThrownExplosive;
+    if (catStr == "LightMachineGun") return WeaponCategory::LightMachineGun;
+    if (catStr == "SemiAutoCarbine") return WeaponCategory::SemiAutoCarbine;
+    if (catStr == "PistolSidearm") return WeaponCategory::PistolSidearm;
+    if (catStr == "AntiArmorLungeMine") return WeaponCategory::AntiArmorLungeMine;
+    if (catStr == "BreachingCharge") return WeaponCategory::BreachingCharge;
+    if (catStr == "EmplacedAutocannon") return WeaponCategory::EmplacedAutocannon;
     return WeaponCategory::ThrownExplosive;
 }
 
@@ -427,6 +535,8 @@ inline FireMode ParseFireMode(const std::string& modeStr) {
     if (modeStr == "FullAuto") return FireMode::FullAuto;
     if (modeStr == "ThrownOverhand") return FireMode::ThrownOverhand;
     if (modeStr == "ThrownUnderhand") return FireMode::ThrownUnderhand;
+    if (modeStr == "ContactThrustDetonate") return FireMode::ContactThrustDetonate;
+    if (modeStr == "SlidePlaceAndPullFuse") return FireMode::SlidePlaceAndPullFuse;
     return FireMode::SemiAuto;
 }
 

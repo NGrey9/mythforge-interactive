@@ -1,28 +1,48 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.4",
+	"EngineAssociation": "5.5",
 	"Category": "Games",
-	"Description": "Project: 54 — Photorealistic 1954 Historical Tactical Bodycam FPS Vertical Slice (Hill A1 / Eliane 2, Dien Bien Phu) by MythForge Interactive. 100% Original IP.",
+	"Description": "Project: 54 — Photorealistic 1946-1954 Historical Tactical Bodycam FPS (UE5.5 True First-Person, Software/Hardware Lumen, Chaos Destruction, Niagara VFX, MetaSounds + Steam Audio) by MythForge Interactive. 100% Original IP.",
 	"Modules": [
 		{
 			"Name": "Project54",
 			"Type": "Runtime",
 			"LoadingPhase": "Default",
 			"AdditionalDependencies": [
-				"Engine",
 				"CoreUObject",
+				"Engine",
+				"EnhancedInput",
+				"PhysicsCore",
+				"Chaos",
+				"GeometryCollectionEngine",
+				"Niagara",
+				"ControlRig",
+				"PhysicsControl",
 				"AIModule",
 				"NavigationSystem",
-				"EnhancedInput",
+				"GameplayTasks",
 				"StateTreeModule",
 				"GameplayStateTreeModule",
-				"Niagara"
+				"AudioMixer",
+				"MetasoundEngine"
 			]
 		}
 	],
 	"Plugins": [
 		{
 			"Name": "EnhancedInput",
+			"Enabled": true
+		},
+		{
+			"Name": "ControlRig",
+			"Enabled": true
+		},
+		{
+			"Name": "PhysicsControl",
+			"Enabled": true
+		},
+		{
+			"Name": "Niagara",
 			"Enabled": true
 		},
 		{
@@ -34,12 +54,20 @@
 			"Enabled": true
 		},
 		{
-			"Name": "Niagara",
+			"Name": "Metasound",
 			"Enabled": true
 		},
 		{
 			"Name": "SteamAudio",
-			"Enabled": true
+			"Enabled": true,
+			"Optional": true,
+			"Description": "Optional-safe Apache 2.0 Steam Audio spatialization/occlusion plugin ($0). Gracefully bypassed when Plugins/SteamAudio is not yet installed."
+		},
+		{
+			"Name": "FSR3",
+			"Enabled": false,
+			"Optional": true,
+			"Description": "Optional-safe GPUOpen AMD FSR 3 UE5.5 plugin ($0). UE5.5 TSR runs by default; drop FSR3 into Plugins/FSR3 and enable to unlock runtime FSR3 upscaling via UP54GraphicsSettings."
 		},
 		{
 			"Name": "PythonScriptPlugin",

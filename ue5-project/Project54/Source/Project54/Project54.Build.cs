@@ -17,13 +17,20 @@ public class Project54 : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
+			"PhysicsCore",
+			"Chaos",
+			"GeometryCollectionEngine",
+			"Niagara",
+			"ControlRig",
+			"PhysicsControl",
 			"AIModule",
 			"NavigationSystem",
+			"GameplayTasks",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"GameplayTags",
-			"Niagara",
-			"PhysicsCore",
+			"AudioMixer",
+			"MetasoundEngine",
 			"Json",
 			"JsonUtilities"
 		});
@@ -36,29 +43,25 @@ public class Project54 : ModuleRules
 			"RHI"
 		});
 
-		// Include module root
+		// Include module root and domain subdirectories (Core hosts synced pure-C++20 simulation kernels)
 		PublicIncludePaths.Add(ModuleDirectory);
-
-		// Resolve decoupled pure-C++20 simulation kernels (zero UE headers, CI-verified in Codespaces $0)
-		// Layout: <RepoRoot>/ue5-project/Project54/Source/Project54 -> 4 levels up to <RepoRoot>
-		// Fallback: <RepoRoot>/Project54/Source/Project54 -> 3 levels up (../../../src/...)
-		string RepoRoot = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "..", ".."));
-		if (!Directory.Exists(Path.Combine(RepoRoot, "src", "gameplay", "core")))
+		string[] SubDirs = new string[]
 		{
-			RepoRoot = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", ".."));
-		}
-
-		string GameplayCorePath = Path.Combine(RepoRoot, "src", "gameplay", "core");
-		string AICorePath = Path.Combine(RepoRoot, "src", "ai", "core");
-
-		if (Directory.Exists(GameplayCorePath))
+			"Core",
+			"Character",
+			"Weapons",
+			"Animation",
+			"Physics",
+			"AI",
+			"Audio"
+		};
+		foreach (string SubDir in SubDirs)
 		{
-			PublicIncludePaths.Add(GameplayCorePath);
-		}
-
-		if (Directory.Exists(AICorePath))
-		{
-			PublicIncludePaths.Add(AICorePath);
+			string FullSubDir = Path.Combine(ModuleDirectory, SubDir);
+			if (Directory.Exists(FullSubDir))
+			{
+				PublicIncludePaths.Add(FullSubDir);
+			}
 		}
 	}
 }

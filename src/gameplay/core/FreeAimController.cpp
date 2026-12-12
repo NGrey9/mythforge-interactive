@@ -4,24 +4,19 @@
 #include <cmath>
 
 namespace p54 {
-
-namespace {
+namespace free_aim_detail {
 
 constexpr float kMinDeadzoneAxisDeg = 0.05f;
-constexpr float kMaxFrameDtSec = 0.25f;
 constexpr float kIdleInputEpsilonDeg = 1e-4f;
 
-float SanitizeFinite(float v, float fallback = 0.0f) {
-    return std::isfinite(v) ? v : fallback;
-}
-
-}  // namespace
+}  // namespace free_aim_detail
 
 FreeAimController::FreeAimController(const FreeAimConfig& config) {
     SetConfig(config);
 }
 
 void FreeAimController::SetConfig(const FreeAimConfig& config) {
+    using namespace free_aim_detail;
     config_ = config;
     config_.hipfireMaxYawDeg = std::max(kMinDeadzoneAxisDeg, SanitizeFinite(config_.hipfireMaxYawDeg, 11.0f));
     config_.hipfireMaxPitchDeg = std::max(kMinDeadzoneAxisDeg, SanitizeFinite(config_.hipfireMaxPitchDeg, 8.0f));
@@ -58,6 +53,7 @@ Vec2 FreeAimController::ClampToEllipse(Vec2 offset, float maxYaw, float maxPitch
 }
 
 FreeAimOutput FreeAimController::Tick(const FreeAimInput& input, float deltaTimeSec) {
+    using namespace free_aim_detail;
     FreeAimOutput out;
 
     const float adsAlpha = Clamp01(SanitizeFinite(input.adsAlpha, 0.0f));

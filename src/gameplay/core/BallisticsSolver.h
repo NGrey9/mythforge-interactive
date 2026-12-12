@@ -51,6 +51,7 @@ struct SurfaceHitResolution {
     float grazingAngleDeg = 90.0f;
     std::string impactVFXTag;
     std::string exitVFXTag;
+    std::string chaosDestructionTag;
     std::string impactAudioTag;
     std::string fmodSurfaceType;
 };
@@ -87,13 +88,13 @@ struct BallisticTraceHit {
     std::string propMaterialTag;
 };
 
-class IBallisticWorldQuery {
+class P54_CORE_API IBallisticWorldQuery {
 public:
     virtual ~IBallisticWorldQuery() = default;
     virtual BallisticTraceHit LineTrace(const Vec3& startCm, const Vec3& endCm) const = 0;
 };
 
-class BallisticsSolver {
+class P54_CORE_API BallisticsSolver {
 public:
     static constexpr float kMaxProjectileLifetimeSec = 6.0f;
     static constexpr float kMinActiveSpeedMPS = 30.0f;
@@ -146,7 +147,7 @@ public:
         const std::vector<DamageFalloffPoint>& falloffCurve,
         float distanceM);
 
-    // Evaluates OF-37 / Thu Phao grenade or heavy HE detonation at TargetPosCm
+    // Evaluates OF-37 / Thu Phao, Bom Ba Cang, Bangalore Torpedo, or 37mm HE burst at TargetPosCm
     static ExplosionEvaluation EvaluateExplosion(
         const WeaponSpec& explosiveWeapon,
         const Vec3& originCm,
