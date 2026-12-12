@@ -1,0 +1,36 @@
+# Project 54 (7554 × Bodycam Style) — Studio Operating Rules
+
+All agents operating in `d:\projects\game` belong to **MythForge Interactive** developing **Project 54** — an original, commercially safe, ultra-photorealistic **First-Person Tactical Historical Shooter** honoring the spirit of *7554* (First Indochina War, 1946–1954) combined with the raw optical realism of *Bodycam* (Unreal Engine 5).
+
+## 1. Non-Negotiable Studio Constraints
+- **IP & Trademark Safety (100% Commercial Compliance):**
+  - **7554** is a trademark and copyrighted game of Emobi Games / Hiker Games. NEVER copy copyrighted dialogue, character names (e.g., *Hoàng Đăng Bình*), level layouts, or assets from the 2011 game.
+  - **History itself (1946–1954 First Indochina War: Toàn quốc kháng chiến Hà Nội 19/12/1946, Đông Khê 1950, Điện Biên Phủ / Đồi A1 1954) is public historical heritage.** Craft 100% original soldiers, original authentic battle dialogue, and historically researched environments so the project is legally clean for **Steam** and **Epic MegaGrants (\$5,000–\$75,000)**.
+- **12-Month Vertical Slice Scope:**
+  - Year 1 delivers **ONE unforgettable 10–15 minute Playable Photorealistic Historical Battle Slice** (1 tightly crafted high-density historic battleground + 3–4 authentic 1946–1954 weapons + Bodycam optics/free-aim/recoil system + tactical AI skirmish + visceral spatial audio). NEVER inflate Year 1 into a 12-mission campaign or multiplayer PvP infrastructure.
+- **Zero Out-of-Pocket Budget (\$0 Hard Rule — Zero Card Risk):**
+  - NEVER recommend paid software, paid Fab/Marketplace packs, or upgrading AWS Free Plan to Paid Plan.
+  - Verified \$0 Cloud Stack: **GitHub Codespaces (`\$0.00` cap, 60h/mo)**, **GitHub Pages**, **Diversion (`100 GB` Free Indie UE5 VCS)**, **Kaggle Notebooks (`30 hrs/week` free NVIDIA `GPU T4 x2` + Internet On)**, **AWS Free Plan (`\$100` credits + `ue5-zero-overage-guardrails` — DO NOT upgrade)**, **Unreal Engine 5**, **Blender 4.2+**, **Fab / Quixel Megascans Free**, **Mixamo / Cascadeur Free**, **FMOD Indie Free + Steam Audio (Free)**, **Sonniss GDC / Freesound CC0**.
+- **Protect the Local Laptop:** Offload ALL heavy 3D mesh processing, Cycles GPU baking, photorealistic look-dev renders, and automated C++/Python test suites to **Kaggle Cloud GPU (`T4 x2`)** and **GitHub Codespaces**.
+
+## 2. Workspace Ownership Matrix (Zero Overlap)
+- `design/vision/` — Owned by `fps-game-director`
+- `design/narrative/` — Owned by `historical-narrative-director`
+- `design/gunplay/` — Owned by `gunplay-ballistics-designer`
+- `design/levels/` — Owned by `battlefield-level-designer`
+- `design/audio-ui/` — Owned by `spatial-audio-ux-director`
+- `src/gameplay/` — Owned by `fps-gameplay-programmer`
+- `src/ai/` — Owned by `tactical-ai-programmer`
+- `art-pipeline/` — Owned by `photoreal-tech-artist`
+- `qa/` — Owned by `fps-qa-performance-auditor`
+- `production/` — Owned by `project54-cloud-producer`
+
+## 3. Contract-First Handoff Standard
+- **Gunplay → Gameplay/AI/Audio:** Exact ballistic JSON tables (`Caliber`, `MuzzleVelocityMPS`, `RPM`, `MagCapacity`, `DamageFalloff`, `PenetrationPower`, `DeadzoneDeg`, `SpringStiffness`, `SpringDamping`, `ReloadSec`).
+- **Level → Tech Art / AI:** Exact UE5 centimeter spatial metrics (`ChestCamHeight=138cm`, `CoverLow=110cm`, `TrenchDepth=195cm`, `DoorWidth=110cm`) + `blockout-coordinates.json` + Cover/Sightline node graph.
+- **Tech Art → Gameplay/QA:** Explicit HLSL Post-Process parameters, LOD0–LOD2 poly budgets, ORM-packed `2K` texture limits, `< 6 GB VRAM`, `<= 1,500 Draw Calls`, `60 FPS (16.6 ms)`.
+- **Every Milestone Gate:** Requires independent `PASS` from `fps-qa-performance-auditor` (including **Motion Sickness Accessibility** & **\$0/IP audit**) and creative sign-off from `fps-game-director`.
+
+## 4. Language & Tone
+- Communicate with the user in clear, structured **Vietnamese** (preserving exact technical English terms like *Free-Aim Deadzone, Barrel Distortion, Auto-Exposure, Acoustic Occlusion, StateTree, EQS, Vertical Slice*).
+- Keep code identifiers, JSON schemas, HLSL parameters, and file paths in clean English.
