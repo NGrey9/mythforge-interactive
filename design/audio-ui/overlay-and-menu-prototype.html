@@ -1,0 +1,1575 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project: 54 — 1954 Raw Lens &amp; Comfort UX Prototype (Hill A1)</title>
+  <style>
+    :root {
+      --bg-void: #0b0c0b;
+      --panel-bg: rgba(16, 18, 15, 0.88);
+      --panel-border: rgba(196, 186, 156, 0.22);
+      --canvas-cream: #e4decb;
+      --muted-khaki: #9e9884;
+      --olive-accent: #5d6b4c;
+      --clay-red: #b94a38;
+      --amber-flare: #d8a657;
+      --safe-green: #6b9e70;
+      --font-mono: "Consolas", "Courier New", ui-monospace, monospace;
+      --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-void);
+      color: var(--canvas-cream);
+      font-family: var(--font-sans);
+    }
+
+    /* Main Viewport Container */
+    #viewport-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #080908;
+    }
+
+    /* Live Hill A1 Tactical Canvas */
+    #scene-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      transform-origin: center center;
+      transition: filter 0.35s ease;
+    }
+
+    /* Optical Fisheye & Lens Vignette Simulation Layer */
+    #optical-fisheye-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse at center,
+        rgba(0, 0, 0, 0) 56%,
+        rgba(8, 7, 6, 0.35) 82%,
+        rgba(3, 3, 2, 0.88) 100%
+      );
+      opacity: 0.65;
+      transition: opacity 0.15s ease;
+    }
+
+    /* Subtle Radial Chromatic Aberration Rim Simulation */
+    #chromatic-rim-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      box-shadow:
+        inset 6px 0 24px rgba(195, 50, 40, 0.16),
+        inset -6px 0 24px rgba(45, 130, 195, 0.16);
+      opacity: 0.65;
+      transition: opacity 0.15s ease;
+    }
+
+    /* Diegetic Injury Layer — Strictly Subtle Dark Outer Vignette (ZERO Arcade Red Jam!) */
+    #injury-vignette-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse at center,
+        rgba(0, 0, 0, 0) 48%,
+        rgba(14, 10, 9, 0.52) 86%,
+        rgba(10, 6, 5, 0.86) 100%
+      );
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+
+    /* Sluggish Auto-Exposure Whiteout / Flare Blowout Layer */
+    #auto-exposure-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: #f5eedb;
+      opacity: 0;
+      mix-blend-mode: screen;
+      transition: opacity 0.22s ease-out;
+    }
+
+    /* Mud / Rain Lens Flecks after Blast */
+    #mud-splatter-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 1.8s ease;
+      background-image:
+        radial-gradient(circle at 12% 24%, rgba(76, 36, 20, 0.55) 0 14px, transparent 17px),
+        radial-gradient(circle at 15% 28%, rgba(58, 25, 14, 0.45) 0 6px, transparent 9px),
+        radial-gradient(circle at 86% 18%, rgba(74, 34, 18, 0.5) 0 18px, transparent 22px),
+        radial-gradient(circle at 82% 76%, rgba(62, 29, 15, 0.5) 0 22px, transparent 26px),
+        radial-gradient(circle at 20% 82%, rgba(68, 30, 16, 0.4) 0 11px, transparent 15px);
+    }
+
+    /* Organic Film Grain Overlay */
+    #film-grain-layer {
+      position: absolute;
+      inset: -50%;
+      width: 200%;
+      height: 200%;
+      pointer-events: none;
+      opacity: 0.055;
+      background-image: repeating-radial-gradient(
+        circle at 0 0,
+        rgba(255, 255, 255, 0.22) 0,
+        rgba(0, 0, 0, 0.22) 2px
+      );
+      animation: grainShift 0.35s steps(4) infinite;
+    }
+
+    @keyframes grainShift {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-2%, 1%); }
+      50% { transform: translate(1%, -2%); }
+      75% { transform: translate(-1%, -1%); }
+      100% { transform: translate(0, 0); }
+    }
+
+    /* OPTIONAL OVERLAY 1: Archival 16mm Gate (Off by Default) */
+    #overlay-archival-16mm {
+      position: absolute;
+      inset: 28px;
+      pointer-events: none;
+      display: none;
+      opacity: 0.36;
+    }
+
+    #overlay-archival-16mm .corner {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-color: var(--canvas-cream);
+      border-style: solid;
+    }
+    #overlay-archival-16mm .tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
+    #overlay-archival-16mm .tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
+    #overlay-archival-16mm .bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
+    #overlay-archival-16mm .br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+    #overlay-archival-16mm .etch {
+      position: absolute;
+      top: 6px;
+      left: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: var(--canvas-cream);
+    }
+
+    /* OPTIONAL OVERLAY 2: Modern Bodycam Stamp (Strictly OFF by Default) */
+    #overlay-modern-bodycam {
+      position: absolute;
+      top: 26px;
+      right: 34px;
+      pointer-events: none;
+      display: none;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      color: rgba(235, 240, 232, 0.86);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+      line-height: 1.45;
+    }
+
+    .rec-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #d94136;
+      margin-right: 6px;
+      vertical-align: middle;
+      animation: recPulse 1.4s ease-in-out infinite;
+    }
+
+    @keyframes recPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    /* Diegetic Hold-R Inspection Visual Pop (ZERO numeric ammo counter!) */
+    #diegetic-ammo-preview {
+      position: absolute;
+      bottom: 18%;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      background: rgba(14, 15, 13, 0.78);
+      border: 1px solid rgba(216, 166, 87, 0.35);
+      padding: 12px 18px;
+      text-align: center;
+      backdrop-filter: blur(4px);
+    }
+
+    #diegetic-ammo-preview.active {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .brass-clip-visual {
+      display: flex;
+      gap: 7px;
+      justify-content: center;
+      margin: 8px 0 6px;
+    }
+
+    .brass-round {
+      width: 11px;
+      height: 36px;
+      border-radius: 5px 5px 1px 1px;
+      background: linear-gradient(180deg, #b86f38 0 32%, #d9b466 32% 100%);
+      box-shadow: 0 0 6px rgba(217, 180, 102, 0.28);
+    }
+
+    .brass-round.spent {
+      background: rgba(120, 114, 98, 0.16);
+      border: 1px dashed rgba(158, 152, 132, 0.35);
+      box-shadow: none;
+    }
+
+    .diegetic-whisper {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--muted-khaki);
+    }
+
+    /* Directional Subtitles Container (P0 Accessibility — Non-Intrusive Bottom Bar) */
+    #directional-subtitles {
+      position: absolute;
+      bottom: 5.5%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(740px, 86vw);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .sub-line {
+      background: rgba(10, 11, 10, 0.72);
+      border-left: 3px solid var(--olive-accent);
+      padding: 6px 14px;
+      font-size: 15px;
+      line-height: 1.38;
+      color: #f2ede0;
+      text-shadow: 0 1px 2px #000;
+      animation: subFadeIn 0.18s ease-out;
+      max-width: 100%;
+    }
+
+    .sub-line.cefeo { border-left-color: var(--clay-red); }
+    .sub-line.critical { border-left-color: var(--amber-flare); background: rgba(24, 15, 11, 0.84); }
+
+    .sub-dir {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--amber-flare);
+      margin-right: 6px;
+    }
+
+    .sub-faction {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      color: var(--muted-khaki);
+      margin-right: 6px;
+    }
+
+    .sub-secondary {
+      display: block;
+      font-size: 0.85em;
+      color: #c2bba8;
+      margin-top: 2px;
+    }
+
+    @keyframes subFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Tinnitus Recovery Status Banner (Only visible in Prototype QA Ribbon) */
+    #tinnitus-status-pill {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      background: rgba(18, 16, 14, 0.9);
+      border: 1px solid var(--amber-flare);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--amber-flare);
+      display: none;
+      z-index: 30;
+    }
+
+    /* Prototype Controls Dock (Collapsible so Founder can inspect Pure 100% Zero-HUD!) */
+    #proto-topbar {
+      position: fixed;
+      top: 16px;
+      left: 18px;
+      display: flex;
+      gap: 8px;
+      z-index: 25;
+      flex-wrap: wrap;
+    }
+
+    .proto-btn {
+      background: rgba(16, 18, 15, 0.82);
+      border: 1px solid var(--panel-border);
+      color: var(--canvas-cream);
+      padding: 7px 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .proto-btn:hover { background: rgba(45, 52, 38, 0.9); border-color: var(--canvas-cream); }
+    .proto-btn.primary { border-color: var(--amber-flare); color: var(--amber-flare); }
+    .proto-btn.danger { border-color: var(--clay-red); color: #f09585; }
+    .proto-btn.active { background: var(--olive-accent); color: #fff; border-color: var(--canvas-cream); }
+
+    #proto-sim-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-width: 54vw;
+      z-index: 25;
+    }
+
+    body.pure-preview #proto-sim-bar,
+    body.pure-preview #proto-topbar .hide-in-pure {
+      display: none !important;
+    }
+
+    /* Slide-Over Comfort & Accessibility Settings Drawer (Right 42% — Live Preview on Left!) */
+    #settings-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(500px, 94vw);
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      transform: translateX(100%);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #settings-drawer.open { transform: translateX(0); }
+
+    .drawer-header {
+      padding: 20px 22px 14px;
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .drawer-kicker {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.16em;
+      color: var(--amber-flare);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .drawer-title {
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+
+    .drawer-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--panel-border);
+      background: rgba(8, 9, 8, 0.45);
+    }
+
+    .tab-btn {
+      padding: 11px 6px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted-khaki);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+
+    .tab-btn:hover { color: var(--canvas-cream); }
+    .tab-btn.active { color: var(--canvas-cream); border-bottom-color: var(--amber-flare); background: rgba(93, 107, 76, 0.16); }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 22px 28px;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .setting-card {
+      padding: 13px 14px;
+      margin-bottom: 12px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(196, 186, 156, 0.14);
+    }
+
+    .setting-card.p0 {
+      border-left: 3px solid var(--amber-flare);
+    }
+
+    .setting-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+
+    .setting-label {
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .p0-badge {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      padding: 2px 5px;
+      background: rgba(216, 166, 87, 0.16);
+      border: 1px solid rgba(216, 166, 87, 0.45);
+      color: var(--amber-flare);
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    .setting-val {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--amber-flare);
+    }
+
+    .setting-desc {
+      font-size: 12px;
+      color: var(--muted-khaki);
+      line-height: 1.45;
+      margin-bottom: 10px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--amber-flare);
+      cursor: pointer;
+    }
+
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill-choice {
+      flex: 1;
+      min-width: 78px;
+      padding: 6px 8px;
+      background: rgba(12, 13, 11, 0.8);
+      border: 1px solid var(--panel-border);
+      color: var(--muted-khaki);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .pill-choice.active {
+      background: var(--olive-accent);
+      border-color: var(--canvas-cream);
+      color: #fff;
+    }
+
+    .pill-choice.safe-on.active {
+      background: #2f5c39;
+      border-color: #8fd19e;
+    }
+
+    .bind-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    .bind-table th, .bind-table td {
+      text-align: left;
+      padding: 7px 6px;
+      border-bottom: 1px solid rgba(196, 186, 156, 0.12);
+    }
+
+    .bind-table th {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--amber-flare);
+      text-transform: uppercase;
+    }
+
+    .keycap {
+      display: inline-block;
+      padding: 2px 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(228, 222, 203, 0.28);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--canvas-cream);
+    }
+
+    /* First-Launch Comfort Calibration Modal */
+    #first-launch-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 8, 7, 0.86);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 20px;
+    }
+
+    #first-launch-modal.open { display: flex; }
+
+    .modal-card {
+      width: min(640px, 96vw);
+      background: #131512;
+      border: 1px solid rgba(216, 166, 87, 0.35);
+      padding: 26px 28px;
+    }
+
+    .modal-card h2 {
+      font-size: 20px;
+      margin-bottom: 6px;
+    }
+
+    .modal-card p {
+      font-size: 13px;
+      color: var(--muted-khaki);
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+
+    .modal-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .comfort-tile {
+      padding: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--panel-border);
+      cursor: pointer;
+      text-align: left;
+      color: var(--canvas-cream);
+    }
+
+    .comfort-tile.active {
+      border-color: var(--amber-flare);
+      background: rgba(93, 107, 76, 0.24);
+    }
+
+    .comfort-tile strong {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 4px;
+      color: var(--amber-flare);
+    }
+
+    .comfort-tile span {
+      font-size: 11.5px;
+      color: var(--muted-khaki);
+      line-height: 1.35;
+      display: block;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--panel-border);
+    }
+
+    @media (max-width: 640px) {
+      .modal-grid { grid-template-columns: 1fr; }
+      #proto-sim-bar { max-width: 92vw; }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport-shell">
+    <!-- Procedural Hill A1 1954 Canvas -->
+    <canvas id="scene-canvas"></canvas>
+
+    <!-- Optical Lens Physics Layers -->
+    <div id="optical-fisheye-layer"></div>
+    <div id="chromatic-rim-layer"></div>
+    <div id="mud-splatter-layer"></div>
+    <div id="injury-vignette-layer"></div>
+    <div id="auto-exposure-layer"></div>
+    <div id="film-grain-layer"></div>
+
+    <!-- Optional Archival 16mm Gate (Off by Default) -->
+    <div id="overlay-archival-16mm">
+      <div class="corner tl"></div>
+      <div class="corner tr"></div>
+      <div class="corner bl"></div>
+      <div class="corner br"></div>
+      <div class="etch">06-05-1954 // ELIANE-2 // 16MM RAW</div>
+    </div>
+
+    <!-- Optional Modern Bodycam Stamp (Strictly OFF by Default per Pillar 1) -->
+    <div id="overlay-modern-bodycam">
+      <div><span class="rec-dot"></span>CAM-54 // REC</div>
+      <div id="bodycam-clock">1954-05-06 20:29:48</div>
+      <div style="font-size:10px;opacity:0.7;">HILL A1 · CLAVICLE MOUNT</div>
+    </div>
+
+    <!-- Diegetic Hold-R Mag/Clip Check (ZERO numeric HUD) -->
+    <div id="diegetic-ammo-preview">
+      <div class="diegetic-whisper" id="ammo-weapon-label">MOSIN-NAGANT M44 — KIỂM TRA KẸP ĐẠN (HOLD R)</div>
+      <div class="brass-clip-visual" id="brass-clip-visual">
+        <div class="brass-round"></div>
+        <div class="brass-round"></div>
+        <div class="brass-round"></div>
+        <div class="brass-round"></div>
+        <div class="brass-round spent"></div>
+      </div>
+      <div class="diegetic-whisper" id="ammo-tactile-note">Mắt nhìn trực tiếp 4 viên đồng trong hộp tiếp đạn · Không hiện số HUD</div>
+    </div>
+
+    <!-- P0 Accessibility Directional Subtitles -->
+    <div id="directional-subtitles" aria-live="polite"></div>
+
+    <!-- Tinnitus Active Diagnostic Pill -->
+    <div id="tinnitus-status-pill"></div>
+
+    <!-- Top Prototype Navigation -->
+    <div id="proto-topbar">
+      <button class="proto-btn primary" id="btn-toggle-settings">[ESC] Cài Đặt Chống Say &amp; Âm Thanh</button>
+      <button class="proto-btn hide-in-pure" id="btn-first-launch">Xem First-Launch Setup</button>
+      <button class="proto-btn" id="btn-pure-toggle">Ẩn Thanh Test (Xem 100% Zero-HUD)</button>
+    </div>
+
+    <!-- Interactive Tactical Event Test Dock -->
+    <div id="proto-sim-bar">
+      <button class="proto-btn" id="btn-ammo-check">[Hold R] Kiểm Tra Đạn</button>
+      <button class="proto-btn danger" id="btn-tnt-blast">Nổ 960 kg TNT + Tinnitus 4.5s (Có Âm Thanh)</button>
+      <button class="proto-btn" id="btn-flare-shock">Pháo Sáng (Auto-Exposure Lóa)</button>
+      <button class="proto-btn" id="btn-injury">Giả Lập Bị Thương / Băng Bó [H]</button>
+      <button class="proto-btn" id="btn-call-fr-grenade">[FR] "Grenade!" [L]</button>
+      <button class="proto-btn" id="btn-call-fr-reload">[FR] "À sec! Je recharge!" [R]</button>
+      <button class="proto-btn" id="btn-call-vi-blast">[VI] "Sắp điểm hỏa!" [REAR]</button>
+    </div>
+
+    <!-- Live Slide-Over Settings Drawer -->
+    <aside id="settings-drawer" class="open" aria-label="Comfort and Audio Accessibility Settings">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker">PROJECT: 54 // HILL A1 · 1954</div>
+          <div class="drawer-title">Cài Đặt Quang Học &amp; Khả Năng Tiếp Cận</div>
+        </div>
+        <button class="proto-btn" id="btn-close-settings">Đóng [ESC]</button>
+      </div>
+
+      <div class="drawer-tabs">
+        <button class="tab-btn active" data-tab="optics">Quang Học</button>
+        <button class="tab-btn" data-tab="audio">Âm Thanh</button>
+        <button class="tab-btn" data-tab="subtitles">Phụ Đề</button>
+        <button class="tab-btn" data-tab="controls">Điều Khiển</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- TAB 1: OPTICS & MOTION SICKNESS -->
+        <section class="tab-panel active" id="tab-optics">
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Chế Độ Tem Thấu Kính (Overlay Mode)</span>
+              <span class="setting-val" id="val-overlay">1954 Raw Lens</span>
+            </div>
+            <p class="setting-desc">Mặc định <strong>TẮT hoàn toàn chữ REC</strong> để giữ nguyên chất phóng viên chiến trường 1954. Có thể bật tem Bodycam tùy chọn.</p>
+            <div class="preset-row" id="overlay-choices">
+              <button class="pill-choice active" data-overlay="Raw1954">1954 Raw (Mặc định)</button>
+              <button class="pill-choice" data-overlay="Archival16mm">Phim 16mm</button>
+              <button class="pill-choice" data-overlay="ModernBodycam">CAM-54 // REC</button>
+            </div>
+          </div>
+
+          <div class="setting-card p0">
+            <div class="setting-top">
+              <span class="setting-label">Độ Rung Thân &amp; Đầu <span class="p0-badge">P0</span></span>
+              <span class="setting-val" id="val-shake">100% Authentic</span>
+            </div>
+            <p class="setting-desc"><code>CameraStabilityMode (15%–100%)</code> — Giảm rung Perlin Noise khi chạy/thở để chống say chuyển động.</p>
+            <input type="range" id="slider-shake" min="15" max="100" step="5" value="100" />
+            <div class="preset-row" id="shake-presets">
+              <button class="pill-choice" data-shake="15">15% Comfort</button>
+              <button class="pill-choice" data-shake="50">50% Balanced</button>
+              <button class="pill-choice active" data-shake="100">100% Authentic</button>
+            </div>
+          </div>
+
+          <div class="setting-card p0">
+            <div class="setting-top">
+              <span class="setting-label">Biến Dạng Thấu Kính Fisheye <span class="p0-badge">P0</span></span>
+              <span class="setting-val" id="val-fisheye">65%</span>
+            </div>
+            <p class="setting-desc"><code>FisheyeDistortion (0%–100%)</code> — Điều chỉnh độ cong Brown-Conrady vùng rìa ống kính (0% = khung hình phẳng).</p>
+            <input type="range" id="slider-fisheye" min="0" max="100" step="5" value="65" />
+          </div>
+
+          <div class="setting-card p0">
+            <div class="setting-top">
+              <span class="setting-label">Góc Nhìn (Field of View) <span class="p0-badge">P0</span></span>
+              <span class="setting-val" id="val-fov">95°</span>
+            </div>
+            <p class="setting-desc"><code>FieldOfViewDeg (75°–110°)</code> — Tùy chỉnh theo kích thước màn hình và khoảng cách ngồi.</p>
+            <input type="range" id="slider-fov" min="75" max="110" step="1" value="95" />
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Sắc Sai Vùng Rìa (Chromatic Aberration)</span>
+              <span class="setting-val" id="val-ca">Bật</span>
+            </div>
+            <div class="preset-row" id="ca-choices">
+              <button class="pill-choice active" data-ca="true">Bật (Theo r³)</button>
+              <button class="pill-choice" data-ca="false">Tắt (Êm mắt)</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: SPATIAL AUDIO & TINNITUS SAFETY -->
+        <section class="tab-panel" id="tab-audio">
+          <div class="setting-card p0">
+            <div class="setting-top">
+              <span class="setting-label">Lọc Bảo Vệ Tai (Tinnitus Safe Filter) <span class="p0-badge">P0</span></span>
+              <span class="setting-val" id="val-tinnitus">Tắt (4.2 kHz Gốc)</span>
+            </div>
+            <p class="setting-desc">Thay thế hoàn toàn tiếng rít ù tai cao tần <code>4.2 kHz</code> sau nổ lựu đạn / bộc phá 960 kg bằng <strong>bộ lọc trầm ấm dưới nước (480 Hz + rung trầm)</strong> trong đúng 4.5 giây.</p>
+            <div class="preset-row" id="tinnitus-choices">
+              <button class="pill-choice active" data-safe="false">Tắt (4.2 kHz Authentic)</button>
+              <button class="pill-choice safe-on" data-safe="true">Bật (An Toàn — Trầm Ấm)</button>
+            </div>
+            <div style="margin-top:10px;">
+              <button class="proto-btn primary" id="btn-test-tinnitus-audio" style="width:100%;">
+                ▶ Nghe Thử So Sánh Hiệu Ứng Nổ &amp; Hồi Phục 4.5s (Web Audio)
+              </button>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Âm Lượng Tổng (Master Volume)</span>
+              <span class="setting-val" id="val-master-vol">80%</span>
+            </div>
+            <input type="range" id="slider-master-vol" min="0" max="100" step="5" value="80" />
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Kiến Trúc Âm Học Đang Chạy ($0 Pipeline)</span>
+              <span class="setting-val" style="color:var(--safe-green);">FREE / READY</span>
+            </div>
+            <p class="setting-desc" style="margin-bottom:0;">
+              • <strong>Middleware:</strong> FMOD Studio Indie Free (&lt; $200K)<br/>
+              • <strong>3D HRTF &amp; Occlusion:</strong> Steam Audio v4.5+ (Apache 2.0)<br/>
+              • <strong>5 Vật liệu Đồi A1:</strong> Wood · ColonialBrick · WetMudSandbag · BunkerConcrete · CorrugatedIron<br/>
+              • <strong>Tín hiệu Zero-HUD:</strong> Occlusion Floor -12 dB cho khẩu lệnh <em>"Grenade!"</em>
+            </p>
+          </div>
+        </section>
+
+        <!-- TAB 3: DIRECTIONAL SUBTITLES -->
+        <section class="tab-panel" id="tab-subtitles">
+          <div class="setting-card p0">
+            <div class="setting-top">
+              <span class="setting-label">Phụ Đề Định Hướng VI / EN <span class="p0-badge">P0</span></span>
+              <span class="setting-val" id="val-subs">VI (Tiếng Việt)</span>
+            </div>
+            <p class="setting-desc"><code>DirectionalSubtitles</code> — Hiển thị gọn sát đáy màn hình kèm hướng 3D <code>[L] [R] [FRONT] [REAR]</code>, giúp hiểu khẩu lệnh chiến thuật tiếng Pháp của địch mà không phá bố cục Zero-HUD.</p>
+            <div class="preset-row" id="sub-choices">
+              <button class="pill-choice" data-sub="Off">Off (Thuần)</button>
+              <button class="pill-choice active" data-sub="VI">VI</button>
+              <button class="pill-choice" data-sub="EN">EN</button>
+              <button class="pill-choice" data-sub="VI+EN">VI + EN</button>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Cỡ Chữ Phụ Đề</span>
+              <span class="setting-val" id="val-subsize">100%</span>
+            </div>
+            <input type="range" id="slider-subsize" min="90" max="140" step="10" value="100" />
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Kiểm Thử Trực Tiếp Khẩu Lệnh Chiến Trường</span>
+            </div>
+            <div class="preset-row">
+              <button class="proto-btn" onclick="triggerCallout('fr_grenade')">[FR] Grenade! [L]</button>
+              <button class="proto-btn" onclick="triggerCallout('fr_reload')">[FR] À sec! [R]</button>
+              <button class="proto-btn" onclick="triggerCallout('vi_blast')">[VI] Bộc phá! [REAR]</button>
+              <button class="proto-btn" onclick="triggerCallout('vi_iff')">[VI] Băng trắng! [FRONT]</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: CONTROLS & FREE-AIM -->
+        <section class="tab-panel" id="tab-controls">
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Độ Nhạy Free-Aim (Hipfire ±11°/±8°)</span>
+              <span class="setting-val" id="val-sens-hip">1.00×</span>
+            </div>
+            <input type="range" id="slider-sens-hip" min="0.4" max="2.0" step="0.05" value="1.0" />
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Hệ Số Nhạy Ngắm Sắt (ADS ±2.5°/±2.0°)</span>
+              <span class="setting-val" id="val-sens-ads">0.65×</span>
+            </div>
+            <input type="range" id="slider-sens-ads" min="0.3" max="1.2" step="0.05" value="0.65" />
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-top">
+              <span class="setting-label">Bảng Phím Tác Chiến (PC &amp; Gamepad)</span>
+            </div>
+            <table class="bind-table">
+              <thead>
+                <tr><th>Thao tác</th><th>PC KBM</th><th>Gamepad</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Nghiêng trái / phải</td><td><span class="keycap">Q</span> / <span class="keycap">E</span></td><td><span class="keycap">LB</span> / <span class="keycap">RB</span></td></tr>
+                <tr><td>Nạp đạn</td><td><span class="keycap">Tap R</span></td><td><span class="keycap">Tap X / □</span></td></tr>
+                <tr><td>Kiểm tra đạn Diegetic</td><td><span class="keycap">Hold R</span></td><td><span class="keycap">Hold X / □</span></td></tr>
+                <tr><td>Băng cá nhân (3.0s)</td><td><span class="keycap">Hold H</span></td><td><span class="keycap">Hold D-Down</span></td></tr>
+                <tr><td>Ngắm thước ngắm sắt</td><td><span class="keycap">RMB</span></td><td><span class="keycap">LT / L2</span></td></tr>
+                <tr><td>Ngồi / Nằm né bộc phá</td><td><span class="keycap">C</span> / <span class="keycap">Z</span></td><td><span class="keycap">Tap/Hold B</span></td></tr>
+                <tr><td>Ném OF-37 / Thủ pháo</td><td><span class="keycap">G</span></td><td><span class="keycap">D-Right</span></td></tr>
+                <tr><td>Đổi bắn PPSh-41 (Semi/Auto)</td><td><span class="keycap">B</span></td><td><span class="keycap">D-Left</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- First-Launch Comfort Calibration Modal -->
+    <div id="first-launch-modal" role="dialog" aria-modal="true" aria-labelledby="fl-title">
+      <div class="modal-card">
+        <div class="drawer-kicker">FIRST-LAUNCH CALIBRATION · 15 GIÂY</div>
+        <h2 id="fl-title">Thiết Lập Thoải Mái Quang Học &amp; Thính Giác</h2>
+        <p><strong>Project: 54</strong> sử dụng vật lý thấu kính góc rộng 1954 và hiệu ứng âm thanh nổ chân thực. Hãy chọn mức thoải mái phù hợp với mắt và tai bạn trước khi vào hào Đồi A1 (có thể thay đổi mọi lúc bằng phím <code>ESC</code>).</p>
+
+        <div class="modal-grid" id="fl-presets">
+          <button class="comfort-tile" data-fl="comfort">
+            <strong>15% Comfort (Êm Mắt)</strong>
+            <span>Giảm mạnh rung đầu, Fisheye 25%, FOV 100°, bật sẵn Lọc Bảo Vệ Tai &amp; Phụ đề VI.</span>
+          </button>
+          <button class="comfort-tile" data-fl="balanced">
+            <strong>50% Balanced (Cân Bằng)</strong>
+            <span>Rung đầu 50%, Fisheye 50%, FOV 95°, giữ trọn chất điện ảnh nhưng ít mỏi mắt.</span>
+          </button>
+          <button class="comfort-tile active" data-fl="authentic">
+            <strong>100% Authentic 1954</strong>
+            <span>Trải nghiệm Raw Lens nguyên bản: Rung 100%, Fisheye 65%, FOV 95°, không chữ REC.</span>
+          </button>
+        </div>
+
+        <div class="setting-card p0" style="margin-bottom:0;">
+          <div class="setting-top">
+            <span class="setting-label">Bạn có nhạy cảm với tiếng rít ù tai (Tinnitus) không?</span>
+            <button class="proto-btn" id="btn-fl-safe-toggle">Tinnitus Safe Filter: TẮT</button>
+          </div>
+          <p class="setting-desc" style="margin-bottom:0;">Khi BẬT, tiếng rít 4.2 kHz sau vụ nổ 960 kg TNT sẽ được thay bằng âm trầm ấm dưới nước an toàn tuyệt đối.</p>
+        </div>
+
+        <div class="modal-footer">
+          <span style="font-family:var(--font-mono);font-size:11px;color:var(--muted-khaki);">MẶC ĐỊNH: ZERO-HUD · KHÔNG CHỮ REC</span>
+          <button class="proto-btn primary" id="btn-fl-enter">Xác Nhận &amp; Vào Hào Đồi A1 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Project: 54 — Interactive 1954 Raw Lens & Comfort UX Prototype Script
+    // 100% Standalone Offline (Zero CDN / Zero External Audio Files)
+    // =========================================================================
+
+    const state = {
+      overlayMode: "Raw1954",       // Raw1954 | Archival16mm | ModernBodycam
+      cameraStability: 100,         // 15..100 (%)
+      fisheye: 65,                  // 0..100 (%)
+      fov: 95,                      // 75..110 (deg)
+      chromaticAberration: true,
+      tinnitusSafeFilter: false,    // P0: false = 4.2kHz authentic, true = safe muffled bass
+      subtitles: "VI",              // Off | VI | EN | VI+EN
+      subSizePct: 100,
+      masterVol: 0.8,
+      injured: false,
+      mouseNormX: 0,
+      mouseNormY: 0,
+      camLagX: 0,
+      camLagY: 0,
+      blastShake: 0,
+      flareAlpha: 0,
+      ammoCheckHeld: false,
+      audioCtx: null,
+      tinnitusEndTime: 0,
+      bodycamSec: 20 * 3600 + 29 * 60 + 48
+    };
+
+    const calloutBank = {
+      fr_grenade: {
+        faction: "cefeo",
+        critical: true,
+        dir: "[L]",
+        tag: "[FR]",
+        orig: "Grenade!",
+        vi: "Lựu đạn!",
+        en: "Grenade!"
+      },
+      fr_reload: {
+        faction: "cefeo",
+        critical: false,
+        dir: "[R]",
+        tag: "[FR]",
+        orig: "À sec! Chargeur vide!",
+        vi: "Hết đạn rồi! (Cửa sổ xông lên 3.2s)",
+        en: "Dry! Empty mag!"
+      },
+      vi_blast: {
+        faction: "pavn",
+        critical: true,
+        dir: "[REAR]",
+        tag: "[VI]",
+        orig: "Sắp điểm hỏa! Bịt tai — há miệng ra!",
+        vi: "Sắp điểm hỏa! Bịt tai — há miệng ra!",
+        en: "Detonation coming! Cover ears — open mouths!"
+      },
+      vi_iff: {
+        faction: "pavn",
+        critical: false,
+        dir: "[FRONT]",
+        tag: "[VI]",
+        orig: "Băng trắng đây! Đừng bắn!",
+        vi: "Băng trắng đây! Đừng bắn!",
+        en: "White band here! Hold fire!"
+      }
+    };
+
+    // DOM References
+    const canvas = document.getElementById("scene-canvas");
+    const ctx = canvas.getContext("2d");
+    const fisheyeLayer = document.getElementById("optical-fisheye-layer");
+    const caLayer = document.getElementById("chromatic-rim-layer");
+    const injuryLayer = document.getElementById("injury-vignette-layer");
+    const exposureLayer = document.getElementById("auto-exposure-layer");
+    const mudLayer = document.getElementById("mud-splatter-layer");
+    const archivalOverlay = document.getElementById("overlay-archival-16mm");
+    const bodycamOverlay = document.getElementById("overlay-modern-bodycam");
+    const bodycamClock = document.getElementById("bodycam-clock");
+    const ammoPreview = document.getElementById("diegetic-ammo-preview");
+    const subContainer = document.getElementById("directional-subtitles");
+    const tinnitusPill = document.getElementById("tinnitus-status-pill");
+    const drawer = document.getElementById("settings-drawer");
+    const modal = document.getElementById("first-launch-modal");
+
+    // Rain Particles for Hill A1 Monsoon Atmosphere
+    const rainDrops = Array.from({ length: 130 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      len: 14 + Math.random() * 24,
+      speed: 0.012 + Math.random() * 0.018
+    }));
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    // Mouse Free-Aim Parallax Tracking
+    window.addEventListener("mousemove", (e) => {
+      state.mouseNormX = (e.clientX / window.innerWidth) * 2 - 1;
+      state.mouseNormY = (e.clientY / window.innerHeight) * 2 - 1;
+    });
+
+    // Apply All Visual Settings Live
+    function syncVisuals() {
+      // Overlay Mode
+      archivalOverlay.style.display = state.overlayMode === "Archival16mm" ? "block" : "none";
+      bodycamOverlay.style.display = state.overlayMode === "ModernBodycam" ? "block" : "none";
+      document.getElementById("val-overlay").textContent =
+        state.overlayMode === "Raw1954" ? "1954 Raw Lens (0 Text)" :
+        state.overlayMode === "Archival16mm" ? "Phim 16mm Gate" : "CAM-54 // REC";
+
+      // Fisheye + Chromatic Aberration
+      const fNorm = state.fisheye / 100;
+      fisheyeLayer.style.opacity = (0.12 + fNorm * 0.85).toFixed(2);
+      caLayer.style.opacity = state.chromaticAberration ? (fNorm * 0.95).toFixed(2) : "0";
+      document.getElementById("val-fisheye").textContent = `${state.fisheye}%`;
+      document.getElementById("val-ca").textContent = state.chromaticAberration ? "Bật" : "Tắt";
+
+      // FOV Zoom Simulation (95 deg = 1.04x baseline)
+      const fovScale = 1.24 - ((state.fov - 75) / 35) * 0.24;
+      canvas.dataset.fovScale = fovScale.toFixed(3);
+      document.getElementById("val-fov").textContent = `${state.fov}°`;
+
+      // Stability label
+      const stabTag = state.cameraStability <= 20 ? "Comfort" : state.cameraStability <= 60 ? "Balanced" : "Authentic";
+      document.getElementById("val-shake").textContent = `${state.cameraStability}% ${stabTag}`;
+
+      // Tinnitus safe label
+      document.getElementById("val-tinnitus").textContent = state.tinnitusSafeFilter
+        ? "BẬT (Trầm Ấm An Toàn)"
+        : "TẮT (4.2 kHz Authentic)";
+      document.getElementById("btn-fl-safe-toggle").textContent =
+        `Tinnitus Safe Filter: ${state.tinnitusSafeFilter ? "BẬT (AN TOÀN)" : "TẮT"}`;
+
+      // Subtitles label
+      document.getElementById("val-subs").textContent = state.subtitles;
+      document.getElementById("val-subsize").textContent = `${state.subSizePct}%`;
+      subContainer.style.display = state.subtitles === "Off" ? "none" : "flex";
+
+      // Injury Visuals (Subtle Desaturation + Soft Dark Outer Vignette — NO Red Jam!)
+      injuryLayer.style.opacity = state.injured ? "0.78" : "0";
+      canvas.style.filter = state.injured ? "saturate(0.66) contrast(1.06)" : "none";
+    }
+
+    // Procedural Hill A1 1954 Scene Renderer
+    let lastTs = performance.now();
+    let elapsed = 0;
+
+    function renderFrame(ts) {
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      elapsed += dt;
+
+      // Smooth Camera Lag (Free-Aim Deadzone Feel)
+      state.camLagX += (state.mouseNormX - state.camLagX) * Math.min(1, dt * 4.2);
+      state.camLagY += (state.mouseNormY - state.camLagY) * Math.min(1, dt * 4.2);
+
+      // Decay Blast Shake & Flare
+      state.blastShake = Math.max(0, state.blastShake - dt * 1.4);
+      state.flareAlpha = Math.max(0, state.flareAlpha - dt * 0.22);
+
+      const stabMult = state.cameraStability / 100;
+      const breathX = Math.sin(elapsed * 1.4) * 5.5 * stabMult;
+      const breathY = Math.cos(elapsed * 2.1) * 4.5 * stabMult + (state.injured ? Math.sin(elapsed * 8.5) * 2.2 * stabMult : 0);
+      const quakeX = (Math.random() - 0.5) * 32 * state.blastShake * Math.max(0.25, stabMult);
+      const quakeY = (Math.random() - 0.5) * 28 * state.blastShake * Math.max(0.25, stabMult);
+
+      const fovScale = parseFloat(canvas.dataset.fovScale || "1.06");
+      const fisheyeScale = 1 + (state.fisheye / 100) * 0.055;
+      canvas.style.transform = `translate(${(breathX + quakeX - state.camLagX * 18).toFixed(1)}px, ${(breathY + quakeY - state.camLagY * 12).toFixed(1)}px) scale(${(fovScale * fisheyeScale).toFixed(3)})`;
+
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // 1. Night Sky over Hill A1 (Eliane 2) + Parachute Flare Glow
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+      const flareBoost = Math.min(1, state.flareAlpha * 1.4);
+      skyGrad.addColorStop(0, `rgb(${14 + flareBoost * 42}, ${18 + flareBoost * 40}, ${20 + flareBoost * 32})`);
+      skyGrad.addColorStop(0.55, `rgb(${26 + flareBoost * 78}, ${28 + flareBoost * 66}, ${25 + flareBoost * 42})`);
+      skyGrad.addColorStop(1, `rgb(${44 + flareBoost * 68}, ${34 + flareBoost * 46}, ${27 + flareBoost * 24})`);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Parachute Flare Orb
+      if (state.flareAlpha > 0.02) {
+        const fx = w * 0.34;
+        const fy = h * (0.20 + (1 - state.flareAlpha) * 0.14);
+        const fGrad = ctx.createRadialGradient(fx, fy, 4, fx, fy, w * 0.36);
+        fGrad.addColorStop(0, `rgba(255, 245, 214, ${Math.min(0.95, state.flareAlpha * 1.3)})`);
+        fGrad.addColorStop(0.25, `rgba(235, 198, 128, ${state.flareAlpha * 0.45})`);
+        fGrad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = fGrad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // 2. Distant Ridge & Outpost Pillbox Silhouette
+      ctx.fillStyle = "#171412";
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.62);
+      ctx.lineTo(w * 0.18, h * 0.52);
+      ctx.lineTo(w * 0.38, h * 0.46);
+      ctx.lineTo(w * 0.56, h * 0.44);
+      ctx.lineTo(w * 0.78, h * 0.50);
+      ctx.lineTo(w, h * 0.57);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // French Pillbox Silhouette + Firing Slit (90x35 cm ratio)
+      const pbX = w * 0.44;
+      const pbY = h * 0.41;
+      ctx.fillStyle = "#100d0b";
+      ctx.fillRect(pbX, pbY, w * 0.12, h * 0.075);
+      // Intermittent Distant Pillbox Muzzle Flash
+      const muzzleBlink = Math.sin(elapsed * 19.3) > 0.94 && Math.sin(elapsed * 2.1) > 0.25;
+      ctx.fillStyle = muzzleBlink ? "#ffcf73" : "#261b12";
+      ctx.fillRect(pbX + w * 0.035, pbY + h * 0.025, w * 0.048, h * 0.013);
+      if (muzzleBlink) {
+        const mGlow = ctx.createRadialGradient(pbX + w * 0.06, pbY + h * 0.03, 2, pbX + w * 0.06, pbY + h * 0.03, 75);
+        mGlow.addColorStop(0, "rgba(255, 212, 120, 0.85)");
+        mGlow.addColorStop(1, "rgba(255, 130, 40, 0)");
+        ctx.fillStyle = mGlow;
+        ctx.fillRect(pbX - 40, pbY - 40, 180, 120);
+      }
+
+      // 3. Foreground Red Clay Zigzag Trench & 110cm Wet Sandbag Parapet
+      const clayGrad = ctx.createLinearGradient(0, h * 0.58, 0, h);
+      clayGrad.addColorStop(0, "#3b2218");
+      clayGrad.addColorStop(0.5, "#26150f");
+      clayGrad.addColorStop(1, "#120a07");
+      ctx.fillStyle = clayGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.66);
+      ctx.quadraticCurveTo(w * 0.14, h * 0.57, w * 0.28, h * 0.68);
+      ctx.lineTo(w * 0.68, h * 0.69);
+      ctx.quadraticCurveTo(w * 0.85, h * 0.58, w, h * 0.64);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sandbag Row along Trench Lip (110 cm Cover Calibration Visual)
+      ctx.fillStyle = "#2f271e";
+      for (let i = 0; i < 8; i++) {
+        const sx = w * (0.26 + i * 0.065);
+        const sy = h * 0.685 + Math.sin(i * 1.4) * 5;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, w * 0.042, h * 0.025, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(18, 13, 10, 0.7)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 4. Diegetic 1st-Person Mosin-Nagant M44 Silhouette (Free-Aim Deadzone Responsive!)
+      const gunOffsetX = (state.mouseNormX - state.camLagX * 0.5) * 85;
+      const gunOffsetY = (state.mouseNormY - state.camLagY * 0.5) * 52;
+      const tiltAngle = state.ammoCheckHeld ? -0.34 : 0;
+
+      ctx.save();
+      ctx.translate(w * 0.58 + gunOffsetX, h * 0.88 + gunOffsetY + (state.ammoCheckHeld ? -48 : 0));
+      ctx.rotate(-0.18 + tiltAngle);
+      // Wooden Stock & Forend
+      ctx.fillStyle = "#3e2414";
+      ctx.fillRect(-18, -195, 34, 240);
+      // Dark Steel Barrel & Front Sight Hood
+      ctx.fillStyle = "#191c1d";
+      ctx.fillRect(-7, -310, 14, 135);
+      // Front Sight Post (True Iron Sights — Zero Arcade Crosshair!)
+      ctx.fillStyle = "#2c3133";
+      ctx.fillRect(-2, -326, 4, 18);
+      // Steel Bolt Handle
+      ctx.fillStyle = "#565a5c";
+      ctx.fillRect(14, -108, 22, 8);
+      ctx.beginPath();
+      ctx.arc(38, -104, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 5. Monsoon Drizzle Streaks
+      ctx.strokeStyle = `rgba(205, 212, 200, ${0.14 + flareBoost * 0.14})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const drop of rainDrops) {
+        drop.y += drop.speed;
+        drop.x -= drop.speed * 0.16;
+        if (drop.y > 1) { drop.y = -0.05; drop.x = Math.random() * 1.15; }
+        const rx = drop.x * w;
+        const ry = drop.y * h;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 4, ry + drop.len);
+      }
+      ctx.stroke();
+
+      // Tinnitus Status Diagnostic Countdown
+      if (state.tinnitusEndTime > performance.now()) {
+        const rem = ((state.tinnitusEndTime - performance.now()) / 1000).toFixed(1);
+        tinnitusPill.style.display = "block";
+        tinnitusPill.textContent = state.tinnitusSafeFilter
+          ? `TINNITUS SAFE FILTER (480 Hz Trầm Ấm — 0 Hz Rít) · Hồi phục: ${rem}s`
+          : `TINNITUS AUTHENTIC (600 Hz LPF + 4.2 kHz Capped) · Hồi phục: ${rem}s`;
+      } else {
+        tinnitusPill.style.display = "none";
+      }
+
+      requestAnimationFrame(renderFrame);
+    }
+    requestAnimationFrame(renderFrame);
+
+    // Bodycam Optional Timestamp Clock Ticker
+    setInterval(() => {
+      state.bodycamSec++;
+      const hh = String(Math.floor(state.bodycamSec / 3600) % 24).padStart(2, "0");
+      const mm = String(Math.floor((state.bodycamSec % 3600) / 60)).padStart(2, "0");
+      const ss = String(state.bodycamSec % 60).padStart(2, "0");
+      bodycamClock.textContent = `1954-05-06 ${hh}:${mm}:${ss}`;
+    }, 1000);
+
+    // =========================================================================
+    // Procedural Web Audio API Synthesizer for 960 kg TNT + Tinnitus Comparison
+    // (100% Free / Procedural — Zero Copyrighted Assets!)
+    // =========================================================================
+    function getAudioCtx() {
+      if (!state.audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) state.audioCtx = new Ctx();
+      }
+      if (state.audioCtx && state.audioCtx.state === "suspended") {
+        state.audioCtx.resume();
+      }
+      return state.audioCtx;
+    }
+
+    function playTNT960AndTinnitus() {
+      // Visual Shockwave + Auto-Exposure Whiteout + Mud Splatter
+      state.blastShake = 1.6;
+      exposureLayer.style.opacity = "0.92";
+      mudLayer.style.opacity = "0.95";
+      setTimeout(() => { exposureLayer.style.opacity = "0"; }, 420);
+      setTimeout(() => { mudLayer.style.opacity = "0.38"; }, 3600);
+
+      state.tinnitusEndTime = performance.now() + 4500;
+      triggerCallout("vi_blast");
+
+      const ac = getAudioCtx();
+      if (!ac) return;
+
+      const now = ac.currentTime;
+      const master = ac.createGain();
+      master.gain.value = state.masterVol;
+      master.connect(ac.destination);
+
+      // Phase 1: Sub-Seismic Ground Heave (28-75 Hz)
+      const subOsc = ac.createOscillator();
+      const subGain = ac.createGain();
+      subOsc.type = "sine";
+      subOsc.frequency.setValueAtTime(72, now);
+      subOsc.frequency.exponentialRampToValueAtTime(28, now + 0.85);
+      subGain.gain.setValueAtTime(0.001, now);
+      subGain.gain.linearRampToValueAtTime(0.75, now + 0.08);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+      subOsc.connect(subGain).connect(master);
+      subOsc.start(now);
+      subOsc.stop(now + 1.35);
+
+      // Phase 2: Earth-Eruption Noise Concussion through Low-Pass
+      const bufSize = ac.sampleRate * 1.4;
+      const noiseBuf = ac.createBuffer(1, bufSize, ac.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+      const noise = ac.createBufferSource();
+      noise.buffer = noiseBuf;
+      const nFilter = ac.createBiquadFilter();
+      nFilter.type = "lowpass";
+      nFilter.frequency.setValueAtTime(950, now);
+      nFilter.frequency.exponentialRampToValueAtTime(140, now + 1.1);
+      const nGain = ac.createGain();
+      nGain.gain.setValueAtTime(0.6, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+      noise.connect(nFilter).connect(nGain).connect(master);
+      noise.start(now);
+
+      // Phase 3: 4.5s Tinnitus Snapshot (Authentic 4.2 kHz vs P0 Safe Muffled Bass!)
+      if (state.tinnitusSafeFilter) {
+        // SAFE FILTER: ZERO high-pitch ring — Warm underwater 65 Hz rumble + gentle heartbeat
+        const warmOsc = ac.createOscillator();
+        const warmGain = ac.createGain();
+        warmOsc.type = "triangle";
+        warmOsc.frequency.setValueAtTime(64, now + 0.2);
+        const warmLPF = ac.createBiquadFilter();
+        warmLPF.type = "lowpass";
+        warmLPF.frequency.setValueAtTime(140, now + 0.2);
+        warmGain.gain.setValueAtTime(0.001, now + 0.2);
+        warmGain.gain.linearRampToValueAtTime(0.28, now + 0.55);
+        warmGain.gain.exponentialRampToValueAtTime(0.001, now + 4.7);
+        warmOsc.connect(warmLPF).connect(warmGain).connect(master);
+        warmOsc.start(now + 0.2);
+        warmOsc.stop(now + 4.8);
+      } else {
+        // AUTHENTIC: Strictly capped safe-volume 4.2 kHz sine recovery over 4.5s
+        const ringOsc = ac.createOscillator();
+        const ringGain = ac.createGain();
+        ringOsc.type = "sine";
+        ringOsc.frequency.setValueAtTime(4200, now + 0.25);
+        ringGain.gain.setValueAtTime(0.0001, now + 0.25);
+        ringGain.gain.linearRampToValueAtTime(0.055, now + 0.45); // Safe RMS cap
+        ringGain.gain.exponentialRampToValueAtTime(0.0001, now + 4.75);
+        ringOsc.connect(ringGain).connect(master);
+        ringOsc.start(now + 0.25);
+        ringOsc.stop(now + 4.8);
+      }
+    }
+
+    // Trigger Directional Subtitle Sample
+    function triggerCallout(key) {
+      const c = calloutBank[key];
+      if (!c || state.subtitles === "Off") return;
+
+      const el = document.createElement("div");
+      el.className = `sub-line ${c.faction} ${c.critical ? "critical" : ""}`;
+      el.style.fontSize = `${Math.round(15 * (state.subSizePct / 100))}px`;
+
+      let mainText = c.vi;
+      let secText = "";
+      if (state.subtitles === "EN") {
+        mainText = c.en;
+      } else if (state.subtitles === "VI+EN") {
+        mainText = c.vi;
+        secText = c.faction === "cefeo" ? `${c.orig} — ${c.en}` : c.en;
+      } else if (state.subtitles === "VI" && c.faction === "cefeo") {
+        mainText = `${c.orig} (${c.vi})`;
+      }
+
+      el.innerHTML =
+        `<span class="sub-dir">${c.dir}</span>` +
+        `<span class="sub-faction">${c.tag}</span>` +
+        `<span>${mainText}</span>` +
+        (secText ? `<span class="sub-secondary">${secText}</span>` : "");
+
+      while (subContainer.children.length >= 2) {
+        subContainer.removeChild(subContainer.firstChild);
+      }
+      subContainer.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 3600);
+    }
+    window.triggerCallout = triggerCallout;
+
+    // Hold-R Diegetic Mag Check
+    function setAmmoCheck(active) {
+      state.ammoCheckHeld = active;
+      ammoPreview.classList.toggle("active", active);
+    }
+
+    // UI Event Bindings
+    document.getElementById("btn-toggle-settings").addEventListener("click", () => drawer.classList.toggle("open"));
+    document.getElementById("btn-close-settings").addEventListener("click", () => drawer.classList.remove("open"));
+    document.getElementById("btn-first-launch").addEventListener("click", () => modal.classList.add("open"));
+    document.getElementById("btn-fl-enter").addEventListener("click", () => modal.classList.remove("open"));
+
+    document.getElementById("btn-pure-toggle").addEventListener("click", (e) => {
+      const pure = document.body.classList.toggle("pure-preview");
+      if (pure) drawer.classList.remove("open");
+      e.target.textContent = pure ? "Hiện Lại Công Cụ Test" : "Ẩn Thanh Test (Xem 100% Zero-HUD)";
+    });
+
+    // Tab Switching
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    // Overlay Mode Buttons
+    document.querySelectorAll("#overlay-choices .pill-choice").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#overlay-choices .pill-choice").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.overlayMode = btn.dataset.overlay;
+        syncVisuals();
+      });
+    });
+
+    // Shake Slider & Presets
+    const sliderShake = document.getElementById("slider-shake");
+    function setShake(val) {
+      state.cameraStability = parseInt(val, 10);
+      sliderShake.value = state.cameraStability;
+      document.querySelectorAll("#shake-presets .pill-choice").forEach((b) => {
+        b.classList.toggle("active", parseInt(b.dataset.shake, 10) === state.cameraStability);
+      });
+      syncVisuals();
+    }
+    sliderShake.addEventListener("input", (e) => setShake(e.target.value));
+    document.querySelectorAll("#shake-presets .pill-choice").forEach((b) => {
+      b.addEventListener("click", () => setShake(b.dataset.shake));
+    });
+
+    // Fisheye, FOV, CA, Audio, Subtitles
+    document.getElementById("slider-fisheye").addEventListener("input", (e) => {
+      state.fisheye = parseInt(e.target.value, 10);
+      syncVisuals();
+    });
+    document.getElementById("slider-fov").addEventListener("input", (e) => {
+      state.fov = parseInt(e.target.value, 10);
+      syncVisuals();
+    });
+    document.querySelectorAll("#ca-choices .pill-choice").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#ca-choices .pill-choice").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        state.chromaticAberration = b.dataset.ca === "true";
+        syncVisuals();
+      });
+    });
+
+    function setTinnitusSafe(isSafe) {
+      state.tinnitusSafeFilter = isSafe;
+      document.querySelectorAll("#tinnitus-choices .pill-choice").forEach((x) => {
+        x.classList.toggle("active", (x.dataset.safe === "true") === isSafe);
+      });
+      syncVisuals();
+    }
+    document.querySelectorAll("#tinnitus-choices .pill-choice").forEach((b) => {
+      b.addEventListener("click", () => setTinnitusSafe(b.dataset.safe === "true"));
+    });
+    document.getElementById("btn-fl-safe-toggle").addEventListener("click", () => {
+      setTinnitusSafe(!state.tinnitusSafeFilter);
+    });
+
+    document.getElementById("slider-master-vol").addEventListener("input", (e) => {
+      state.masterVol = parseInt(e.target.value, 10) / 100;
+      document.getElementById("val-master-vol").textContent = `${e.target.value}%`;
+    });
+
+    document.querySelectorAll("#sub-choices .pill-choice").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#sub-choices .pill-choice").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        state.subtitles = b.dataset.sub;
+        syncVisuals();
+        if (state.subtitles !== "Off") triggerCallout("fr_grenade");
+      });
+    });
+
+    document.getElementById("slider-subsize").addEventListener("input", (e) => {
+      state.subSizePct = parseInt(e.target.value, 10);
+      syncVisuals();
+    });
+
+    document.getElementById("slider-sens-hip").addEventListener("input", (e) => {
+      document.getElementById("val-sens-hip").textContent = `${parseFloat(e.target.value).toFixed(2)}×`;
+    });
+    document.getElementById("slider-sens-ads").addEventListener("input", (e) => {
+      document.getElementById("val-sens-ads").textContent = `${parseFloat(e.target.value).toFixed(2)}×`;
+    });
+
+    // First-Launch Preset Tiles
+    document.querySelectorAll("#fl-presets .comfort-tile").forEach((tile) => {
+      tile.addEventListener("click", () => {
+        document.querySelectorAll("#fl-presets .comfort-tile").forEach((t) => t.classList.remove("active"));
+        tile.classList.add("active");
+        if (tile.dataset.fl === "comfort") {
+          setShake(15); state.fisheye = 25; state.fov = 100; setTinnitusSafe(true);
+        } else if (tile.dataset.fl === "balanced") {
+          setShake(50); state.fisheye = 50; state.fov = 95;
+        } else {
+          setShake(100); state.fisheye = 65; state.fov = 95;
+        }
+        document.getElementById("slider-fisheye").value = state.fisheye;
+        document.getElementById("slider-fov").value = state.fov;
+        syncVisuals();
+      });
+    });
+
+    // Tactical Simulation Buttons
+    const btnAmmo = document.getElementById("btn-ammo-check");
+    btnAmmo.addEventListener("mousedown", () => setAmmoCheck(true));
+    btnAmmo.addEventListener("mouseup", () => setAmmoCheck(false));
+    btnAmmo.addEventListener("mouseleave", () => setAmmoCheck(false));
+    btnAmmo.addEventListener("touchstart", (e) => { e.preventDefault(); setAmmoCheck(true); });
+    btnAmmo.addEventListener("touchend", () => setAmmoCheck(false));
+
+    document.getElementById("btn-tnt-blast").addEventListener("click", playTNT960AndTinnitus);
+    document.getElementById("btn-test-tinnitus-audio").addEventListener("click", playTNT960AndTinnitus);
+
+    document.getElementById("btn-flare-shock").addEventListener("click", () => {
+      state.flareAlpha = 1.0;
+      exposureLayer.style.opacity = "0.78";
+      setTimeout(() => { exposureLayer.style.opacity = "0"; }, 520);
+    });
+
+    document.getElementById("btn-injury").addEventListener("click", (e) => {
+      state.injured = !state.injured;
+      e.target.classList.toggle("active", state.injured);
+      syncVisuals();
+    });
+
+    document.getElementById("btn-call-fr-grenade").addEventListener("click", () => triggerCallout("fr_grenade"));
+    document.getElementById("btn-call-fr-reload").addEventListener("click", () => triggerCallout("fr_reload"));
+    document.getElementById("btn-call-vi-blast").addEventListener("click", () => triggerCallout("vi_blast"));
+
+    // Keyboard Shortcuts: ESC (Settings), Hold R (Diegetic Ammo Check), H (Toggle Bandage/Injury)
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (modal.classList.contains("open")) modal.classList.remove("open");
+        else drawer.classList.toggle("open");
+      } else if (e.key.toLowerCase() === "r" && !e.repeat) {
+        setAmmoCheck(true);
+      } else if (e.key.toLowerCase() === "h" && !e.repeat) {
+        state.injured = !state.injured;
+        document.getElementById("btn-injury").classList.toggle("active", state.injured);
+        syncVisuals();
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.key.toLowerCase() === "r") setAmmoCheck(false);
+    });
+
+    syncVisuals();
+  </script>
+</body>
+</html>

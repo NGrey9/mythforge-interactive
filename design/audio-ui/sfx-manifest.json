@@ -1,0 +1,801 @@
+{
+  "schema_version": "1.0.0",
+  "project": "Project: 54",
+  "vertical_slice": "Hill A1 (Eliane 2), May 6-7, 1954",
+  "owner": "spatial-audio-ux-director",
+  "middleware": {
+    "primary": "FMOD Studio 2.02+ (Indie Free License, < $200K dev budget, $0.00)",
+    "spatializer": "Steam Audio SDK v4.5+ (Apache 2.0 License, $0.00)",
+    "fallback_native": "Unreal Engine 5 MetaSounds (Included Free)",
+    "total_cost_usd": 0.0
+  },
+  "license_compliance": {
+    "ip_clean": true,
+    "commercial_steam_safe": true,
+    "allowed_free_sources": [
+      "Sonniss GDC Free Audio Bundles (2015-2024 Royalty-Free)",
+      "Freesound.org (CC0 Public Domain Only)",
+      "Procedural Synthesis (Audacity GPL / Vital Free / TDR Free)",
+      "MythForge Original Dry VO Recording ($0 Internal/Volunteer)"
+    ],
+    "prohibited_sources": [
+      "Copyrighted Game Rips (including 2011 third-party commercial Vietnam war FPS games and modern tactical shooters)",
+      "Paid Commercial Libraries (Boom Library, Pro Sound Effects, Soundly Pro)",
+      "Non-Commercial Licenses (CC-BY-NC, Sampling+)"
+    ]
+  },
+  "audio_budgets": {
+    "sample_rate_hz": 48000,
+    "bit_depth": 24,
+    "audio_thread_cpu_ms_target": 1.2,
+    "audio_thread_cpu_ms_peak_max": 1.8,
+    "resident_bank_ram_mb_max": 180,
+    "max_real_voices": 48,
+    "max_virtual_voices": 128,
+    "steam_audio_max_realtime_rays_per_frame": 128,
+    "integrated_loudness_target_lufs": -14.0,
+    "true_peak_ceiling_dbfs": -0.3
+  },
+  "fmod_parameters": [
+    {
+      "name": "DistanceM",
+      "scope": "local_builtin_distance",
+      "type": "float",
+      "min": 0.0,
+      "max": 250.0,
+      "default": 0.0
+    },
+    {
+      "name": "IsIndoor",
+      "scope": "local_and_global",
+      "type": "float",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0
+    },
+    {
+      "name": "WallOcclusion",
+      "scope": "local",
+      "type": "float",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0
+    },
+    {
+      "name": "SurfaceType",
+      "scope": "local",
+      "type": "labeled",
+      "labels": [
+        "Wood",
+        "ColonialBrick",
+        "WetMudSandbag",
+        "BunkerConcrete",
+        "CorrugatedIron"
+      ],
+      "default": "WetMudSandbag"
+    },
+    {
+      "name": "BlastProximityM",
+      "scope": "local",
+      "type": "float",
+      "min": 0.0,
+      "max": 50.0,
+      "default": 25.0
+    },
+    {
+      "name": "HealthPct",
+      "scope": "global",
+      "type": "float",
+      "min": 0.0,
+      "max": 100.0,
+      "default": 100.0
+    },
+    {
+      "name": "StaminaPct",
+      "scope": "global",
+      "type": "float",
+      "min": 0.0,
+      "max": 100.0,
+      "default": 100.0
+    },
+    {
+      "name": "SuppressionLevel",
+      "scope": "global",
+      "type": "float",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0
+    },
+    {
+      "name": "TinnitusSafeMode",
+      "scope": "global",
+      "type": "discrete",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "name": "MicClipDrive",
+      "scope": "global",
+      "type": "float",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0
+    }
+  ],
+  "surface_acoustics": {
+    "Wood": {
+      "surface_id": 0,
+      "fmod_surface_type_short_alias": "Wood",
+      "hill_a1_usage": "Pillbox pine timber beams, plank doors (<= 25 cm), firing steps, ammo crates",
+      "steam_audio_material": {
+        "absorption_low": 0.15,
+        "absorption_mid": 0.11,
+        "absorption_high": 0.10,
+        "scattering": 0.25,
+        "transmission_low": 0.22,
+        "transmission_mid": 0.10,
+        "transmission_high": 0.04
+      },
+      "events": {
+        "bullet_hit": "event:/Impacts/Wood/BulletHit",
+        "bullet_impact_rifle": "event:/Impacts/Bullets/Rifle_Wood",
+        "bullet_impact_smg": "event:/Impacts/Bullets/SMG_Wood",
+        "penetration_splinter": "event:/Impacts/Bullets/Penetrate_Wood_Exit",
+        "ricochet": "event:/Impacts/Wood/Ricochet",
+        "casing_bounce": "event:/Weapons/Shared/CasingBounce_Wood",
+        "footstep_pavn_sandal": "event:/Foley/Footsteps/PAVN_Sandal_Wood",
+        "footstep_cefeo_boot": "event:/Foley/Footsteps/CEFEO_Boot_Wood"
+      },
+      "legal_source": "Sonniss GDC Free (Wood Impacts & Footsteps) + Freesound CC0",
+      "cost_usd": 0.0
+    },
+    "ColonialBrick": {
+      "surface_id": 1,
+      "fmod_surface_type_short_alias": "Brick",
+      "hill_a1_usage": "Subterranean bunker masonry partitions, shattered colonial plaster walls",
+      "steam_audio_material": {
+        "absorption_low": 0.03,
+        "absorption_mid": 0.04,
+        "absorption_high": 0.07,
+        "scattering": 0.15,
+        "transmission_low": 0.06,
+        "transmission_mid": 0.02,
+        "transmission_high": 0.008
+      },
+      "events": {
+        "bullet_hit": "event:/Impacts/Brick/BulletHit",
+        "bullet_impact_rifle": "event:/Impacts/Bullets/Rifle_ColonialBrick",
+        "bullet_impact_smg": "event:/Impacts/Bullets/SMG_ColonialBrick",
+        "penetration_splinter": "event:/Impacts/Bullets/Chip_PlasterDebris",
+        "ricochet": "event:/Impacts/Brick/Ricochet",
+        "casing_bounce": "event:/Weapons/Shared/CasingBounce_ColonialBrick",
+        "footstep_pavn_sandal": "event:/Foley/Footsteps/PAVN_Sandal_ColonialBrick",
+        "footstep_cefeo_boot": "event:/Foley/Footsteps/CEFEO_Boot_ColonialBrick"
+      },
+      "legal_source": "Sonniss GDC Free (Masonry & Debris) + Freesound CC0",
+      "cost_usd": 0.0
+    },
+    "WetMudSandbag": {
+      "surface_id": 2,
+      "fmod_surface_type_short_alias": "Mud",
+      "hill_a1_usage": "Red clay trench walls (dat do / Clay_Mud), monsoon mud craters, wet burlap sandbags (>= 30 cm)",
+      "steam_audio_material": {
+        "absorption_low": 0.45,
+        "absorption_mid": 0.62,
+        "absorption_high": 0.78,
+        "scattering": 0.75,
+        "transmission_low": 0.04,
+        "transmission_mid": 0.015,
+        "transmission_high": 0.004
+      },
+      "events": {
+        "bullet_hit": "event:/Impacts/DirtMud/BulletHit",
+        "bullet_impact_rifle": "event:/Impacts/Bullets/Rifle_WetMudSandbag",
+        "bullet_impact_smg": "event:/Impacts/Bullets/SMG_WetMudSandbag",
+        "penetration_splinter": "event:/Impacts/Bullets/Sandbag_ClothThud",
+        "ricochet": "event:/Impacts/DirtMud/Ricochet",
+        "casing_bounce": "event:/Weapons/Shared/CasingBounce_WetMudSandbag",
+        "footstep_pavn_sandal": "event:/Foley/Footsteps/PAVN_Sandal_WetMudSandbag",
+        "footstep_cefeo_boot": "event:/Foley/Footsteps/CEFEO_Boot_WetMudSandbag"
+      },
+      "legal_source": "Sonniss GDC Free (Mud/Dirt Impacts & Squelch) + Freesound CC0",
+      "cost_usd": 0.0
+    },
+    "BunkerConcrete": {
+      "surface_id": 3,
+      "fmod_surface_type_short_alias": "Concrete",
+      "hill_a1_usage": "Reinforced command bunker concrete ceiling, thresholds, shattered concrete blocks",
+      "steam_audio_material": {
+        "absorption_low": 0.02,
+        "absorption_mid": 0.03,
+        "absorption_high": 0.05,
+        "scattering": 0.10,
+        "transmission_low": 0.02,
+        "transmission_mid": 0.008,
+        "transmission_high": 0.002
+      },
+      "events": {
+        "bullet_hit": "event:/Impacts/Concrete/BulletHit",
+        "bullet_impact_rifle": "event:/Impacts/Bullets/Rifle_BunkerConcrete",
+        "bullet_impact_smg": "event:/Impacts/Bullets/SMG_BunkerConcrete",
+        "penetration_splinter": "event:/Impacts/Bullets/Concrete_RicochetWhine",
+        "ricochet": "event:/Impacts/Concrete/Ricochet",
+        "casing_bounce": "event:/Weapons/Shared/CasingBounce_BunkerConcrete",
+        "footstep_pavn_sandal": "event:/Foley/Footsteps/PAVN_Sandal_BunkerConcrete",
+        "footstep_cefeo_boot": "event:/Foley/Footsteps/CEFEO_Boot_BunkerConcrete"
+      },
+      "legal_source": "Sonniss GDC Free (Concrete & Ricochets) + Freesound CC0",
+      "cost_usd": 0.0
+    },
+    "CorrugatedIron": {
+      "surface_id": 4,
+      "fmod_surface_type_short_alias": "Metal",
+      "hill_a1_usage": "Collapsed corrugated iron trench roofing, rusted metal shelter plates, ammo tins, barbed wire",
+      "steam_audio_material": {
+        "absorption_low": 0.18,
+        "absorption_mid": 0.09,
+        "absorption_high": 0.06,
+        "scattering": 0.30,
+        "transmission_low": 0.30,
+        "transmission_mid": 0.18,
+        "transmission_high": 0.12
+      },
+      "events": {
+        "bullet_hit": "event:/Impacts/Metal/BulletHit",
+        "bullet_impact_rifle": "event:/Impacts/Bullets/Rifle_CorrugatedIron",
+        "bullet_impact_smg": "event:/Impacts/Bullets/SMG_CorrugatedIron",
+        "penetration_splinter": "event:/Impacts/Bullets/Metal_SheetPunch",
+        "ricochet": "event:/Impacts/Metal/Ricochet",
+        "wire_snap": "event:/Impacts/Metal/WireSnap",
+        "casing_bounce": "event:/Weapons/Shared/CasingBounce_CorrugatedIron",
+        "footstep_pavn_sandal": "event:/Foley/Footsteps/PAVN_Sandal_CorrugatedIron",
+        "footstep_cefeo_boot": "event:/Foley/Footsteps/CEFEO_Boot_CorrugatedIron"
+      },
+      "legal_source": "Sonniss GDC Free (Sheet Metal Impacts & Clatter) + Freesound CC0",
+      "cost_usd": 0.0
+    },
+    "NonBlockingClutter": {
+      "surface_id": -1,
+      "is_steam_audio_occluder": false,
+      "hill_a1_usage": "Zero-block shatter/pass-through props: thin glass lanterns/bottles, canvas/foliage, barbed wire strands",
+      "events": {
+        "glass_shatter": "event:/Impacts/Glass/Shatter",
+        "fabric_bullet_pass": "event:/Impacts/Fabric/BulletPass",
+        "barbed_wire_snap": "event:/Impacts/Metal/WireSnap"
+      },
+      "legal_source": "Sonniss GDC Free (Glass Shatter, Fabric Pass & Wire Twang) + Freesound CC0",
+      "cost_usd": 0.0
+    }
+  },
+  "weapon_events": [
+    {
+      "weapon_id": "WPN_MosinM44",
+      "display_name": "Mosin-Nagant M44 / Type 53",
+      "caliber": "7.62x54mmR",
+      "muzzle_velocity_mps": 820,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_MosinM44/Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.65,
+        "indoor": 0.90
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 5],
+          "description": "Sharp steel firing pin snap, carbine wood stock resonance, delayed casing eject",
+          "legal_source": "Sonniss GDC Free (Mechanical Gun Foley) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 45],
+          "description": "Violent short-barrel 7.62x54mmR pressure crack (1.2-6.0 kHz peak, 35 ms)",
+          "legal_source": "Sonniss GDC Free (Rifle Ballistic Transients) + Audacity Layering"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.40, 0.85],
+          "description": "Harsh timber/brick pillbox early reflections slamming chest-mic compressor",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Room IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [2.2, 3.2],
+          "description": "Deep rolling echo across Hill A1 and Muong Thanh valley floor",
+          "legal_source": "Sonniss GDC Free (Exterior Mountain/Valley Rifle Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [45, 115],
+          "description": "Heavy physical shoulder/chest-harness punch synced to KickBackCm",
+          "legal_source": "Procedural (Vital Free + Audacity Sub-Punch Synthesis)"
+        }
+      },
+      "secondary_events": {
+        "bolt_cycle": "event:/Weapons/WPN_MosinM44/BoltCycle",
+        "reload_empty": "event:/Weapons/WPN_MosinM44/ReloadClip",
+        "reload_tactical": "event:/Weapons/WPN_MosinM44/ReloadSingle",
+        "reload_stripper_clip": "event:/Weapons/WPN_MosinM44/Reload_StripperClip",
+        "reload_single_round": "event:/Weapons/WPN_MosinM44/Reload_SingleRound",
+        "diegetic_ammo_check": "event:/Weapons/WPN_MosinM44/AmmoCheck",
+        "dry_fire": "event:/Weapons/WPN_MosinM44/DryFire",
+        "shell_drop": "event:/Weapons/Shared/ShellDrop_Rifle",
+        "equip_foley": "event:/Weapons/WPN_MosinM44/Equip"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_MAT49",
+      "display_name": "MAT-49 Submachine Gun",
+      "caliber": "9x19mm Parabellum",
+      "muzzle_velocity_mps": 390,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_MAT49/Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.35,
+        "indoor": 0.60
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 5],
+          "description": "Distinctive heavy open-bolt clack at 600 RPM + stamped steel stick-mag rattle",
+          "legal_source": "Sonniss GDC Free (SMG Open-Bolt Foley) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 30],
+          "description": "Crisp tight 9mm pop (900 Hz - 4.5 kHz, 18 ms transient)",
+          "legal_source": "Sonniss GDC Free (9mm SMG Transients) + Audacity Layering"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.35, 0.65],
+          "description": "Tight staccato hallway/bunker reflections for rapid CQB awareness",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Room IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [1.2, 1.8],
+          "description": "Medium trench-wall slap fading cleanly past 80 m",
+          "legal_source": "Sonniss GDC Free (Exterior SMG Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [65, 130],
+          "description": "Fast punchy chest thump engineered not to muddy rapid 10 rps bursts",
+          "legal_source": "Procedural (Vital Free + Audacity Sub-Punch Synthesis)"
+        }
+      },
+      "secondary_events": {
+        "bolt_cock": "event:/Weapons/WPN_MAT49/BoltCock",
+        "reload_empty": "event:/Weapons/WPN_MAT49/ReloadEmpty",
+        "reload_tactical": "event:/Weapons/WPN_MAT49/ReloadTactical",
+        "reload_stick_mag": "event:/Weapons/WPN_MAT49/Reload",
+        "diegetic_ammo_check": "event:/Weapons/WPN_MAT49/AmmoCheck",
+        "dry_fire": "event:/Weapons/WPN_MAT49/DryFire",
+        "shell_drop": "event:/Weapons/Shared/ShellDrop_SMG",
+        "equip_foley": "event:/Weapons/WPN_MAT49/Equip"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_PPSh41",
+      "display_name": "PPSh-41 Submachine Gun (71-Round Drum)",
+      "caliber": "7.62x25mm Tokarev",
+      "muzzle_velocity_mps": 488,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/Player_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_PPSh41/Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.50,
+        "indoor": 0.78
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 5],
+          "description": "Blistering 900 RPM cyclic bolt buzz + hollow steel 71-rd drum resonance + dense casing shower",
+          "legal_source": "Sonniss GDC Free (High-RPM Mechanical Layers) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 38],
+          "description": "High-velocity 7.62x25mm sharp whip crack + angled shroud compensator hiss (1.8-6.5 kHz)",
+          "legal_source": "Sonniss GDC Free (High-Velocity Pistol/SMG Transients) + Audacity"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.45, 0.90],
+          "description": "Overlapping dense bunker flutter echo overwhelming enclosed rooms",
+          "legal_source": "Steam Audio Hybrid Convolution + Sonniss GDC Free Room IR"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [1.6, 2.4],
+          "description": "Iconic canvas-ripping rapid burst wash echoing across dawn ridges",
+          "legal_source": "Sonniss GDC Free (Exterior Automatic Weapon Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [55, 120],
+          "description": "Sustained rapid pressure tremor hammering clavicle microphone",
+          "legal_source": "Procedural (Vital Free + Audacity Sub-Bass Modulation)"
+        }
+      },
+      "secondary_events": {
+        "bolt_cock": "event:/Weapons/WPN_PPSh41/BoltCock",
+        "reload_drum_empty": "event:/Weapons/WPN_PPSh41/ReloadDrumEmpty",
+        "reload_drum_tactical": "event:/Weapons/WPN_PPSh41/ReloadDrumTactical",
+        "reload_drum_71": "event:/Weapons/WPN_PPSh41/Reload_Drum71",
+        "ammo_check_weight": "event:/Weapons/WPN_PPSh41/AmmoCheckWeight",
+        "diegetic_ammo_check": "event:/Weapons/WPN_PPSh41/AmmoCheck",
+        "fire_mode_switch": "event:/Weapons/WPN_PPSh41/FireModeSwitch",
+        "dry_fire": "event:/Weapons/WPN_PPSh41/DryFire",
+        "shell_drop": "event:/Weapons/Shared/ShellDrop_SMG",
+        "equip_foley": "event:/Weapons/WPN_PPSh41/Equip"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_MAS36",
+      "display_name": "MAS-36 French Bolt-Action Rifle (Enemy Defender)",
+      "caliber": "7.5x54mm French",
+      "muzzle_velocity_mps": 820,
+      "supersonic_snap_enabled": true,
+      "bus": "bus:/Master/Weapons/AI_Weapons",
+      "ai_bus": "bus:/Master/Weapons/AI_Weapons",
+      "primary_event": "event:/Weapons/WPN_MAS36/Fire",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.45,
+        "indoor": 0.72
+      },
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 6],
+          "description": "Crisp high-pitched rear-locking dog-leg bolt cycle (distinct enemy acoustic signature vs Mosin M44)",
+          "legal_source": "Sonniss GDC Free (Bolt-Action Foley) + Freesound CC0"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 45],
+          "description": "Long-barrel 7.5mm lean razor whip-crack (1.5-7.0 kHz) distinguishable from M44 boom",
+          "legal_source": "Sonniss GDC Free (Full-Power Rifle Transients) + Audacity EQ"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.38, 0.80],
+          "description": "Boxed pillbox embrasure resonance (450-900 Hz) signaling bunker firing-slit origin",
+          "legal_source": "Steam Audio Hybrid Convolution + TDR Nova Free Resonator"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [2.4, 3.4],
+          "description": "Long crisp hill-ridge rifle crack rolling down Eliane 2 slopes",
+          "legal_source": "Sonniss GDC Free (Exterior Distant Rifle Tails)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [40, 105],
+          "description": "Tight low-end impulse carrying directional threat clarity at 20-70 m",
+          "legal_source": "Procedural (Vital Free + Audacity)"
+        }
+      },
+      "secondary_events": {
+        "bolt_cycle": "event:/Weapons/WPN_MAS36/BoltCycle",
+        "reload_empty": "event:/Weapons/WPN_MAS36/ReloadClip",
+        "reload_tactical": "event:/Weapons/WPN_MAS36/ReloadSingle",
+        "reload_stripper_clip": "event:/Weapons/WPN_MAS36/Reload_Clip",
+        "dry_fire": "event:/Weapons/WPN_MAS36/DryFire",
+        "shell_drop": "event:/Weapons/Shared/ShellDrop_Rifle"
+      },
+      "cost_usd": 0.0
+    },
+    {
+      "weapon_id": "WPN_OF37_ThuPhao",
+      "display_name": "OF-37 Offensive Grenade / PAVN Thu Phao Satchel",
+      "caliber": "High-Explosive Concussion Charge",
+      "muzzle_velocity_mps": 0,
+      "supersonic_snap_enabled": false,
+      "bus": "bus:/Master/Explosions/Concussive_Blasts",
+      "ai_bus": "bus:/Master/Explosions/Concussive_Blasts",
+      "primary_event": "event:/Weapons/WPN_OF37_ThuPhao/Detonate",
+      "parameters": ["DistanceM", "IsIndoor", "WallOcclusion", "SurfaceType", "BlastProximityM", "MicClipDrive"],
+      "chest_mic_clip_drive": {
+        "outdoor": 0.80,
+        "indoor": 0.95
+      },
+      "tinnitus_trigger_radius_cm": 800,
+      "five_layer_architecture": {
+        "layer_1_mechanical_core": {
+          "range_m": [0, 8],
+          "description": "Pin/pull-cord strike, 3.5-4.5s sputtering fuze hiss, surface-specific bounce impact",
+          "legal_source": "Freesound CC0 (Fuse Hiss & Pin Pull) + Sonniss GDC Free"
+        },
+        "layer_2_muzzle_transient_crack": {
+          "range_m": [0, 35],
+          "description": "Dry high-explosive brisance pressure crack (< 5 ms attack, zero Hollywood gasoline boom)",
+          "legal_source": "Sonniss GDC Free (HE Grenade & Explosive Transients)"
+        },
+        "layer_3_indoor_slapback": {
+          "is_indoor_threshold": 0.5,
+          "decay_sec": [0.60, 1.40],
+          "description": "Crushing enclosed bunker overpressure compression + timber/brick groan",
+          "legal_source": "Steam Audio Hybrid Convolution + TDR Kotelnikov Free"
+        },
+        "layer_4_exterior_valley_tail": {
+          "is_indoor_max": 0.5,
+          "decay_sec": [2.8, 4.5],
+          "description": "Rolling valley shock echo + 3D mud/timber/iron debris rain scatterer",
+          "legal_source": "Sonniss GDC Free (Explosion Tails & Debris Rain)"
+        },
+        "layer_5_sub_bass_body_thump": {
+          "freq_hz": [25, 95],
+          "description": "Ground-coupled concussive shockwave triggering 4.5s Tinnitus snapshot within 800 cm",
+          "legal_source": "Procedural (Vital Free Sub-Drop + Audacity)"
+        }
+      },
+      "secondary_events": {
+        "pin_pull": "event:/Weapons/WPN_OF37_ThuPhao/PinPull",
+        "pin_pull_fuze_loop": "event:/Weapons/WPN_OF37_ThuPhao/PinPull_FuzeLoop",
+        "fuse_burn": "event:/Weapons/WPN_OF37_ThuPhao/FuseBurn",
+        "throw": "event:/Weapons/WPN_OF37_ThuPhao/Throw",
+        "bounce": "event:/Weapons/WPN_OF37_ThuPhao/Bounce",
+        "bounce_impact": "event:/Weapons/WPN_OF37_ThuPhao/Bounce_Impact",
+        "diegetic_pouch_check": "event:/Weapons/WPN_OF37_ThuPhao/AmmoCheck"
+      },
+      "cost_usd": 0.0
+    }
+  ],
+  "threat_and_explosion_events": [
+    {
+      "event_id": "event:/Threats/Supersonic_Snap_Rifle",
+      "bus": "bus:/Master/Tactical_Priority/Supersonic_Snaps",
+      "trigger_radius_cm": 250,
+      "description": "Sharp Mach-cone whip crack for 7.62x54mmR and 7.5x54mm passing <= 250 cm before delayed muzzle boom",
+      "parameters": ["DistanceM", "WallOcclusion"],
+      "legal_source": "Sonniss GDC Free (Bullet Passby & Whip Cracks) + Audacity",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Threats/Supersonic_Snap_SMG",
+      "bus": "bus:/Master/Tactical_Priority/Supersonic_Snaps",
+      "trigger_radius_cm": 250,
+      "description": "Shorter high-velocity crack for 7.62x25mm PPSh-41 and close-range 9mm MAT-49",
+      "parameters": ["DistanceM", "WallOcclusion"],
+      "legal_source": "Sonniss GDC Free (Bullet Passby) + Audacity",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Threats/Subsonic_Whiz",
+      "bus": "bus:/Master/Tactical_Priority/Supersonic_Snaps",
+      "trigger_radius_cm": 250,
+      "description": "Air-cutting whiz for subsonic distant 9mm rounds and tumbling ricochets",
+      "parameters": ["DistanceM"],
+      "legal_source": "Freesound CC0 + Sonniss GDC Free (Ricochet & Whiz)",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Explosions/TNT_960kg_Detonation",
+      "bus": "bus:/Master/Explosions/Concussive_Blasts",
+      "trigger_radius_cm": 5000,
+      "tinnitus_duration_sec": 4.5,
+      "description": "Historical May 6, 1954 960 kg underground TNT mine: 22-85 Hz seismic ground heave -> muffled earth eruption -> chest-mic clip -> 4.5s Tinnitus snapshot + mud/timber rain",
+      "parameters": ["BlastProximityM", "IsIndoor", "TinnitusSafeMode", "MicClipDrive"],
+      "legal_source": "Sonniss GDC Free (Heavy Explosions & Earth Slides) + Vital Free (22-85 Hz Seismic Sub)",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Explosions/Debris_Rain_MudTimber",
+      "bus": "bus:/Master/Explosions/Debris_And_Impacts",
+      "description": "3D scatterer of red clay clumps, wet dirt, splintered pine, and iron rattling onto helmets/lens post-blast",
+      "parameters": ["IsIndoor", "SurfaceType"],
+      "legal_source": "Sonniss GDC Free (Dirt/Rock/Wood Debris) + Freesound CC0",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Explosions/Mortar_81mm_Incoming",
+      "bus": "bus:/Master/Explosions/Concussive_Blasts",
+      "tinnitus_trigger_radius_cm": 1000,
+      "description": "1.6s descending mortar fin whistle into wet clay crater impact",
+      "parameters": ["DistanceM", "BlastProximityM", "IsIndoor"],
+      "legal_source": "Sonniss GDC Free (Artillery/Mortar Shells) + Procedural Whistle (Vital Free)",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Threats/Parachute_Flare_Pop",
+      "bus": "bus:/Master/Ambience/Distant_Valley_War",
+      "description": "Hollow mortar/pistol pop + fizzing magnesium parachute flare hiss telegraphing Auto-Exposure shift",
+      "parameters": ["DistanceM", "IsIndoor"],
+      "legal_source": "Freesound CC0 (Flare Hiss & Pop) + Audacity",
+      "cost_usd": 0.0
+    }
+  ],
+  "snapshots": [
+    {
+      "snapshot_id": "snapshot:/Audio/Tinnitus",
+      "purpose": "Canonical Tinnitus router snapshot triggered by explosives; switches dynamically via TinnitusSafeMode (0 -> Tinnitus_Authentic, 1 -> Tinnitus_SafeMuffled)",
+      "routes_to": [
+        "snapshot:/Audio/Tinnitus_Authentic",
+        "snapshot:/Audio/Tinnitus_SafeMuffled"
+      ],
+      "recovery_sec": 4.5,
+      "legal_source": "FMOD Native Parameter-Driven Snapshot Router",
+      "cost_usd": 0.0
+    },
+    {
+      "snapshot_id": "snapshot:/Audio/Tinnitus_Authentic",
+      "purpose": "Default blast concussion recovery (TinnitusSafeMode = 0)",
+      "master_lowpass_hz": 600,
+      "ring_tone_hz": 4200,
+      "ring_tone_max_dbfs_rms": -18.0,
+      "recovery_sec": 4.5,
+      "legal_source": "Procedural (Vital Free / Audacity Calibrated Sine + FMOD LPF)",
+      "cost_usd": 0.0
+    },
+    {
+      "snapshot_id": "snapshot:/Audio/Tinnitus_SafeMuffled",
+      "purpose": "Mandatory P0 Accessibility replacement (TinnitusSafeMode = 1) — ZERO high-pitch ring",
+      "master_lowpass_hz": 480,
+      "ring_tone_hz": 0,
+      "ring_tone_max_dbfs_rms": -144.0,
+      "replacement_sub_rumble_hz": [55, 95],
+      "recovery_sec": 4.5,
+      "legal_source": "Procedural (FMOD Native LPF + Vital Free Warm Sub-Bass Envelope)",
+      "cost_usd": 0.0
+    },
+    {
+      "snapshot_id": "snapshot:/Audio/PreBlast_Stillness",
+      "purpose": "8-second countdown tension before 960 kg TNT detonation",
+      "ambience_duck_db": -6.0,
+      "recovery_sec": 0.25,
+      "legal_source": "FMOD Native Mixer Snapshot",
+      "cost_usd": 0.0
+    },
+    {
+      "snapshot_id": "snapshot:/Audio/Indoor_Bunker_Compression",
+      "purpose": "Automatic close-quarters mic dynamics and exterior rain ducking inside bunker/pillbox",
+      "exterior_rain_duck_db": -14.0,
+      "recovery_sec": 0.2,
+      "legal_source": "FMOD Native Mixer Snapshot",
+      "cost_usd": 0.0
+    },
+    {
+      "snapshot_id": "snapshot:/Audio/LowHealth_Focus",
+      "purpose": "Subtle tunnel hearing when HealthPct < 35% (amplifies breathing & heartbeat)",
+      "master_lowpass_hz": 3200,
+      "distant_war_duck_db": -4.0,
+      "recovery_sec": 1.2,
+      "legal_source": "FMOD Native Mixer Snapshot",
+      "cost_usd": 0.0
+    },
+    {
+      "snapshot_id": "snapshot:/Audio/Pause_Menu",
+      "purpose": "Muffles active battlefield while adjusting Comfort & Accessibility Settings",
+      "master_lowpass_hz": 900,
+      "master_duck_db": -10.0,
+      "recovery_sec": 0.25,
+      "legal_source": "FMOD Native Mixer Snapshot",
+      "cost_usd": 0.0
+    }
+  ],
+  "callout_categories": [
+    {
+      "category_prefix": "LOC_VI_B0..B3",
+      "fmod_event_pattern": "event:/VO/Scripted_VI/<LOC_ID>",
+      "bus": "bus:/Master/Voices/Squad_VI",
+      "line_count": 16,
+      "spatialization": "Steam Audio HRTF + Volumetric Occlusion",
+      "cooldown_sec": 0.0,
+      "occlusion_floor_db": -18.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
+      "cost_usd": 0.0
+    },
+    {
+      "category_prefix": "LOC_FR_B1..B3",
+      "fmod_event_pattern": "event:/VO/Scripted_FR/<LOC_ID>",
+      "bus": "bus:/Master/Voices/Defenders_FR",
+      "line_count": 3,
+      "spatialization": "Steam Audio HRTF + Volumetric Occlusion + Pathing",
+      "cooldown_sec": 0.0,
+      "occlusion_floor_db": -16.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
+      "cost_usd": 0.0
+    },
+    {
+      "category_prefix": "LOC_VI_TAC_*",
+      "fmod_event_pattern": "event:/VO/Tactical_VI/<LOC_ID>",
+      "bus": "bus:/Master/Voices/Squad_VI",
+      "critical_override_bus": "bus:/Master/Tactical_Priority/Threat_Telegraphs",
+      "critical_loc_ids": ["LOC_VI_TAC_01", "LOC_VI_TAC_02", "LOC_VI_TAC_14", "LOC_VI_TAC_17", "LOC_VI_TAC_18"],
+      "line_count": 20,
+      "spatialization": "Steam Audio HRTF + Volumetric Occlusion + Pathing",
+      "cooldown_sec": 4.0,
+      "occlusion_floor_db": -12.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
+      "cost_usd": 0.0
+    },
+    {
+      "category_prefix": "LOC_FR_TAC_*",
+      "fmod_event_pattern": "event:/VO/Tactical_FR/<LOC_ID>",
+      "bus": "bus:/Master/Voices/Defenders_FR",
+      "critical_override_bus": "bus:/Master/Tactical_Priority/Threat_Telegraphs",
+      "critical_loc_ids": ["LOC_FR_TAC_01", "LOC_FR_TAC_02", "LOC_FR_TAC_03", "LOC_FR_TAC_04", "LOC_FR_TAC_05"],
+      "line_count": 18,
+      "spatialization": "Steam Audio HRTF + Volumetric Occlusion + Pathing",
+      "cooldown_sec": 4.0,
+      "occlusion_floor_db": -12.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
+      "cost_usd": 0.0
+    },
+    {
+      "category_prefix": "LOC_PLY_FOLEY_*",
+      "fmod_event_pattern": "event:/VO/Player_Foley/<LOC_ID>",
+      "bus": "bus:/Master/Voices/Player_Breath_Foley",
+      "line_count": 5,
+      "spatialization": "2D Near-Field Clavicle Microphone",
+      "cooldown_sec": 2.0,
+      "occlusion_floor_db": 0.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry Foley/Breath Recording ($0) + Freesound CC0 (Cloth/Gauze)",
+      "cost_usd": 0.0
+    }
+  ],
+  "ambience_and_ui_events": [
+    {
+      "event_id": "event:/Ambience/HillA1_MonsoonRain_Loop",
+      "bus": "bus:/Master/Ambience/Weather_Rain_Wind",
+      "streaming": true,
+      "parameters": ["IsIndoor"],
+      "description": "Layered monsoon drizzle on wet clay, canvas helmets, and distant corrugated iron; smooth thinning toward dawn",
+      "legal_source": "Sonniss GDC Free (Rain & Weather) + Freesound CC0",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Ambience/HillA1_RidgeWind_Dawn",
+      "bus": "bus:/Master/Ambience/Weather_Rain_Wind",
+      "streaming": true,
+      "parameters": ["IsIndoor"],
+      "description": "Cold pre-dawn monsoon mist wind sweeping across blast crater and burnt timber",
+      "legal_source": "Sonniss GDC Free (Wind & Exterior Air) + Freesound CC0",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Ambience/MuongThanh_DistantArtillery",
+      "bus": "bus:/Master/Ambience/Distant_Valley_War",
+      "streaming": true,
+      "parameters": ["IsIndoor"],
+      "description": "Far-field 105mm artillery thumps and sparse distant machine-gun bursts across the basin; silenced in Act 4 ending",
+      "legal_source": "Sonniss GDC Free (Distant Artillery/Thunder) + Audacity LPF",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Ambience/Embers_Crackle_Bunker",
+      "bus": "bus:/Master/Ambience/Weather_Rain_Wind",
+      "streaming": false,
+      "parameters": ["DistanceM"],
+      "description": "3D localized smoldering pine beams and cordite hiss inside crater & ending stillness",
+      "legal_source": "Freesound CC0 (Smoldering Wood Fire)",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/Foley/Player/Bandage_Apply_3s",
+      "bus": "bus:/Master/Foley_And_Impacts/Weapon_Handling",
+      "streaming": false,
+      "description": "3.0s cotton field-dressing unwrap, gauze tear, and taut wrap foley (Hold H)",
+      "legal_source": "Freesound CC0 (Cloth Tear & Wrap) + MythForge Dry Foley ($0)",
+      "cost_usd": 0.0
+    },
+    {
+      "event_id": "event:/UI/Menu_MechanicalToggle",
+      "bus": "bus:/Master/UI_Minimal",
+      "streaming": false,
+      "description": "Subtle archival camera shutter/mechanical brass click for Settings & Pause Menu ONLY (zero in-combat UI audio)",
+      "legal_source": "Freesound CC0 (Vintage 16mm Camera Switch Click)",
+      "cost_usd": 0.0
+    }
+  ]
+}

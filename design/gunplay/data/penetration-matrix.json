@@ -1,0 +1,238 @@
+{
+  "schema_version": "1.0.0",
+  "project": "Project: 54",
+  "theater": "Hill A1 (Eliane 2) - Dien Bien Phu, May 6-7, 1954",
+  "owner": "gunplay-ballistics-designer",
+  "units": {
+    "thickness": "cm",
+    "energy_loss": "percent_per_10cm",
+    "deflection": "deg"
+  },
+  "calibers": [
+    "9x19mm",
+    "7.62x25mm",
+    "7.62x54mmR",
+    "7.5x54mm"
+  ],
+  "cover_integrity_invariants": {
+    "WetSandbagMinStopThicknessCm": 30.0,
+    "ConcreteStopsAllSmallArms": true,
+    "MaxPenetrationsPerProjectile": 2,
+    "MinRetainedEnergyRatioToContinue": 0.15,
+    "PenetrationExitTraceStepBackCm": 1.0
+  },
+  "surfaces": {
+    "Wood": {
+      "SurfaceId": "Wood",
+      "DisplayName": "Wooden Door / Pillbox Timber / Crate Planks",
+      "DisplayNameVI": "Go lo cot / Cua van / Thung dan / Tre",
+      "MaxPenetrationCm": {
+        "9x19mm": 8.0,
+        "7.62x25mm": 11.0,
+        "7.62x54mmR": 25.0,
+        "7.5x54mm": 25.0
+      },
+      "EnergyLossPercentPer10Cm": 25.0,
+      "MinPerPassEnergyLossPercent": 8.0,
+      "DeflectionJitterDeg": 1.2,
+      "RicochetMaxGrazingAngleDeg": 10.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Wood.Splinter",
+      "ExitVFXTag": "Impact.Wood.SplinterExit",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_Wood",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_Wood",
+      "ExitAudioTag": "event:/Impacts/Bullets/Penetrate_Wood_Exit",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_Wood",
+      "FMODSurfaceType": "Wood",
+      "SteamAudioTransmission": 0.24,
+      "TacticalNotes": "7.62x54mmR and 7.5x54mm punch cleanly through pillbox doors and tunnel shoring logs (<= 25 cm); massive Banyan stump (> 80 cm) remains impenetrable hard cover."
+    },
+    "ColonialBrick": {
+      "SurfaceId": "ColonialBrick",
+      "DisplayName": "Colonial Plaster / Cracked Clay Brick Masonry",
+      "DisplayNameVI": "Tuong gach ham ngam / Vua thuoc dia",
+      "MaxPenetrationCm": {
+        "9x19mm": 4.0,
+        "7.62x25mm": 5.5,
+        "7.62x54mmR": 14.0,
+        "7.5x54mm": 14.0
+      },
+      "EnergyLossPercentPer10Cm": 55.0,
+      "MinPerPassEnergyLossPercent": 22.0,
+      "DeflectionJitterDeg": 1.8,
+      "RicochetMaxGrazingAngleDeg": 15.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Plaster.DustCloud",
+      "ExitVFXTag": "Impact.Plaster.SpallExit",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_ColonialBrick",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_ColonialBrick",
+      "ExitAudioTag": "event:/Impacts/Bullets/Chip_PlasterDebris",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_ColonialBrick",
+      "FMODSurfaceType": "ColonialBrick",
+      "SteamAudioTransmission": 0.08,
+      "TacticalNotes": "SMGs only chip plaster dust (4-5.5 cm). Full-power rifles penetrate thin interior brick partitions (<= 14 cm) inside Ham Ngam while thick structural bunker masonry (>= 25 cm) halts all rounds."
+    },
+    "WetMudSandbag": {
+      "SurfaceId": "WetMudSandbag",
+      "DisplayName": "Wet Mud / Rain-Soaked Red-Clay Sandbag Parapet",
+      "DisplayNameVI": "Bao cat uot / Dat set do thanh hao",
+      "MaxPenetrationCm": {
+        "9x19mm": 0.0,
+        "7.62x25mm": 2.0,
+        "7.62x54mmR": 18.0,
+        "7.5x54mm": 18.0
+      },
+      "EnergyLossPercentPer10Cm": 75.0,
+      "MinPerPassEnergyLossPercent": 45.0,
+      "DeflectionJitterDeg": 2.0,
+      "RicochetMaxGrazingAngleDeg": 8.0,
+      "GuaranteedStopThicknessCm": 30.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Dirt.MudSpray",
+      "ExitVFXTag": "Impact.Dirt.MudSpray",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_WetMudSandbag",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_WetMudSandbag",
+      "ExitAudioTag": "event:/Impacts/Bullets/Sandbag_ClothThud",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_WetMudSandbag",
+      "FMODSurfaceType": "WetMudSandbag",
+      "SteamAudioTransmission": 0.05,
+      "TacticalNotes": "Standard Hill A1 sandbag parapets (>= 30 cm thick) strictly stop ALL 1954 small arms. Rifles may clip only torn burlap corners (< 18 cm) with severe 75%/10cm energy bleed."
+    },
+    "BunkerConcrete": {
+      "SurfaceId": "BunkerConcrete",
+      "DisplayName": "Reinforced Bunker Concrete / Heavy Structural Masonry",
+      "DisplayNameVI": "Be tong ham ngam / Cong su kien co",
+      "MaxPenetrationCm": {
+        "9x19mm": 0.0,
+        "7.62x25mm": 0.0,
+        "7.62x54mmR": 0.0,
+        "7.5x54mm": 0.0
+      },
+      "EnergyLossPercentPer10Cm": 100.0,
+      "MinPerPassEnergyLossPercent": 100.0,
+      "DeflectionJitterDeg": 0.0,
+      "RicochetMaxGrazingAngleDeg": 20.0,
+      "GuaranteedStopThicknessCm": 0.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "BlocksAllSmallArms": true,
+      "ImpactVFXTag": "Impact.Concrete.Spall",
+      "ExitVFXTag": "None",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_BunkerConcrete",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_BunkerConcrete",
+      "ExitAudioTag": "event:/Impacts/Bullets/Concrete_RicochetWhine",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_BunkerConcrete",
+      "FMODSurfaceType": "BunkerConcrete",
+      "SteamAudioTransmission": 0.03,
+      "TacticalNotes": "Zero penetration by any Year-1 small-arms caliber. Triggers concrete spall chips, dust plumes, and shallow-angle ricochet pings (< 20 deg grazing)."
+    },
+    "CorrugatedIron": {
+      "SurfaceId": "CorrugatedIron",
+      "DisplayName": "Rusted Corrugated Iron Roof / Thin Sheet Metal",
+      "DisplayNameVI": "Ton luon song / Kim loai mong",
+      "MaxPenetrationCm": {
+        "9x19mm": 0.3,
+        "7.62x25mm": 0.5,
+        "7.62x54mmR": 1.0,
+        "7.5x54mm": 1.0
+      },
+      "EnergyLossPercentPer10Cm": 20.0,
+      "MinPerPassEnergyLossPercent": 12.0,
+      "DeflectionJitterDeg": 1.0,
+      "RicochetMaxGrazingAngleDeg": 16.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Metal.SparkPing",
+      "ExitVFXTag": "Impact.Metal.SparkExit",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_CorrugatedIron",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_CorrugatedIron",
+      "ExitAudioTag": "event:/Impacts/Bullets/Metal_SheetPunch",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_CorrugatedIron",
+      "FMODSurfaceType": "CorrugatedIron",
+      "SteamAudioTransmission": 0.18,
+      "TacticalNotes": "Typical bunker iron roof sheets (0.15 cm) are pierced cleanly by all calibers with bright spark flashes and crisp metallic ping acoustics."
+    }
+  },
+  "prop_material_tag_mapping": {
+    "Clay_Mud": {
+      "SurfaceId": "WetMudSandbag",
+      "NominalThicknessCm": 60.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Sandbag_Wet": {
+      "SurfaceId": "WetMudSandbag",
+      "NominalThicknessCm": 38.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Wood_Timber": {
+      "SurfaceId": "Wood",
+      "NominalThicknessCm": 15.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Wood_Medium": {
+      "SurfaceId": "Wood",
+      "NominalThicknessCm": 4.5,
+      "Behavior": "StandardBallistic"
+    },
+    "Wood_Thin": {
+      "SurfaceId": "Wood",
+      "NominalThicknessCm": 2.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Wood_Thick": {
+      "SurfaceId": "Wood",
+      "NominalThicknessCm": 95.0,
+      "Behavior": "StandardBallistic_ExceedsMaxPen"
+    },
+    "Brick_Masonry": {
+      "SurfaceId": "ColonialBrick",
+      "NominalThicknessCm": 28.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Corrugated_Steel": {
+      "SurfaceId": "CorrugatedIron",
+      "NominalThicknessCm": 0.15,
+      "Behavior": "StandardBallistic"
+    },
+    "Metal_Thin": {
+      "SurfaceId": "CorrugatedIron",
+      "NominalThicknessCm": 0.18,
+      "Behavior": "StandardBallistic"
+    },
+    "Metal_Tiny": {
+      "SurfaceId": "CorrugatedIron",
+      "NominalThicknessCm": 0.05,
+      "Behavior": "PassThroughClutter"
+    },
+    "Glass_Thin": {
+      "SurfaceId": "None",
+      "NominalThicknessCm": 0.2,
+      "Behavior": "ShatterPassThrough",
+      "EnergyLossPercent": 0.0,
+      "ImpactVFXTag": "Impact.Glass.Shatter",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Chip_PlasterDebris"
+    },
+    "Fabric_Foliage": {
+      "SurfaceId": "None",
+      "NominalThicknessCm": 0.5,
+      "Behavior": "ZeroBlockPassThrough",
+      "EnergyLossPercent": 0.0,
+      "ImpactVFXTag": "Impact.Fabric.Tear",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Sandbag_ClothThud"
+    },
+    "No_Block_Bullet": {
+      "SurfaceId": "None",
+      "NominalThicknessCm": 0.0,
+      "Behavior": "ZeroBlockPassThrough",
+      "EnergyLossPercent": 0.0,
+      "ImpactVFXTag": "Impact.Metal.WireTwang",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Metal_SheetPunch"
+    },
+    "Decal_Only": {
+      "SurfaceId": "None",
+      "NominalThicknessCm": 0.0,
+      "Behavior": "IgnoreCollision",
+      "EnergyLossPercent": 0.0,
+      "ImpactVFXTag": "None",
+      "ImpactAudioTag": "None"
+    }
+  }
+}
