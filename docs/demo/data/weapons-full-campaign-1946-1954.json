@@ -1,0 +1,1651 @@
+{
+  "schema_version": "2.0.0",
+  "project": "Project: 54",
+  "scope": "Full Campaign Arsenal (First Indochina War 1946-1954, 4 Theaters, 12 Weapons & Ordnance)",
+  "vertical_slice_contract_note": "Year-1 Vertical Slice locks player weapons strictly to weapons-1954-hill-a1.json (4 player_usable + WPN_MAS36 enemy-only). This master full-campaign table preserves all 5 validated Hill A1 entries verbatim and extends the arsenal with 7 post-grant campaign weapons & heavy ordnance.",
+  "owner": "gunplay-ballistics-designer",
+  "units": {
+    "velocity": "m/s",
+    "distance": "m",
+    "geometry": "cm",
+    "angles": "deg",
+    "time": "sec",
+    "loudness": "dB_SPL_at_1m"
+  },
+  "theaters": [
+    {
+      "TheaterId": "T1_HANOI_1946",
+      "DisplayName": "Hanoi Winter Uprising — Old Quarter Wall-Breach CQB",
+      "DisplayNameVI": "Ha Noi Mua Dong 1946 — Toan Quoc Khang Chien & Pho Co Duc Tuong",
+      "DateRange": "1946-12-19 to 1947-02-17",
+      "SignatureWeapons": ["WPN_StenMkII", "WPN_RubyPistol", "WPN_MAS36", "WPN_BomBaCang", "WPN_OF37_ThuPhao"]
+    },
+    {
+      "TheaterId": "T2_DONGKHE_1950",
+      "DisplayName": "Border Campaign — Dong Khe & Route Coloniale 4",
+      "DisplayNameVI": "Chien Dich Bien Gioi Thu-Dong 1950 — Dong Khe & Duong So 4",
+      "DateRange": "1950-09-16 to 1950-10-18",
+      "SignatureWeapons": ["WPN_MosinM44", "WPN_MAS36", "WPN_FM2429_LMG", "WPN_M1Carbine", "WPN_BangaloreTorpedo", "WPN_OF37_ThuPhao"]
+    },
+    {
+      "TheaterId": "T3_DBP_APPROACH_AA_1954",
+      "DisplayName": "Dien Bien Phu — Northern Strongpoints (Him Lam / Doc Lap) & 37mm AA Ridge",
+      "DisplayNameVI": "Dien Bien Phu 1954 — Him Lam / Doc Lap & Tran Dia Cao Xa 37mm",
+      "DateRange": "1954-03-13 to 1954-04-30",
+      "SignatureWeapons": ["WPN_AA37mm_M1939", "WPN_BangaloreTorpedo", "WPN_MosinM44", "WPN_MAT49", "WPN_PPSh41", "WPN_FM2429_LMG", "WPN_M1Carbine", "WPN_OF37_ThuPhao"]
+    },
+    {
+      "TheaterId": "T4_HILLA1_1954",
+      "DisplayName": "Dien Bien Phu — Hill A1 (Eliane 2) Final Assault (Year-1 Vertical Slice)",
+      "DisplayNameVI": "Dien Bien Phu — Doi A1 (Eliane 2), Dem 6/5 - Rang Sang 7/5/1954",
+      "DateRange": "1954-05-06 to 1954-05-07",
+      "SignatureWeapons": ["WPN_MosinM44", "WPN_MAT49", "WPN_PPSh41", "WPN_OF37_ThuPhao", "WPN_MAS36"]
+    }
+  ],
+  "global_invariants": {
+    "SpawnFromCameraCenter": false,
+    "SpawnSocketName": "MuzzleSocket",
+    "GravityCmPerSecSq": -980.0,
+    "SpeedOfSoundMPS": 343.0,
+    "PlayerBaseMaxHealth": 100.0,
+    "EnemyBaseMaxHealth": 100.0,
+    "DampingRatioBounds": {
+      "min": 0.60,
+      "max": 1.05
+    },
+    "MaxSubstepDtSec": 0.008333,
+    "TotalCampaignWeaponCount": 12,
+    "Year1VerticalSlicePlayerLockedWeaponCount": 4,
+    "CameraMountsCm": {
+      "StandingHipfire": { "Z": 142.0, "Right": 8.0, "MuzzleZ": 132.0 },
+      "StandingADS": { "Z": 165.0, "Right": 0.0, "MuzzleZ": 162.0 },
+      "CrouchHipfire": { "Z": 105.0, "Right": 6.0, "MuzzleZ": 92.0 },
+      "Prone": { "Z": 32.0, "Right": 4.0, "MuzzleZ": 26.0 }
+    }
+  },
+  "weapons": [
+    {
+      "WeaponId": "WPN_MosinM44",
+      "DisplayName": "Mosin-Nagant M44 / Type 53",
+      "DisplayNameVI": "Sung truong ky binh Mosin-Nagant M44 / Kieu 53",
+      "WeaponCategory": "BoltActionRifle",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": true,
+      "ai_usable": true,
+      "Faction": "PAVN",
+      "HistoricalEra": "1950-1954",
+      "Theaters": ["T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 1,
+      "Caliber": "7.62x54mmR",
+      "FireModes": ["BoltAction"],
+      "OpenBolt": false,
+      "ChamberRoundSupported": true,
+      "MuzzleVelocityMPS": 820.0,
+      "RPM": 20,
+      "MinTimeBetweenShotsSec": 1.25,
+      "MagCapacity": 5,
+      "CarryReserveRounds": 45,
+      "FeedMechanism": "InternalBox_5RdStripperClip",
+      "BoltCycleSec": 1.25,
+      "ReloadSec": 3.60,
+      "ReloadEmptySec": 3.60,
+      "ReloadTacticalSec": 2.20,
+      "ReloadPerRoundSec": 0.55,
+      "ReloadOpenCloseOverheadSec": 1.10,
+      "DiegeticAmmoCheckSec": 1.35,
+      "DiegeticCheckAction": "TiltReceiver35Deg_CrackBolt25mm_CountBrassIn5RdInternalBox",
+      "ChaosDestructionTag": "Chaos.Ballistic.RifleHeavy.WoodTimberSplinter_PlasterSpall",
+      "ADSTransitionSec": 0.24,
+      "WeaponWeightKg": 3.90,
+      "ObstructionPullbackCm": 74.0,
+      "PenetrationPower": 25.0,
+      "Ballistics": {
+        "AirDragCoeff": 0.00028,
+        "ZeroRangeM": 50.0,
+        "Supersonic": true,
+        "MuzzleFlashIntensity": 1.0,
+        "SmokePerShot": 0.14
+      },
+      "DamageZones": {
+        "Head": 250.0,
+        "Torso": 115.0,
+        "UpperTorso": 115.0,
+        "LowerTorso": 100.0,
+        "Limb": 52.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 50.0, "Multiplier": 1.00 },
+        { "DistanceM": 75.0, "Multiplier": 0.90 },
+        { "DistanceM": 120.0, "Multiplier": 0.80 },
+        { "DistanceM": 200.0, "Multiplier": 0.65 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.2,
+        "Pitch": 1.8
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.2,
+        "Pitch": 1.8
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 11.0,
+        "ADS": 2.2
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 8.0,
+        "ADS": 1.8
+      },
+      "SpringStiffness": 144.0,
+      "SpringDamping": 16.2,
+      "DampingRatioZeta": 0.675,
+      "KickBackCm": 6.2,
+      "RecoilProfile": {
+        "RotSpringStiffness": 121.0,
+        "RotSpringDamping": 16.5,
+        "RotDampingRatioZeta": 0.75,
+        "PitchKickDeg": 4.8,
+        "YawKickMinDeg": -1.1,
+        "YawKickMaxDeg": 1.1,
+        "RollSnapMinDeg": -1.4,
+        "RollSnapMaxDeg": 1.4,
+        "CameraPunchPitchDeg": 2.6,
+        "CameraPunchRollDeg": 0.9,
+        "ADSMultiplier": 0.78,
+        "CrouchMultiplier": 0.82,
+        "ProneMultiplier": 0.62
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 30.0,
+        "NearMissImpulseAI": 32.0,
+        "WhizRadiusPlayerCm": 250.0,
+        "WhizRadiusAICm": 180.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 164.0,
+        "AIHearingRadiusM": 120.0,
+        "MuzzleFlashDetectMultiplier": 2.4
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_MosinM44/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_MosinM44/Fire",
+        "BoltCycle": "event:/Weapons/WPN_MosinM44/BoltCycle",
+        "ReloadEmpty": "event:/Weapons/WPN_MosinM44/Reload_StripperClip",
+        "ReloadTactical": "event:/Weapons/WPN_MosinM44/Reload_SingleRound",
+        "AmmoCheck": "event:/Weapons/WPN_MosinM44/AmmoCheck",
+        "DryFire": "event:/Weapons/WPN_MosinM44/DryFire",
+        "Equip": "event:/Weapons/WPN_MosinM44/Equip",
+        "ShellDrop": "event:/Weapons/Shared/CasingBounce_WetMudSandbag"
+      },
+      "CampaignSniperVariant": {
+        "VariantId": "WPN_MosinM9130_PU",
+        "DisplayName": "Mosin-Nagant M91/30 PU 3.5x Sniper Rifle",
+        "DisplayNameVI": "Sung ban tia Mosin-Nagant M91/30 kinh ngam PU 3.5x (Song Nam Rom 1954)",
+        "AssignedCampaignChapter": "Chapter 9 - Nam Rom River Sniper Duels (Le Quoc Bao)",
+        "TheaterScope": ["T3_DBP_APPROACH_AA_1954"],
+        "player_usable": true,
+        "vertical_slice_player_usable": false,
+        "Caliber": "7.62x54mmR",
+        "BarrelLengthMm": 730.0,
+        "MuzzleVelocityMPS": 865.0,
+        "OpticType": "PU_3.5x_SideMount_GermanPostReticle",
+        "OpticMagnification": 3.5,
+        "OpticFOVDeg": 4.5,
+        "EyeReliefCm": 7.2,
+        "EyeReliefVignetteStrength": 0.78,
+        "ScopeShadowParallaxScale": 1.35,
+        "WindDriftSensitivity": 0.42,
+        "BallisticsOverrides": {
+          "AirDragCoeff": 0.00024,
+          "ZeroRangeM": 150.0,
+          "MuzzleFlashIntensity": 0.72
+        },
+        "BoltCycleSec": 1.35,
+        "ReloadMode": "SingleRoundTopLoad_ScopeObstructsStripperClip",
+        "ReloadEmptySec": 4.35,
+        "ReloadPerRoundSec": 0.65,
+        "ADSTransitionSec": 0.34,
+        "DeadzoneADSDeg": {
+          "Yaw": 1.1,
+          "Pitch": 0.9
+        },
+        "RecoilOverrides": {
+          "SpringStiffness": 144.0,
+          "SpringDamping": 17.28,
+          "DampingRatioZeta": 0.72,
+          "KickBackCm": 5.2
+        },
+        "DiegeticOpticNotes": "Zero-HUD Bodycam long-range counter-sniping for Le Quoc Bao in Chapter 9 (Nam Rom valley). PU 3.5x optic renders true eye-relief dark vignette (0.78) and parallax scope shadow crescent (1.35) driven by chest-cam/free-aim offset; player reads environmental smoke/reeds for crosswind drift (0.42) and thumb-loads single 7.62x54mmR rounds under the receiver-mounted scope without stripper-clip clearance."
+      }
+    },
+    {
+      "WeaponId": "WPN_MAT49",
+      "DisplayName": "MAT-49 Submachine Gun",
+      "DisplayNameVI": "Tieu lien MAT-49 (chien loi pham)",
+      "WeaponCategory": "SubmachineGun",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": true,
+      "ai_usable": true,
+      "Faction": "FrenchUnion_CapturedPAVN",
+      "HistoricalEra": "1950-1954",
+      "Theaters": ["T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 2,
+      "Caliber": "9x19mm",
+      "FireModes": ["FullAuto"],
+      "OpenBolt": true,
+      "ChamberRoundSupported": false,
+      "MuzzleVelocityMPS": 390.0,
+      "RPM": 600,
+      "MinTimeBetweenShotsSec": 0.10,
+      "MagCapacity": 32,
+      "CarryReserveRounds": 128,
+      "FeedMechanism": "DetachableBox_32Rd",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 2.65,
+      "ReloadEmptySec": 2.65,
+      "ReloadTacticalSec": 2.15,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 1.20,
+      "DiegeticCheckAction": "TiltRight_UnhookStickMag30mm_InspectSideWitnessHoles",
+      "ChaosDestructionTag": "Chaos.Ballistic.SMG9mm.ThinWoodChip_PlasterDust",
+      "ADSTransitionSec": 0.18,
+      "WeaponWeightKg": 3.50,
+      "ObstructionPullbackCm": 56.0,
+      "PenetrationPower": 8.0,
+      "Ballistics": {
+        "AirDragCoeff": 0.00058,
+        "ZeroRangeM": 35.0,
+        "Supersonic": true,
+        "MuzzleFlashIntensity": 0.45,
+        "SmokePerShot": 0.05
+      },
+      "DamageZones": {
+        "Head": 140.0,
+        "Torso": 42.0,
+        "UpperTorso": 42.0,
+        "LowerTorso": 36.0,
+        "Limb": 24.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 20.0, "Multiplier": 1.00 },
+        { "DistanceM": 35.0, "Multiplier": 0.85 },
+        { "DistanceM": 60.0, "Multiplier": 0.65 },
+        { "DistanceM": 100.0, "Multiplier": 0.45 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.5,
+        "Pitch": 2.0
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.5,
+        "Pitch": 2.0
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 11.0,
+        "ADS": 2.5
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 8.0,
+        "ADS": 2.0
+      },
+      "SpringStiffness": 225.0,
+      "SpringDamping": 21.6,
+      "DampingRatioZeta": 0.72,
+      "KickBackCm": 1.9,
+      "RecoilProfile": {
+        "RotSpringStiffness": 196.0,
+        "RotSpringDamping": 22.4,
+        "RotDampingRatioZeta": 0.80,
+        "PitchKickDeg": 1.35,
+        "YawKickMinDeg": -0.75,
+        "YawKickMaxDeg": 0.85,
+        "RollSnapMinDeg": -0.85,
+        "RollSnapMaxDeg": 0.85,
+        "CameraPunchPitchDeg": 0.65,
+        "CameraPunchRollDeg": 0.35,
+        "ADSMultiplier": 0.80,
+        "CrouchMultiplier": 0.84,
+        "ProneMultiplier": 0.68
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 18.0,
+        "NearMissImpulseAI": 22.0,
+        "WhizRadiusPlayerCm": 250.0,
+        "WhizRadiusAICm": 180.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 154.0,
+        "AIHearingRadiusM": 85.0,
+        "MuzzleFlashDetectMultiplier": 1.6
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_MAT49/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_MAT49/Fire",
+        "ReloadEmpty": "event:/Weapons/WPN_MAT49/Reload",
+        "ReloadTactical": "event:/Weapons/WPN_MAT49/Reload",
+        "AmmoCheck": "event:/Weapons/WPN_MAT49/AmmoCheck",
+        "DryFire": "event:/Weapons/WPN_MAT49/DryFire",
+        "Equip": "event:/Weapons/WPN_MAT49/Equip",
+        "ShellDrop": "event:/Weapons/Shared/CasingBounce_WetMudSandbag"
+      }
+    },
+    {
+      "WeaponId": "WPN_PPSh41",
+      "DisplayName": "PPSh-41 Submachine Gun (71-Round Drum)",
+      "DisplayNameVI": "Tieu lien bang trong PPSh-41 (K-50/71 vien)",
+      "WeaponCategory": "SubmachineGun",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": true,
+      "ai_usable": true,
+      "Faction": "PAVN",
+      "HistoricalEra": "1951-1954",
+      "Theaters": ["T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 4,
+      "Caliber": "7.62x25mm",
+      "FireModes": ["FullAuto", "SemiAuto"],
+      "OpenBolt": true,
+      "ChamberRoundSupported": false,
+      "MuzzleVelocityMPS": 488.0,
+      "RPM": 900,
+      "MinTimeBetweenShotsSec": 0.0667,
+      "MagCapacity": 71,
+      "CarryReserveRounds": 142,
+      "FeedMechanism": "DetachableDrum_71Rd",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 4.40,
+      "ReloadEmptySec": 4.40,
+      "ReloadTacticalSec": 3.75,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 1.50,
+      "DiegeticCheckAction": "Heft71RdDrumWithLeftHand_EstimateCoilSpringWeight4Tiers",
+      "ChaosDestructionTag": "Chaos.Ballistic.SMGHighRPM.WoodShred_PlasterErode",
+      "ADSTransitionSec": 0.22,
+      "WeaponWeightKg": 5.45,
+      "ObstructionPullbackCm": 64.0,
+      "PenetrationPower": 11.0,
+      "Ballistics": {
+        "AirDragCoeff": 0.00046,
+        "ZeroRangeM": 40.0,
+        "Supersonic": true,
+        "MuzzleFlashIntensity": 0.72,
+        "SmokePerShot": 0.085
+      },
+      "DamageZones": {
+        "Head": 130.0,
+        "Torso": 36.0,
+        "UpperTorso": 36.0,
+        "LowerTorso": 32.0,
+        "Limb": 20.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 25.0, "Multiplier": 1.00 },
+        { "DistanceM": 45.0, "Multiplier": 0.85 },
+        { "DistanceM": 75.0, "Multiplier": 0.65 },
+        { "DistanceM": 110.0, "Multiplier": 0.45 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.5,
+        "Pitch": 2.0
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.5,
+        "Pitch": 2.0
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 11.0,
+        "ADS": 2.5
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 8.0,
+        "ADS": 2.0
+      },
+      "SpringStiffness": 256.0,
+      "SpringDamping": 24.0,
+      "DampingRatioZeta": 0.75,
+      "KickBackCm": 2.3,
+      "RecoilProfile": {
+        "RotSpringStiffness": 225.0,
+        "RotSpringDamping": 22.5,
+        "RotDampingRatioZeta": 0.75,
+        "PitchKickDeg": 1.65,
+        "YawKickMinDeg": -1.25,
+        "YawKickMaxDeg": 1.25,
+        "RollSnapMinDeg": -1.15,
+        "RollSnapMaxDeg": 1.15,
+        "CameraPunchPitchDeg": 0.85,
+        "CameraPunchRollDeg": 0.50,
+        "ADSMultiplier": 0.78,
+        "CrouchMultiplier": 0.82,
+        "ProneMultiplier": 0.64
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 22.0,
+        "NearMissImpulseAI": 25.0,
+        "WhizRadiusPlayerCm": 250.0,
+        "WhizRadiusAICm": 180.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 158.0,
+        "AIHearingRadiusM": 95.0,
+        "MuzzleFlashDetectMultiplier": 2.0
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_PPSh41/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_PPSh41/Fire",
+        "ReloadEmpty": "event:/Weapons/WPN_PPSh41/Reload_Drum71",
+        "ReloadTactical": "event:/Weapons/WPN_PPSh41/Reload_Drum71",
+        "AmmoCheck": "event:/Weapons/WPN_PPSh41/AmmoCheck",
+        "FireModeSwitch": "event:/Weapons/WPN_PPSh41/FireModeSwitch",
+        "DryFire": "event:/Weapons/WPN_PPSh41/DryFire",
+        "Equip": "event:/Weapons/WPN_PPSh41/Equip",
+        "ShellDrop": "event:/Weapons/Shared/CasingBounce_WetMudSandbag"
+      }
+    },
+    {
+      "WeaponId": "WPN_OF37_ThuPhao",
+      "DisplayName": "OF-37 Offensive Grenade / Thu Phao Charge",
+      "DisplayNameVI": "Luu dan OF-37 / Thu phao cong don",
+      "WeaponCategory": "ThrownExplosive",
+      "IsFirearm": false,
+      "player_usable": true,
+      "vertical_slice_player_usable": true,
+      "ai_usable": true,
+      "Faction": "Both_PAVN_FrenchUnion",
+      "HistoricalEra": "1946-1954",
+      "Theaters": ["T1_HANOI_1946", "T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 1,
+      "Caliber": "HE_TNT_Blast",
+      "FireModes": ["ThrownOverhand", "ThrownUnderhand"],
+      "OpenBolt": false,
+      "ChamberRoundSupported": false,
+      "MuzzleVelocityMPS": 0.0,
+      "ThrowVelocityMPS": 18.5,
+      "UnderhandThrowVelocityMPS": 10.5,
+      "ThrowRangeM": {
+        "min": 18.0,
+        "max": 25.0
+      },
+      "RPM": 0,
+      "MinTimeBetweenShotsSec": 1.80,
+      "MagCapacity": 2,
+      "CarryReserveRounds": 0,
+      "FeedMechanism": "HandThrown_PullFuse",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 1.15,
+      "ReloadEmptySec": 1.15,
+      "ReloadTacticalSec": 1.15,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 0.90,
+      "DiegeticCheckAction": "GlanceDownLeftCanvasPouch_CountRemainingGrenades",
+      "ChaosDestructionTag": "Chaos.Explosive.HEFrag.SandbagSlump_TimberFracture_PlasterBlowout",
+      "ADSTransitionSec": 0.20,
+      "WeaponWeightKg": 0.26,
+      "ObstructionPullbackCm": 35.0,
+      "PenetrationPower": 0.0,
+      "ExplosiveProfile": {
+        "FuseDelayMinSec": 3.5,
+        "FuseDelayMaxSec": 4.5,
+        "FuseDefaultSec": 4.0,
+        "YieldKgTNT": 0.14,
+        "LethalBlastRadiusCm": 380.0,
+        "InjuryBlastRadiusCm": 750.0,
+        "TinnitusTriggerRadiusCm": 800.0,
+        "AIScatterDetectRadiusCm": 600.0,
+        "CameraShockwavePunchDeg": 7.5,
+        "LensMudSplashRadiusCm": 650.0,
+        "IndoorOverpressureMultiplier": 1.45
+      },
+      "DamageZones": {
+        "Head": 220.0,
+        "Torso": 220.0,
+        "UpperTorso": 220.0,
+        "LowerTorso": 220.0,
+        "Limb": 150.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 3.8, "Multiplier": 0.55 },
+        { "DistanceM": 6.0, "Multiplier": 0.25 },
+        { "DistanceM": 7.5, "Multiplier": 0.10 },
+        { "DistanceM": 8.0, "Multiplier": 0.00 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.5,
+        "Pitch": 2.0
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.5,
+        "Pitch": 2.0
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 11.0,
+        "ADS": 2.5
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 8.0,
+        "ADS": 2.0
+      },
+      "SpringStiffness": 100.0,
+      "SpringDamping": 17.0,
+      "DampingRatioZeta": 0.85,
+      "KickBackCm": 1.2,
+      "RecoilProfile": {
+        "RotSpringStiffness": 100.0,
+        "RotSpringDamping": 17.0,
+        "RotDampingRatioZeta": 0.85,
+        "PitchKickDeg": 2.5,
+        "YawKickMinDeg": -0.6,
+        "YawKickMaxDeg": 0.6,
+        "RollSnapMinDeg": -1.2,
+        "RollSnapMaxDeg": 1.2,
+        "CameraPunchPitchDeg": 1.1,
+        "CameraPunchRollDeg": 0.6,
+        "ADSMultiplier": 0.85,
+        "CrouchMultiplier": 0.90,
+        "ProneMultiplier": 0.75
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 85.0,
+        "NearMissImpulseAI": 100.0,
+        "WhizRadiusPlayerCm": 800.0,
+        "WhizRadiusAICm": 800.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 178.0,
+        "AIHearingRadiusM": 160.0,
+        "MuzzleFlashDetectMultiplier": 3.0
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_OF37_ThuPhao/Detonate",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_OF37_ThuPhao/Detonate",
+        "PinPull": "event:/Weapons/WPN_OF37_ThuPhao/PinPull_FuzeLoop",
+        "Bounce": "event:/Weapons/WPN_OF37_ThuPhao/Bounce_Impact",
+        "AmmoCheck": "event:/Weapons/WPN_OF37_ThuPhao/AmmoCheck",
+        "Detonate": "event:/Weapons/WPN_OF37_ThuPhao/Detonate",
+        "TinnitusSnapshot": "snapshot:/Audio/Tinnitus_Authentic",
+        "TinnitusSafeSnapshot": "snapshot:/Audio/Tinnitus_SafeMuffled"
+      }
+    },
+    {
+      "WeaponId": "WPN_MAS36",
+      "DisplayName": "MAS-36 Bolt-Action Rifle",
+      "DisplayNameVI": "Sung truong MAS-36 (Phap & chien loi pham 1946-1954)",
+      "WeaponCategory": "BoltActionRifle",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "AssignedAIRoles": ["FR-01", "FrenchSentinel", "PillboxMarksman"],
+      "Year1ScopeNote": "Enemy-only in Year-1 Hill A1 Vertical Slice (weapons-1954-hill-a1.json); unlocked as player-captured primary rifle in Full Campaign Theaters 1-2 (1946 Hanoi / 1950 Dong Khe).",
+      "Faction": "FrenchUnion_CapturedPAVN",
+      "HistoricalEra": "1946-1954",
+      "Theaters": ["T1_HANOI_1946", "T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 1,
+      "Caliber": "7.5x54mm",
+      "FireModes": ["BoltAction"],
+      "OpenBolt": false,
+      "ChamberRoundSupported": true,
+      "MuzzleVelocityMPS": 820.0,
+      "RPM": 22,
+      "MinTimeBetweenShotsSec": 1.15,
+      "MagCapacity": 5,
+      "CarryReserveRounds": 45,
+      "FeedMechanism": "InternalBox_5RdStripperClip",
+      "BoltCycleSec": 1.15,
+      "ReloadSec": 3.45,
+      "ReloadEmptySec": 3.45,
+      "ReloadTacticalSec": 1.95,
+      "ReloadPerRoundSec": 0.50,
+      "ReloadOpenCloseOverheadSec": 0.95,
+      "DiegeticAmmoCheckSec": 1.30,
+      "DiegeticCheckAction": "TiltReceiver35Deg_CrackDogLegBolt25mm_CountBrassIn5RdInternalBox",
+      "ChaosDestructionTag": "Chaos.Ballistic.RifleHeavy.WoodTimberSplinter_BrickChip",
+      "ADSTransitionSec": 0.23,
+      "WeaponWeightKg": 3.72,
+      "ObstructionPullbackCm": 76.0,
+      "PenetrationPower": 25.0,
+      "Ballistics": {
+        "AirDragCoeff": 0.00027,
+        "ZeroRangeM": 50.0,
+        "Supersonic": true,
+        "MuzzleFlashIntensity": 0.85,
+        "SmokePerShot": 0.12
+      },
+      "DamageZones": {
+        "Head": 240.0,
+        "Torso": 115.0,
+        "UpperTorso": 115.0,
+        "LowerTorso": 100.0,
+        "Limb": 50.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 50.0, "Multiplier": 1.00 },
+        { "DistanceM": 75.0, "Multiplier": 0.92 },
+        { "DistanceM": 120.0, "Multiplier": 0.82 },
+        { "DistanceM": 200.0, "Multiplier": 0.68 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.2,
+        "Pitch": 1.8
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.2,
+        "Pitch": 1.8
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 11.0,
+        "ADS": 2.2
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 8.0,
+        "ADS": 1.8
+      },
+      "SpringStiffness": 144.0,
+      "SpringDamping": 17.4,
+      "DampingRatioZeta": 0.725,
+      "KickBackCm": 5.4,
+      "RecoilProfile": {
+        "RotSpringStiffness": 121.0,
+        "RotSpringDamping": 17.6,
+        "RotDampingRatioZeta": 0.80,
+        "PitchKickDeg": 4.3,
+        "YawKickMinDeg": -0.9,
+        "YawKickMaxDeg": 0.9,
+        "RollSnapMinDeg": -1.1,
+        "RollSnapMaxDeg": 1.1,
+        "CameraPunchPitchDeg": 2.2,
+        "CameraPunchRollDeg": 0.75,
+        "ADSMultiplier": 0.78,
+        "CrouchMultiplier": 0.82,
+        "ProneMultiplier": 0.62
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 28.0,
+        "NearMissImpulseAI": 30.0,
+        "WhizRadiusPlayerCm": 250.0,
+        "WhizRadiusAICm": 180.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 162.0,
+        "AIHearingRadiusM": 115.0,
+        "MuzzleFlashDetectMultiplier": 2.2
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_MAS36/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_MAS36/Fire",
+        "BoltCycle": "event:/Weapons/WPN_MAS36/BoltCycle",
+        "ReloadEmpty": "event:/Weapons/WPN_MAS36/Reload_Clip",
+        "ReloadTactical": "event:/Weapons/WPN_MAS36/Reload_Clip",
+        "AmmoCheck": "event:/Weapons/WPN_MAS36/AmmoCheck",
+        "DryFire": "event:/Weapons/WPN_MAS36/DryFire",
+        "ShellDrop": "event:/Weapons/Shared/CasingBounce_WetMudSandbag"
+      }
+    },
+    {
+      "WeaponId": "WPN_StenMkII",
+      "DisplayName": "Sten Mk II Submachine Gun",
+      "DisplayNameVI": "Tieu lien Sten Mk II (Tu Ve Thanh Ha Noi 1946)",
+      "WeaponCategory": "SubmachineGun",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "Faction": "VietMinh_FrenchUnion",
+      "HistoricalEra": "1946-1950",
+      "Theaters": ["T1_HANOI_1946", "T2_DONGKHE_1950"],
+      "UnlockAct": 1,
+      "Caliber": "9x19mm",
+      "FireModes": ["FullAuto", "SemiAuto"],
+      "OpenBolt": true,
+      "ChamberRoundSupported": false,
+      "MuzzleVelocityMPS": 365.0,
+      "RPM": 500,
+      "MinTimeBetweenShotsSec": 0.12,
+      "MagCapacity": 32,
+      "CarryReserveRounds": 128,
+      "FeedMechanism": "SideMountedDetachableBox_32Rd",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 2.85,
+      "ReloadEmptySec": 2.85,
+      "ReloadTacticalSec": 2.25,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 1.25,
+      "DiegeticCheckAction": "CantReceiverClockwise_UnlatchLeftSideMag30mm_InspectWitnessSlots",
+      "ChaosDestructionTag": "Chaos.Ballistic.SMG9mm.ColonialPlasterChip_ShutterSplinter",
+      "ADSTransitionSec": 0.19,
+      "WeaponWeightKg": 3.20,
+      "ObstructionPullbackCm": 58.0,
+      "PenetrationPower": 7.5,
+      "Ballistics": {
+        "AirDragCoeff": 0.00060,
+        "ZeroRangeM": 30.0,
+        "Supersonic": true,
+        "MuzzleFlashIntensity": 0.42,
+        "SmokePerShot": 0.055
+      },
+      "DamageZones": {
+        "Head": 135.0,
+        "Torso": 40.0,
+        "UpperTorso": 40.0,
+        "LowerTorso": 34.0,
+        "Limb": 22.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 18.0, "Multiplier": 1.00 },
+        { "DistanceM": 32.0, "Multiplier": 0.84 },
+        { "DistanceM": 55.0, "Multiplier": 0.62 },
+        { "DistanceM": 90.0, "Multiplier": 0.42 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.5,
+        "Pitch": 2.0
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 11.0,
+        "Pitch": 8.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.5,
+        "Pitch": 2.0
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 11.0,
+        "ADS": 2.5
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 8.0,
+        "ADS": 2.0
+      },
+      "SpringStiffness": 196.0,
+      "SpringDamping": 20.3,
+      "DampingRatioZeta": 0.725,
+      "KickBackCm": 2.0,
+      "RecoilProfile": {
+        "RotSpringStiffness": 169.0,
+        "RotSpringDamping": 20.8,
+        "RotDampingRatioZeta": 0.80,
+        "PitchKickDeg": 1.40,
+        "YawKickMinDeg": -1.05,
+        "YawKickMaxDeg": 0.70,
+        "RollSnapMinDeg": -1.10,
+        "RollSnapMaxDeg": 0.80,
+        "CameraPunchPitchDeg": 0.68,
+        "CameraPunchRollDeg": 0.40,
+        "ADSMultiplier": 0.82,
+        "CrouchMultiplier": 0.85,
+        "ProneMultiplier": 0.70
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 17.0,
+        "NearMissImpulseAI": 20.0,
+        "WhizRadiusPlayerCm": 250.0,
+        "WhizRadiusAICm": 180.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 153.0,
+        "AIHearingRadiusM": 82.0,
+        "MuzzleFlashDetectMultiplier": 1.5
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_StenMkII/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_StenMkII/Fire",
+        "ReloadEmpty": "event:/Weapons/WPN_StenMkII/ReloadEmpty",
+        "ReloadTactical": "event:/Weapons/WPN_StenMkII/ReloadTactical",
+        "AmmoCheck": "event:/Weapons/WPN_StenMkII/AmmoCheck",
+        "FireModeSwitch": "event:/Weapons/WPN_StenMkII/FireModeSwitch",
+        "DryFire": "event:/Weapons/WPN_StenMkII/DryFire",
+        "Equip": "event:/Weapons/WPN_StenMkII/Equip",
+        "ShellDrop": "event:/Weapons/Shared/CasingBounce_ColonialBrick"
+      }
+    },
+    {
+      "WeaponId": "WPN_FM2429_LMG",
+      "DisplayName": "MAC M1924/29 Light Machine Gun (FM 24/29)",
+      "DisplayNameVI": "Trung lien Phap FM 24/29 (MAC M1924/29)",
+      "WeaponCategory": "LightMachineGun",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "AssignedAIRoles": ["FrenchLMGGunner", "BarricadeSuppressor", "PAVNHeavySupport"],
+      "Faction": "FrenchUnion_CapturedPAVN",
+      "HistoricalEra": "1946-1954",
+      "Theaters": ["T1_HANOI_1946", "T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 2,
+      "Caliber": "7.5x54mm",
+      "FireModes": ["FullAuto", "SemiAuto"],
+      "OpenBolt": true,
+      "ChamberRoundSupported": false,
+      "MuzzleVelocityMPS": 820.0,
+      "RPM": 500,
+      "MinTimeBetweenShotsSec": 0.12,
+      "MagCapacity": 25,
+      "CarryReserveRounds": 150,
+      "FeedMechanism": "TopMountedDetachableBox_25Rd",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 4.10,
+      "ReloadEmptySec": 4.10,
+      "ReloadTacticalSec": 3.30,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 1.55,
+      "DiegeticCheckAction": "TiltLMGLeft_PullTopMounted25RdMag35mm_InspectWitnessSlot",
+      "ChaosDestructionTag": "Chaos.Ballistic.LMG75mm.BarricadeTimberShred_BrickSpallBurst",
+      "ADSTransitionSec": 0.34,
+      "WeaponWeightKg": 9.10,
+      "ObstructionPullbackCm": 86.0,
+      "PenetrationPower": 26.0,
+      "BipodSupported": true,
+      "Ballistics": {
+        "AirDragCoeff": 0.00027,
+        "ZeroRangeM": 75.0,
+        "Supersonic": true,
+        "MuzzleFlashIntensity": 0.92,
+        "SmokePerShot": 0.11
+      },
+      "DamageZones": {
+        "Head": 240.0,
+        "Torso": 110.0,
+        "UpperTorso": 110.0,
+        "LowerTorso": 96.0,
+        "Limb": 50.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 60.0, "Multiplier": 1.00 },
+        { "DistanceM": 100.0, "Multiplier": 0.92 },
+        { "DistanceM": 160.0, "Multiplier": 0.80 },
+        { "DistanceM": 250.0, "Multiplier": 0.65 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 12.5,
+        "Pitch": 9.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.4,
+        "Pitch": 1.9
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 12.5,
+        "Pitch": 9.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.4,
+        "Pitch": 1.9
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 12.5,
+        "ADS": 2.4
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 9.0,
+        "ADS": 1.9
+      },
+      "SpringStiffness": 121.0,
+      "SpringDamping": 18.7,
+      "DampingRatioZeta": 0.85,
+      "KickBackCm": 4.4,
+      "RecoilProfile": {
+        "RotSpringStiffness": 100.0,
+        "RotSpringDamping": 16.4,
+        "RotDampingRatioZeta": 0.82,
+        "PitchKickDeg": 2.35,
+        "YawKickMinDeg": -1.30,
+        "YawKickMaxDeg": 1.30,
+        "RollSnapMinDeg": -1.10,
+        "RollSnapMaxDeg": 1.10,
+        "CameraPunchPitchDeg": 1.45,
+        "CameraPunchRollDeg": 0.65,
+        "ADSMultiplier": 0.76,
+        "CrouchMultiplier": 0.72,
+        "ProneMultiplier": 0.45,
+        "BipodDeployedMultiplier": 0.40
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 34.0,
+        "NearMissImpulseAI": 38.0,
+        "WhizRadiusPlayerCm": 280.0,
+        "WhizRadiusAICm": 220.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 165.0,
+        "AIHearingRadiusM": 135.0,
+        "MuzzleFlashDetectMultiplier": 2.5
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_FM2429_LMG/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_FM2429_LMG/Fire",
+        "ReloadEmpty": "event:/Weapons/WPN_FM2429_LMG/ReloadEmpty",
+        "ReloadTactical": "event:/Weapons/WPN_FM2429_LMG/ReloadTactical",
+        "AmmoCheck": "event:/Weapons/WPN_FM2429_LMG/AmmoCheck",
+        "BipodDeploy": "event:/Weapons/WPN_FM2429_LMG/BipodDeploy",
+        "DryFire": "event:/Weapons/WPN_FM2429_LMG/DryFire",
+        "Equip": "event:/Weapons/WPN_FM2429_LMG/Equip",
+        "ShellDrop": "event:/Weapons/Shared/CasingBounce_Wood"
+      }
+    },
+    {
+      "WeaponId": "WPN_M1Carbine",
+      "DisplayName": "M1 Carbine (.30 Carbine)",
+      "DisplayNameVI": "Sung cac-bin M1 (chien loi pham 1950-1954)",
+      "WeaponCategory": "SemiAutoCarbine",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "Faction": "FrenchUnion_CapturedPAVN",
+      "HistoricalEra": "1950-1954",
+      "Theaters": ["T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 2,
+      "Caliber": "7.62x33mm",
+      "FireModes": ["SemiAuto"],
+      "OpenBolt": false,
+      "ChamberRoundSupported": true,
+      "MuzzleVelocityMPS": 607.0,
+      "RPM": 360,
+      "MinTimeBetweenShotsSec": 0.1667,
+      "MagCapacity": 15,
+      "CarryReserveRounds": 90,
+      "FeedMechanism": "DetachableBox_15Rd",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 2.45,
+      "ReloadEmptySec": 2.45,
+      "ReloadTacticalSec": 1.85,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 1.10,
+      "DiegeticCheckAction": "TiltReceiver_PressMagCatchDrop15RdBox30mm_PeekBrassStack",
+      "ChaosDestructionTag": "Chaos.Ballistic.Carbine30.WoodSplinter_PlasterChip",
+      "ADSTransitionSec": 0.16,
+      "WeaponWeightKg": 2.48,
+      "ObstructionPullbackCm": 62.0,
+      "PenetrationPower": 14.0,
+      "Ballistics": {
+        "AirDragCoeff": 0.00042,
+        "ZeroRangeM": 50.0,
+        "Supersonic": true,
+        "MuzzleFlashIntensity": 0.55,
+        "SmokePerShot": 0.065
+      },
+      "DamageZones": {
+        "Head": 165.0,
+        "Torso": 58.0,
+        "UpperTorso": 58.0,
+        "LowerTorso": 50.0,
+        "Limb": 30.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 35.0, "Multiplier": 1.00 },
+        { "DistanceM": 65.0, "Multiplier": 0.85 },
+        { "DistanceM": 100.0, "Multiplier": 0.68 },
+        { "DistanceM": 150.0, "Multiplier": 0.50 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 10.5,
+        "Pitch": 7.5
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.2,
+        "Pitch": 1.8
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 10.5,
+        "Pitch": 7.5
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.2,
+        "Pitch": 1.8
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 10.5,
+        "ADS": 2.2
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 7.5,
+        "ADS": 1.8
+      },
+      "SpringStiffness": 225.0,
+      "SpringDamping": 23.4,
+      "DampingRatioZeta": 0.78,
+      "KickBackCm": 2.4,
+      "RecoilProfile": {
+        "RotSpringStiffness": 196.0,
+        "RotSpringDamping": 21.84,
+        "RotDampingRatioZeta": 0.78,
+        "PitchKickDeg": 1.75,
+        "YawKickMinDeg": -0.65,
+        "YawKickMaxDeg": 0.65,
+        "RollSnapMinDeg": -0.70,
+        "RollSnapMaxDeg": 0.70,
+        "CameraPunchPitchDeg": 0.90,
+        "CameraPunchRollDeg": 0.35,
+        "ADSMultiplier": 0.76,
+        "CrouchMultiplier": 0.80,
+        "ProneMultiplier": 0.62
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 22.0,
+        "NearMissImpulseAI": 24.0,
+        "WhizRadiusPlayerCm": 250.0,
+        "WhizRadiusAICm": 180.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 156.0,
+        "AIHearingRadiusM": 95.0,
+        "MuzzleFlashDetectMultiplier": 1.75
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_M1Carbine/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_M1Carbine/Fire",
+        "ReloadEmpty": "event:/Weapons/WPN_M1Carbine/ReloadEmpty",
+        "ReloadTactical": "event:/Weapons/WPN_M1Carbine/ReloadTactical",
+        "AmmoCheck": "event:/Weapons/WPN_M1Carbine/AmmoCheck",
+        "DryFire": "event:/Weapons/WPN_M1Carbine/DryFire",
+        "Equip": "event:/Weapons/WPN_M1Carbine/Equip",
+        "ShellDrop": "event:/Weapons/Shared/CasingBounce_Wood"
+      }
+    },
+    {
+      "WeaponId": "WPN_RubyPistol",
+      "DisplayName": "Ruby M1915 Service Pistol (7.65mm)",
+      "DisplayNameVI": "Sung luc Ruby 7.65mm (Vu khi phu si quan & Tu Ve)",
+      "WeaponCategory": "PistolSidearm",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "Faction": "Both_PAVN_FrenchUnion",
+      "HistoricalEra": "1946-1954",
+      "Theaters": ["T1_HANOI_1946", "T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 1,
+      "Caliber": "7.65x17mm",
+      "FireModes": ["SemiAuto"],
+      "OpenBolt": false,
+      "ChamberRoundSupported": true,
+      "MuzzleVelocityMPS": 305.0,
+      "RPM": 320,
+      "MinTimeBetweenShotsSec": 0.1875,
+      "MagCapacity": 9,
+      "CarryReserveRounds": 36,
+      "FeedMechanism": "HeelReleaseDetachableBox_9Rd",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 2.35,
+      "ReloadEmptySec": 2.35,
+      "ReloadTacticalSec": 1.80,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 1.05,
+      "DiegeticCheckAction": "PressSlideBack10mm_ChamberBrassCheck_AndThumbHeelMagWitnessSlots",
+      "ChaosDestructionTag": "Chaos.Ballistic.Pistol32ACP.LightPlasterDust_GlassShatter",
+      "ADSTransitionSec": 0.14,
+      "WeaponWeightKg": 0.85,
+      "ObstructionPullbackCm": 32.0,
+      "PenetrationPower": 4.0,
+      "Ballistics": {
+        "AirDragCoeff": 0.00072,
+        "ZeroRangeM": 20.0,
+        "Supersonic": false,
+        "MuzzleFlashIntensity": 0.30,
+        "SmokePerShot": 0.035
+      },
+      "DamageZones": {
+        "Head": 115.0,
+        "Torso": 34.0,
+        "UpperTorso": 34.0,
+        "LowerTorso": 28.0,
+        "Limb": 18.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 15.0, "Multiplier": 1.00 },
+        { "DistanceM": 30.0, "Multiplier": 0.78 },
+        { "DistanceM": 50.0, "Multiplier": 0.55 },
+        { "DistanceM": 75.0, "Multiplier": 0.35 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 9.5,
+        "Pitch": 7.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.4,
+        "Pitch": 1.9
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 9.5,
+        "Pitch": 7.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.4,
+        "Pitch": 1.9
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 9.5,
+        "ADS": 2.4
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 7.0,
+        "ADS": 1.9
+      },
+      "SpringStiffness": 256.0,
+      "SpringDamping": 25.6,
+      "DampingRatioZeta": 0.80,
+      "KickBackCm": 1.4,
+      "RecoilProfile": {
+        "RotSpringStiffness": 225.0,
+        "RotSpringDamping": 24.0,
+        "RotDampingRatioZeta": 0.80,
+        "PitchKickDeg": 2.10,
+        "YawKickMinDeg": -0.75,
+        "YawKickMaxDeg": 0.75,
+        "RollSnapMinDeg": -0.90,
+        "RollSnapMaxDeg": 0.90,
+        "CameraPunchPitchDeg": 0.60,
+        "CameraPunchRollDeg": 0.30,
+        "ADSMultiplier": 0.82,
+        "CrouchMultiplier": 0.88,
+        "ProneMultiplier": 0.75
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 12.0,
+        "NearMissImpulseAI": 14.0,
+        "WhizRadiusPlayerCm": 200.0,
+        "WhizRadiusAICm": 150.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 148.0,
+        "AIHearingRadiusM": 65.0,
+        "MuzzleFlashDetectMultiplier": 1.3
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_RubyPistol/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_RubyPistol/Fire",
+        "ReloadEmpty": "event:/Weapons/WPN_RubyPistol/ReloadEmpty",
+        "ReloadTactical": "event:/Weapons/WPN_RubyPistol/ReloadTactical",
+        "AmmoCheck": "event:/Weapons/WPN_RubyPistol/AmmoCheck",
+        "DryFire": "event:/Weapons/WPN_RubyPistol/DryFire",
+        "Equip": "event:/Weapons/WPN_RubyPistol/Equip",
+        "ShellDrop": "event:/Weapons/Shared/CasingBounce_ColonialBrick"
+      }
+    },
+    {
+      "WeaponId": "WPN_BomBaCang",
+      "DisplayName": "Bom Ba Cang (1946 Anti-Armor Lunge Mine)",
+      "DisplayNameVI": "Bom ba cang chong tang (Quyet Tu Quan Ha Noi 1946)",
+      "WeaponCategory": "AntiArmorLungeMine",
+      "IsFirearm": false,
+      "IsExplosiveOrdnance": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": false,
+      "Faction": "VietMinh_TuVeThanh",
+      "HistoricalEra": "1946-1947",
+      "Theaters": ["T1_HANOI_1946"],
+      "UnlockAct": 3,
+      "Caliber": "HEAT_ShapedCharge",
+      "FireModes": ["ContactThrustDetonate"],
+      "OpenBolt": false,
+      "ChamberRoundSupported": false,
+      "MuzzleVelocityMPS": 0.0,
+      "ChargeThrustVelocityMPS": 5.8,
+      "RPM": 0,
+      "MinTimeBetweenShotsSec": 0.0,
+      "MagCapacity": 1,
+      "CarryReserveRounds": 0,
+      "FeedMechanism": "SingleUse_150cmHardwoodPole_3ProngContactFuze",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 1.60,
+      "ReloadEmptySec": 1.60,
+      "ReloadTacticalSec": 1.60,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 1.15,
+      "DiegeticCheckAction": "InspectThreeSteelContactProngs_VerifySafetyPinAndDetonatorCap",
+      "ChaosDestructionTag": "Chaos.Explosive.HEATShapedCharge.ArmorHullBreach_ColonialWallCollapse",
+      "ADSTransitionSec": 0.28,
+      "WeaponWeightKg": 5.80,
+      "ObstructionPullbackCm": 150.0,
+      "PenetrationPower": 15.0,
+      "ArmorPenetrationRHA_Cm": 15.0,
+      "ExplosiveProfile": {
+        "FuseDelayMinSec": 0.0,
+        "FuseDelayMaxSec": 0.0,
+        "FuseDefaultSec": 0.0,
+        "YieldKgTNT": 3.00,
+        "ShapedChargeJetVelocityMPS": 6800.0,
+        "LethalBlastRadiusCm": 420.0,
+        "InjuryBlastRadiusCm": 850.0,
+        "TinnitusTriggerRadiusCm": 1200.0,
+        "AIScatterDetectRadiusCm": 700.0,
+        "CameraShockwavePunchDeg": 11.5,
+        "LensMudSplashRadiusCm": 900.0,
+        "IndoorOverpressureMultiplier": 1.60,
+        "AntiArmorDirectDamage": 1500.0,
+        "SelfBlastSurvivalRequiresBraceOrRelease": true
+      },
+      "DamageZones": {
+        "Head": 1200.0,
+        "Torso": 1200.0,
+        "UpperTorso": 1200.0,
+        "LowerTorso": 1200.0,
+        "Limb": 900.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 4.2, "Multiplier": 0.50 },
+        { "DistanceM": 6.5, "Multiplier": 0.22 },
+        { "DistanceM": 8.5, "Multiplier": 0.08 },
+        { "DistanceM": 9.5, "Multiplier": 0.00 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 12.0,
+        "Pitch": 8.5
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 3.0,
+        "Pitch": 2.2
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 12.0,
+        "Pitch": 8.5
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 3.0,
+        "Pitch": 2.2
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 12.0,
+        "ADS": 3.0
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 8.5,
+        "ADS": 2.2
+      },
+      "SpringStiffness": 100.0,
+      "SpringDamping": 19.0,
+      "DampingRatioZeta": 0.95,
+      "KickBackCm": 8.5,
+      "RecoilProfile": {
+        "RotSpringStiffness": 81.0,
+        "RotSpringDamping": 16.2,
+        "RotDampingRatioZeta": 0.90,
+        "PitchKickDeg": 6.5,
+        "YawKickMinDeg": -2.0,
+        "YawKickMaxDeg": 2.0,
+        "RollSnapMinDeg": -3.5,
+        "RollSnapMaxDeg": 3.5,
+        "CameraPunchPitchDeg": 5.5,
+        "CameraPunchRollDeg": 2.8,
+        "ADSMultiplier": 0.90,
+        "CrouchMultiplier": 0.95,
+        "ProneMultiplier": 1.00
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 100.0,
+        "NearMissImpulseAI": 100.0,
+        "WhizRadiusPlayerCm": 1200.0,
+        "WhizRadiusAICm": 1200.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 188.0,
+        "AIHearingRadiusM": 220.0,
+        "MuzzleFlashDetectMultiplier": 3.5
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_BomBaCang/Detonate",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_BomBaCang/Detonate",
+        "PinPull": "event:/Weapons/WPN_BomBaCang/SafetyPinPull",
+        "ProngImpact": "event:/Weapons/WPN_BomBaCang/ProngSteelImpact",
+        "AmmoCheck": "event:/Weapons/WPN_BomBaCang/InspectProngs",
+        "Detonate": "event:/Weapons/WPN_BomBaCang/Detonate",
+        "TinnitusSnapshot": "snapshot:/Audio/Tinnitus_Authentic",
+        "TinnitusSafeSnapshot": "snapshot:/Audio/Tinnitus_SafeMuffled"
+      }
+    },
+    {
+      "WeaponId": "WPN_BangaloreTorpedo",
+      "DisplayName": "Bangalore Torpedo (Boc Pha Ong Wire & Barricade Breacher)",
+      "DisplayNameVI": "Boc pha ong (Pha rao thep gai & chien luy 1950-1954)",
+      "WeaponCategory": "BreachingCharge",
+      "IsFirearm": false,
+      "IsExplosiveOrdnance": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "AssignedAIRoles": ["PAVNSapperBreacher"],
+      "Faction": "PAVN",
+      "HistoricalEra": "1950-1954",
+      "Theaters": ["T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "UnlockAct": 1,
+      "Caliber": "HE_Bangalore_Breach",
+      "FireModes": ["SlidePlaceAndPullFuse"],
+      "OpenBolt": false,
+      "ChamberRoundSupported": false,
+      "MuzzleVelocityMPS": 0.0,
+      "PlacementSlideVelocityMPS": 3.5,
+      "RPM": 0,
+      "MinTimeBetweenShotsSec": 3.20,
+      "MagCapacity": 1,
+      "CarryReserveRounds": 1,
+      "FeedMechanism": "TubeCharge_150cm_PullCord6sFuze",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 2.80,
+      "ReloadEmptySec": 2.80,
+      "ReloadTacticalSec": 2.80,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 1.10,
+      "DiegeticCheckAction": "TiltTube_VerifyPullCordIgniterSealAndCheckSlingBackupTube",
+      "ChaosDestructionTag": "Chaos.Explosive.BangaloreBreach.BarbedWireShred_BarricadeObliterate",
+      "ADSTransitionSec": 0.25,
+      "WeaponWeightKg": 6.20,
+      "ObstructionPullbackCm": 140.0,
+      "PenetrationPower": 45.0,
+      "ExplosiveProfile": {
+        "FuseDelayMinSec": 5.5,
+        "FuseDelayMaxSec": 6.5,
+        "FuseDefaultSec": 6.0,
+        "YieldKgTNT": 4.80,
+        "LethalBlastRadiusCm": 550.0,
+        "InjuryBlastRadiusCm": 1100.0,
+        "TinnitusTriggerRadiusCm": 1400.0,
+        "AIScatterDetectRadiusCm": 900.0,
+        "BarbedWireClearRadiusCm": 350.0,
+        "BarricadeBreachRadiusCm": 320.0,
+        "CameraShockwavePunchDeg": 10.0,
+        "LensMudSplashRadiusCm": 1050.0,
+        "IndoorOverpressureMultiplier": 1.55
+      },
+      "DamageZones": {
+        "Head": 650.0,
+        "Torso": 650.0,
+        "UpperTorso": 650.0,
+        "LowerTorso": 650.0,
+        "Limb": 480.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 5.5, "Multiplier": 0.50 },
+        { "DistanceM": 8.5, "Multiplier": 0.22 },
+        { "DistanceM": 11.0, "Multiplier": 0.08 },
+        { "DistanceM": 12.5, "Multiplier": 0.00 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 12.0,
+        "Pitch": 8.5
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 2.8,
+        "Pitch": 2.2
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 12.0,
+        "Pitch": 8.5
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 2.8,
+        "Pitch": 2.2
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 12.0,
+        "ADS": 2.8
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 8.5,
+        "ADS": 2.2
+      },
+      "SpringStiffness": 100.0,
+      "SpringDamping": 18.4,
+      "DampingRatioZeta": 0.92,
+      "KickBackCm": 2.8,
+      "RecoilProfile": {
+        "RotSpringStiffness": 81.0,
+        "RotSpringDamping": 16.56,
+        "RotDampingRatioZeta": 0.92,
+        "PitchKickDeg": 3.0,
+        "YawKickMinDeg": -0.8,
+        "YawKickMaxDeg": 0.8,
+        "RollSnapMinDeg": -1.4,
+        "RollSnapMaxDeg": 1.4,
+        "CameraPunchPitchDeg": 1.5,
+        "CameraPunchRollDeg": 0.7,
+        "ADSMultiplier": 0.85,
+        "CrouchMultiplier": 0.90,
+        "ProneMultiplier": 0.80
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 100.0,
+        "NearMissImpulseAI": 100.0,
+        "WhizRadiusPlayerCm": 1400.0,
+        "WhizRadiusAICm": 1400.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 190.0,
+        "AIHearingRadiusM": 250.0,
+        "MuzzleFlashDetectMultiplier": 3.5
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_BangaloreTorpedo/Detonate",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_BangaloreTorpedo/Detonate",
+        "PlaceSlide": "event:/Weapons/WPN_BangaloreTorpedo/SlideUnderWire",
+        "FusePull": "event:/Weapons/WPN_BangaloreTorpedo/PullCordFuzeLoop",
+        "AmmoCheck": "event:/Weapons/WPN_BangaloreTorpedo/AmmoCheck",
+        "Detonate": "event:/Weapons/WPN_BangaloreTorpedo/Detonate",
+        "TinnitusSnapshot": "snapshot:/Audio/Tinnitus_Authentic",
+        "TinnitusSafeSnapshot": "snapshot:/Audio/Tinnitus_SafeMuffled"
+      }
+    },
+    {
+      "WeaponId": "WPN_AA37mm_M1939",
+      "DisplayName": "37mm Automatic Air Defense Gun M1939 (61-K)",
+      "DisplayNameVI": "Phao cao xa 37mm M1939 (Trung doan 367 Dien Bien Phu 1954)",
+      "WeaponCategory": "EmplacedAutocannon",
+      "IsFirearm": true,
+      "IsEmplaced": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "AssignedAIRoles": ["PAVNAAGunner", "PAVNAALoader"],
+      "Faction": "PAVN",
+      "HistoricalEra": "1954",
+      "Theaters": ["T3_DBP_APPROACH_AA_1954"],
+      "UnlockAct": 2,
+      "Caliber": "37x252mmSR",
+      "FireModes": ["FullAuto", "SemiAuto"],
+      "OpenBolt": false,
+      "ChamberRoundSupported": true,
+      "MuzzleVelocityMPS": 880.0,
+      "RPM": 160,
+      "MinTimeBetweenShotsSec": 0.375,
+      "MagCapacity": 5,
+      "CarryReserveRounds": 100,
+      "FeedMechanism": "TopFeedHopper_5RdClip_CrewAssisted",
+      "BoltCycleSec": 0.0,
+      "ReloadSec": 1.95,
+      "ReloadEmptySec": 1.95,
+      "ReloadTacticalSec": 1.45,
+      "ReloadPerRoundSec": 0.0,
+      "ReloadOpenCloseOverheadSec": 0.0,
+      "DiegeticAmmoCheckSec": 0.85,
+      "DiegeticCheckAction": "GlanceRightAtTopFeedHopper_CountRemaining37mmShellsIn5RdClip",
+      "ChaosDestructionTag": "Chaos.Cannon37mm.HEBlast_BrickWallShatter_ArmorPiercingSpall_AircraftTear",
+      "ADSTransitionSec": 0.30,
+      "WeaponWeightKg": 2100.0,
+      "ObstructionPullbackCm": 0.0,
+      "PenetrationPower": 46.0,
+      "ArmorPenetrationRHA_Cm": 4.6,
+      "Ballistics": {
+        "AirDragCoeff": 0.00014,
+        "ZeroRangeM": 400.0,
+        "Supersonic": true,
+        "MuzzleFlashIntensity": 1.85,
+        "SmokePerShot": 0.28,
+        "TracerEveryNRounds": 1
+      },
+      "ExplosiveProfile": {
+        "FuseDelayMinSec": 0.0,
+        "FuseDelayMaxSec": 9.0,
+        "FuseDefaultSec": 0.0,
+        "YieldKgTNT": 0.037,
+        "LethalBlastRadiusCm": 220.0,
+        "InjuryBlastRadiusCm": 480.0,
+        "TinnitusTriggerRadiusCm": 550.0,
+        "AIScatterDetectRadiusCm": 600.0,
+        "CameraShockwavePunchDeg": 3.5,
+        "LensMudSplashRadiusCm": 420.0,
+        "IndoorOverpressureMultiplier": 1.35,
+        "AntiAircraftDamage": 420.0,
+        "AntiArmorDamage": 380.0
+      },
+      "DamageZones": {
+        "Head": 900.0,
+        "Torso": 900.0,
+        "UpperTorso": 900.0,
+        "LowerTorso": 900.0,
+        "Limb": 650.0
+      },
+      "DamageFalloff": [
+        { "DistanceM": 0.0, "Multiplier": 1.00 },
+        { "DistanceM": 300.0, "Multiplier": 1.00 },
+        { "DistanceM": 800.0, "Multiplier": 0.90 },
+        { "DistanceM": 1500.0, "Multiplier": 0.78 },
+        { "DistanceM": 2500.0, "Multiplier": 0.60 }
+      ],
+      "DeadzoneHipDeg": {
+        "Yaw": 8.0,
+        "Pitch": 6.0
+      },
+      "DeadzoneAdsDeg": {
+        "Yaw": 1.5,
+        "Pitch": 1.2
+      },
+      "DeadzoneHipfireDeg": {
+        "Yaw": 8.0,
+        "Pitch": 6.0
+      },
+      "DeadzoneADSDeg": {
+        "Yaw": 1.5,
+        "Pitch": 1.2
+      },
+      "DeadzoneMaxYawDeg": {
+        "Hipfire": 8.0,
+        "ADS": 1.5
+      },
+      "DeadzoneMaxPitchDeg": {
+        "Hipfire": 6.0,
+        "ADS": 1.2
+      },
+      "SpringStiffness": 100.0,
+      "SpringDamping": 19.6,
+      "DampingRatioZeta": 0.98,
+      "KickBackCm": 18.0,
+      "RecoilProfile": {
+        "RotSpringStiffness": 81.0,
+        "RotSpringDamping": 16.56,
+        "RotDampingRatioZeta": 0.92,
+        "PitchKickDeg": 2.8,
+        "YawKickMinDeg": -0.45,
+        "YawKickMaxDeg": 0.45,
+        "RollSnapMinDeg": -0.55,
+        "RollSnapMaxDeg": 0.55,
+        "CameraPunchPitchDeg": 1.9,
+        "CameraPunchRollDeg": 0.80,
+        "ADSMultiplier": 0.85,
+        "CrouchMultiplier": 1.00,
+        "ProneMultiplier": 1.00
+      },
+      "Suppression": {
+        "NearMissImpulsePlayer": 65.0,
+        "NearMissImpulseAI": 85.0,
+        "WhizRadiusPlayerCm": 450.0,
+        "WhizRadiusAICm": 400.0
+      },
+      "Acoustics": {
+        "LoudnessDb": 182.0,
+        "AIHearingRadiusM": 300.0,
+        "MuzzleFlashDetectMultiplier": 3.2
+      },
+      "FMODFireEvent": "event:/Weapons/WPN_AA37mm_M1939/Fire",
+      "FMODEvents": {
+        "Fire": "event:/Weapons/WPN_AA37mm_M1939/Fire",
+        "ReloadEmpty": "event:/Weapons/WPN_AA37mm_M1939/Load5RdClip",
+        "ReloadTactical": "event:/Weapons/WPN_AA37mm_M1939/Load5RdClip",
+        "AmmoCheck": "event:/Weapons/WPN_AA37mm_M1939/HopperCheck",
+        "TraverseCrank": "event:/Weapons/WPN_AA37mm_M1939/HandwheelTraverse",
+        "DryFire": "event:/Weapons/WPN_AA37mm_M1939/DryFire",
+        "ShellDrop": "event:/Weapons/WPN_AA37mm_M1939/BrassShellClang"
+      },
+      "EmplacedTurretMechanics": {
+        "TraverseSpeedDegPerSec": 28.0,
+        "ElevationSpeedDegPerSec": 20.0,
+        "ElevationMinDeg": -5.0,
+        "ElevationMaxDeg": 85.0,
+        "TraverseArcDeg": 360.0,
+        "HandwheelInertiaSec": 0.38,
+        "BarrelOverheatThresholdRounds": 45,
+        "BarrelHeatPerRound": 2.25,
+        "PassiveCoolRatePerSec": 3.2,
+        "WetRagCoolRatePerSec": 14.5,
+        "IronRingSightType": "MechanicalConcentricSpiderweb_NoHUD",
+        "CrewLoaderSeatAssisted": true,
+        "GunnerBodycamRecoilPunchScale": 1.0,
+        "TacticalGunneryNotes": "Non-arcade Chapter 8 Bodycam AA gunnery for 367th Regiment 37mm M1939 (61-K) pits: manual traverse (28 deg/s) and elevation (20 deg/s, -5 to +85 deg) handwheels carry 0.38s mechanical carriage inertia. Zero HUD lead pips — player leads diving aircraft visually through the 3D MechanicalConcentricSpiderweb_NoHUD iron ring sight and 1:1 tracer stream. Sustained fire past 45 rounds induces barrel mirage haze and overheat jam risk, mitigated by disciplined 5-round clip bursts or diegetic soaked-rag barrel cooling (14.5/sec) with steam condensation across the bodycam lens."
+      }
+    }
+  ]
+}

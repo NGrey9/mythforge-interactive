@@ -3,16 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PROJECT: 54 — Hill A1 (06–07/05/1954) | WebGL2 Spatial Greybox Prototype</title>
+  <title>PROJECT: 54 — Dual-Theater Tactical FPS (Hà Nội 1946 &amp; Đồi A1 1954)</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- Optional Modern Bodycam REC Overlay (OFF by default -> 1954 Raw Lens) -->
+  <!-- Diegetic Wound Edge Vignette (Subtle organic crimson-dark pulse on injury, opacity: 0 when healthy) -->
+  <div id="bleed-vignette" class="bleed-vignette" aria-hidden="true"></div>
+
+  <!-- Optional Modern Bodycam REC Overlay (OFF by default -> 1954 Raw Combat Lens) -->
   <div id="bodycam-rec-overlay" class="rec-overlay hidden" aria-hidden="true">
     <div class="rec-top">
-      <div class="rec-pill"><span class="rec-dot"></span>CAM-54 // A1-ELIANE2</div>
+      <div class="rec-pill"><span class="rec-dot"></span>CAM-54 // REC</div>
       <div class="rec-time" id="rec-timestamp">1954-05-06 20:25:14 +07</div>
     </div>
     <div class="rec-corner tl"></div>
@@ -21,99 +24,178 @@
     <div class="rec-corner br"></div>
   </div>
 
-  <!-- Diegetic Status & Subtitle Layer (Zero-HUD in combat unless subtitles enabled) -->
-  <div id="subtitle-box" class="subtitle-box hidden">
+  <!-- Diegetic Field-Dressing Progress Bar (Visible ONLY while holding H) -->
+  <div id="bandage-progress" class="bandage-progress hidden" role="status" aria-live="polite">
+    <div class="bandage-label">ĐANG BĂNG VẾT THƯƠNG · BĂNG CÁ NHÂN</div>
+    <div class="bandage-track">
+      <div id="bandage-bar-fill" class="bandage-bar-fill"></div>
+    </div>
+  </div>
+
+  <!-- Diegetic Tactical Callout Subtitles & Minimalist Contextual Whisper -->
+  <div id="subtitle-box" class="subtitle-box hidden" aria-live="polite">
     <div id="subtitle-speaker" class="subtitle-speaker"></div>
     <div id="subtitle-vi" class="subtitle-vi"></div>
     <div id="subtitle-en" class="subtitle-en"></div>
   </div>
 
-  <div id="diegetic-hint" class="diegetic-hint hidden"></div>
+  <div id="diegetic-hint" class="diegetic-hint hidden" aria-live="polite"></div>
 
-  <!-- Compact Top Showcase Bar (Toggleable with H or auto-hidden in Pointer Lock) -->
+  <!-- Sleek Single-Row Floating Glass Showcase Bar (Auto-hidden cleanly in PointerLock FPS mode -> 100% Zero-HUD!) -->
   <header id="showcase-bar" class="showcase-bar">
-    <div class="bar-left">
-      <span class="tag-54">PROJECT: 54</span>
-      <span class="act-title" id="act-indicator">HỒI 1 · HÀO XUẤT PHÁT ĐÊM 06/05/1954</span>
-    </div>
-    <div class="bar-acts">
-      <button class="act-btn active" data-act="1">1. Hào Đêm &amp; Dân Công</button>
-      <button class="act-btn" data-act="2">2. Đột Phá Lô Cốt</button>
-      <button class="act-btn" data-act="3">3. Nổ 960kg TNT</button>
-      <button class="act-btn" data-act="4">4. Bình Minh Đỉnh A1</button>
-    </div>
-    <div class="bar-right">
-      <button id="btn-play-fps" class="btn-gold">▶ Chơi Trực Tiếp (FPS)</button>
-      <button id="btn-detonate-tnt" class="btn-danger" title="Kích nổ 960 kg TNT (Phím F)">💥 Kích Nổ 960kg</button>
-      <button id="btn-settings" class="btn-ghost" title="Cài đặt Quang học & Chống Say Chuyển Động">⚙ Cài Đặt</button>
+    <div class="bar-row bar-primary">
+      <div class="bar-left">
+        <span class="tag-54">PROJECT: 54</span>
+        <nav class="theater-switcher" aria-label="Chọn Mặt Trận Lịch Sử">
+          <button type="button" class="theater-btn" data-theater="hanoi_1946">1946 · Hà Nội CQB</button>
+          <button type="button" class="theater-btn active" data-theater="hill_a1">1954 · Đồi A1 Điện Biên Phủ</button>
+        </nav>
+        <div id="act-bar" class="bar-acts" aria-label="Chuyển Hồi Đồi A1">
+          <button type="button" class="act-btn active" data-act="1">1. Hào Đêm</button>
+          <button type="button" class="act-btn" data-act="2">2. Lô Cốt</button>
+          <button type="button" class="act-btn" data-act="3">3. Nổ 960kg</button>
+          <button type="button" class="act-btn" data-act="4">4. Bình Minh A1</button>
+        </div>
+      </div>
+
+      <div class="bar-right">
+        <button type="button" id="btn-play-fps" class="btn-gold">▶ Chơi Trực Tiếp (FPS)</button>
+        <button type="button" id="btn-trigger-special" class="btn-danger" title="Kích hoạt hành động đặc biệt (Phím F)">💥 Kích Nổ 960kg TNT</button>
+        <button type="button" id="btn-settings" class="btn-ghost" title="Cài đặt Quang học &amp; Chống Say Chuyển Động">⚙ Cài Đặt</button>
+      </div>
     </div>
   </header>
 
-  <!-- Minimalist Entry Welcome Card (Transparent over live 3D scene!) -->
-  <div id="welcome-card" class="welcome-card">
-    <div class="welcome-eyebrow">ĐỒI A1 (ELIANE 2) · ĐIỆN BIÊN PHỦ · ĐÊM 06/05 – RẠNG SÁNG 07/05/1954</div>
-    <h1>PROJECT: <span>54</span></h1>
-    <div class="greybox-honest-banner" role="note">
-      <div class="greybox-banner-title">Nguyên mẫu Hình học &amp; Cơ chế (WebGL2 Greybox Prototype — Không phải đồ họa UE5.5 cuối cùng)</div>
-      <p class="greybox-banner-body">
-        Bản chạy trên trình duyệt này chỉ nhằm kiểm chứng chính xác <strong>155 khối không gian (155-primitive spatial metrics)</strong>,
-        <strong>Free-Aim Deadzone</strong>, <strong>giật lò xo bậc 2 (2nd-Order Spring Recoil)</strong> và quang học
-        <strong>1954 Raw Lens</strong>. Đồ họa tả thực cuối cùng chạy trên <strong>UE5.5 Nanite/Lumen</strong>
-        (<code>ue5-project/Project54/</code>) &amp; <strong>Kaggle Cycles GPU</strong>.
-      </p>
-      <a href="../#lookdev" class="greybox-banner-link">&larr; Xem ảnh mục tiêu đồ họa UE5.5 Photorealism Target</a>
+  <!-- Floating Translucent Edge Micro-Telemetry (Tucked at Corners — Zero Center Obstruction, Auto-Hidden in PointerLock) -->
+  <div class="micro-telemetry-layer" aria-live="polite">
+    <div class="telemetry-top-left">
+      <span id="theater-indicator" class="theater-indicator">ĐỒI A1 (1954) · HỒI 1 · HÀO XUẤT PHÁT ĐÊM 06/05/1954</span>
     </div>
-    <p class="welcome-desc">
-      Trải nghiệm tương tác 60 FPS kết hợp âm thanh chiến trường 5 lớp và bảng cài đặt chống say chuyển động đầy đủ:
-    </p>
-    <div class="controls-grid">
-      <div><kbd>WASD</kbd> Di chuyển • <kbd>Shift</kbd> Chạy • <kbd>C</kbd> Ngồi</div>
-      <div><kbd>Chuột</kbd> Free-Aim • <kbd>LMB</kbd> Bắn • <kbd>RMB</kbd> Ngắm đầu ruồi</div>
-      <div><kbd>Q / E</kbd> Nghiêng góc (±22°) • <kbd>1 / 2 / 3</kbd> Mosin / MAT-49 / PPSh-41</div>
-      <div><kbd>Giữ R</kbd> Kiểm đạn Diegetic • <kbd>G</kbd> Ném Thủ pháo • <kbd>F</kbd> Kích nổ 960kg</div>
+    <div class="telemetry-top-right">
+      <span id="objective-pill" class="objective-pill">Mục tiêu: Giữ tuyến hào &amp; áp sát lô cốt tiền tiêu</span>
     </div>
-    <div class="welcome-actions">
-      <button id="btn-enter-zero-hud" class="btn-gold btn-lg">▶ Bắt Đầu Nhập Vai (Zero-HUD 1954)</button>
-      <button id="btn-auto-tour" class="btn-ghost btn-lg">🎥 Xem Tự Động 4 Hồi Đồi A1</button>
-    </div>
-    <div class="welcome-note">
-      *Mẹo: Bấm <kbd>ESC</kbd> bất cứ lúc nào để mở Menu Cài Đặt Chống Say Chuyển Động hoặc chuyển nhanh sang 4 Hồi.*
+    <div class="telemetry-bottom-left">
+      <span id="perf-readout" class="perf-readout">FPS: -- | DrawCalls: -- | EV100: -1.5</span>
     </div>
   </div>
 
-  <!-- Motion Sickness, Optics & Audio Accessibility Drawer (All 5 P0 Settings) -->
-  <aside id="settings-modal" class="settings-modal hidden" role="dialog" aria-label="Cài Đặt Quang Học & Thoải Mái">
+  <!-- Streamlined Dual-Theater Welcome Card (Glass backdrop over live 3D scene) -->
+  <section id="welcome-card" class="welcome-card" role="dialog" aria-label="Chọn Mặt Trận Project 54">
+    <div class="welcome-header">
+      <div>
+        <div class="welcome-eyebrow">KHÁNG CHIẾN CHỐNG PHÁP (1946–1954) · ZERO-HUD TACTICAL BODYCAM FPS</div>
+        <h1>PROJECT: <span>54</span></h1>
+      </div>
+      <span class="build-badge">WebGL2 PBR · 60 FPS</span>
+    </div>
+
+    <div class="pbr-honest-banner" role="note">
+      <div class="pbr-banner-title">Bản Dựng Tương Tác WebGL2 PBR (Poly Haven 1K CC0 Scans + Đầy Đủ Cơ Chế Chiến Thuật)</div>
+      <p class="pbr-banner-body">
+        Bản chạy trực tiếp trên trình duyệt này sử dụng <strong>vật liệu scan thực tế Poly Haven 1K CC0</strong>,
+        <strong>Free-Aim Deadzone</strong>, <strong>giật lò xo bậc 2</strong>, <strong>trườn bò 360°</strong>,
+        <strong>đục tường CQB</strong>, <strong>AI tiểu đội</strong> và <strong>âm thanh 5 lớp Chest-Mic WebAudio</strong>.
+        Phiên bản đồ họa tả thực <strong>UE5.5 Nanite / Lumen</strong> hoàn chỉnh nằm tại
+        <code>ue5-project/Project54/</code>.
+        <a href="../#lookdev" class="pbr-banner-link">Xem mục tiêu đồ họa UE5.5 &rarr;</a>
+      </p>
+    </div>
+
+    <!-- Dual Theater Selection + Auto-Tour -->
+    <div class="theater-cards">
+      <button type="button" id="btn-start-hanoi" class="mission-card mission-hanoi">
+        <span class="mission-era">19/12/1946 · LIÊN KHU I HÀ NỘI</span>
+        <span class="mission-title">Mặt Trận I: Hà Nội 19/12/1946</span>
+        <span class="mission-sub">CQB Đục Tường Thông Nhà &amp; Bom Ba Càng đánh xe thiết giáp</span>
+      </button>
+
+      <button type="button" id="btn-start-hilla1" class="mission-card mission-hilla1">
+        <span class="mission-era">06–07/05/1954 · ĐIỆN BIÊN PHỦ</span>
+        <span class="mission-title">Mặt Trận II: Đồi A1 — Điện Biên Phủ (4 Hồi)</span>
+        <span class="mission-sub">Hào Đêm, Đột Phá Lô Cốt, Địa Chấn 960kg TNT &amp; Bình Minh Đỉnh A1</span>
+      </button>
+    </div>
+
+    <div class="welcome-secondary-row">
+      <button type="button" id="btn-auto-tour" class="btn-ghost btn-tour">🎥 Xem Tự Động (Auto-Tour)</button>
+      <span class="welcome-note">Nhấn <kbd>ESC</kbd> bất cứ lúc nào để thoát khóa chuột, đổi mặt trận hoặc mở Cài Đặt Chống Say.</span>
+    </div>
+
+    <!-- Clear Vietnamese Tactical Controls Table -->
+    <div class="controls-panel" aria-label="Bảng Điều Khiển Chiến Thuật">
+      <div class="controls-title">BẢNG ĐIỀU KHIỂN CHIẾN THUẬT (ZERO-HUD)</div>
+      <div class="controls-grid">
+        <div><kbd>WASD</kbd> Di chuyển · <kbd>Shift</kbd> Chạy</div>
+        <div><kbd>Chuột</kbd> Free-Aim Deadzone</div>
+        <div><kbd>LMB / RMB</kbd> Bắn / Ngắm đầu ruồi (ADS)</div>
+        <div><kbd>C</kbd> Cúi nấp · <kbd>Z</kbd> Trườn bò 360° (Prone)</div>
+        <div><kbd>Q / E</kbd> Nghiêng góc (±22°)</div>
+        <div><kbd>1–4</kbd> Đổi vũ khí (Mosin / MAT-49 / PPSh / Sten / Bom)</div>
+        <div><kbd>R / Giữ R</kbd> Nạp đạn / Kiểm đạn Diegetic</div>
+        <div><kbd>Giữ H</kbd> Băng bó vết thương (Băng cá nhân)</div>
+        <div><kbd>G</kbd> Ném thủ pháo OF-37</div>
+        <div><kbd>F</kbd> Kích nổ 960kg / Phá tường / Bom Ba Càng</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dignified Historical Victory / Mission Debrief Modal -->
+  <section id="victory-modal" class="victory-modal hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div class="victory-card">
+      <div class="victory-emblem">★ HOÀN THÀNH NHIỆM VỤ LỊCH SỬ ★</div>
+      <h2 id="victory-title" class="victory-title">Chiến Thắng Trên Đỉnh Đồi A1</h2>
+      <p id="victory-body" class="victory-body">
+        Ngọn cờ Quyết Chiến Quyết Thắng đã tung bay trong bình minh 07/05/1954. Tuyến phòng ngự cuối cùng của cứ điểm Eliane 2 đã bị bẻ gãy.
+      </p>
+      <div class="victory-actions">
+        <button type="button" id="btn-next-theater" class="btn-gold btn-lg">Chuyển Sang Mặt Trận Tiếp Theo &rarr;</button>
+        <button type="button" id="btn-replay-theater" class="btn-ghost btn-lg">↺ Đánh Lại Mặt Trận Này</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Motion Sickness, Optics & Audio Accessibility Drawer (All 5 P0 Controls) -->
+  <aside id="settings-modal" class="settings-modal hidden" role="dialog" aria-label="Cài Đặt Quang Học &amp; Chống Say Chuyển Động">
     <div class="settings-header">
       <div>
-        <div class="settings-eyebrow">QUANG HỌC BODYCAM &amp; CHỐNG SAY CHUYỂN ĐỘNG (P0)</div>
-        <h2>Cài Đặt Trải Nghiệm 1954</h2>
+        <div class="settings-eyebrow">CHỐNG SAY CHUYỂN ĐỘNG &amp; AN TOÀN THÍNH GIÁC (5 CỔNG P0)</div>
+        <h2>Cài Đặt Quang Học &amp; Âm Thanh</h2>
       </div>
-      <button id="btn-close-settings" class="btn-icon">✕</button>
+      <button type="button" id="btn-close-settings" class="btn-icon" aria-label="Đóng Cài Đặt">✕</button>
     </div>
 
     <div class="settings-body">
       <div class="setting-row">
-        <label for="opt-overlay">Chế độ Ống kính (Lens Overlay)</label>
+        <label for="opt-overlay">Chế độ Thấu kính (Lens Overlay)</label>
         <select id="opt-overlay">
-          <option value="raw1954" selected>1954 Raw Combat Lens (Mặc định · Không REC)</option>
+          <option value="raw1954" selected>1954 Raw Combat Lens (Mặc định · 0 chữ REC)</option>
           <option value="bodycam">Modern Bodycam (CAM-54 // REC)</option>
-          <option value="clean">Clean Optical (Không nhiễu hạt)</option>
+          <option value="clean">Clean Optical (Tắt hạt phim Film Grain)</option>
         </select>
       </div>
 
       <div class="setting-row">
-        <label for="opt-fisheye">Méo mắt cá Fisheye (Barrel Distortion): <strong id="val-fisheye">65%</strong></label>
-        <input id="opt-fisheye" type="range" min="0" max="100" value="65" />
+        <label for="opt-fisheye">
+          <span>Méo mắt cá Fisheye (Barrel Distortion)</span>
+          <strong id="val-fisheye">65%</strong>
+        </label>
+        <input id="opt-fisheye" type="range" min="0" max="100" step="1" value="65" />
       </div>
 
       <div class="setting-row">
-        <label for="opt-stability">Độ rung cơ thể (Camera Stability): <strong id="val-stability">100%</strong></label>
-        <input id="opt-stability" type="range" min="15" max="100" value="100" />
+        <label for="opt-stability">
+          <span>Độ ổn định / Rung cơ thể (Camera Shake)</span>
+          <strong id="val-stability">100%</strong>
+        </label>
+        <input id="opt-stability" type="range" min="15" max="100" step="1" value="100" />
       </div>
 
       <div class="setting-row">
-        <label for="opt-fov">Góc nhìn rộng (FOV): <strong id="val-fov">92°</strong></label>
-        <input id="opt-fov" type="range" min="75" max="110" value="92" />
+        <label for="opt-fov">
+          <span>Góc nhìn rộng (Field of View — FOV)</span>
+          <strong id="val-fov">92°</strong>
+        </label>
+        <input id="opt-fov" type="range" min="75" max="110" step="1" value="92" />
       </div>
 
       <div class="setting-row toggle-row">
@@ -122,23 +204,23 @@
       </div>
 
       <div class="setting-row toggle-row">
-        <label for="opt-tinnitus-safe">Lọc ù tai an toàn (Tinnitus Safe Filter — Tắt tiếng rít 4.2kHz)</label>
+        <label for="opt-tinnitus-safe">Lọc ù tai an toàn (Tinnitus Safe Filter — 180 Hz trầm thay 4.2 kHz)</label>
         <input id="opt-tinnitus-safe" type="checkbox" />
       </div>
 
       <div class="setting-row">
-        <label for="opt-subtitles">Phụ đề khẩu lệnh chiến trường (VI / FR)</label>
+        <label for="opt-subtitles">Phụ đề khẩu lệnh chiến trường (EN / VI)</label>
         <select id="opt-subtitles">
-          <option value="vi" selected>Tiếng Việt (Mặc định bản Demo)</option>
-          <option value="both">Song ngữ Việt + Anh</option>
+          <option value="vi" selected>Tiếng Việt (Mặc định)</option>
+          <option value="both">Song ngữ Việt + Anh (VI + EN)</option>
           <option value="off">Tắt hoàn toàn (100% Zero-HUD)</option>
         </select>
       </div>
     </div>
 
     <div class="settings-footer">
-      <div id="perf-readout" class="perf-readout">FPS: -- | Primitives: 155 | EV100: -1.5</div>
-      <button id="btn-resume-play" class="btn-gold">Quay Lại Chiến Trường</button>
+      <span class="settings-tip">Thay đổi áp dụng trực tiếp trên khung hình 3D</span>
+      <button type="button" id="btn-resume-play" class="btn-gold">Quay Lại Chiến Trường</button>
     </div>
   </aside>
 

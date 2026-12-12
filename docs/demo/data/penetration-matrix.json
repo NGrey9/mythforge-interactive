@@ -1,0 +1,472 @@
+{
+  "schema_version": "1.1.0",
+  "project": "Project: 54",
+  "theater": "Hill A1 (Eliane 2) - Dien Bien Phu, May 6-7, 1954 & Full Campaign 1946-1954 Extensions",
+  "owner": "gunplay-ballistics-designer",
+  "units": {
+    "thickness": "cm",
+    "energy_loss": "percent_per_10cm",
+    "deflection": "deg"
+  },
+  "calibers": [
+    "9x19mm",
+    "7.62x25mm",
+    "7.62x33mm",
+    "7.65x17mm",
+    "7.62x54mmR",
+    "7.5x54mm"
+  ],
+  "heavy_ordnance_calibers": [
+    "37x252mmSR",
+    "HEAT_ShapedCharge",
+    "HE_Bangalore_Breach",
+    "HE_TNT_Blast"
+  ],
+  "heavy_ordnance_metadata": {
+    "37x252mmSR": {
+      "WeaponIds": ["WPN_AA37mm_M1939"],
+      "ResolutionModel": "BallisticProjectile_Plus_HEBurst",
+      "UsesPerSurfaceHeavyOrdnancePenetrationCm": true,
+      "NominalArmorPenetrationRHA_Cm": 4.6,
+      "Notes": "Emplaced 37mm M1939 (61-K) high-velocity autocannon AP/HE-T rounds; defeats M24 Chaffee armor (<= 4.6 cm RHA) and breaches brick/timber fortifications."
+    },
+    "HEAT_ShapedCharge": {
+      "WeaponIds": ["WPN_BomBaCang"],
+      "ResolutionModel": "ContactShapedChargeJet_Plus_OverpressureBlast",
+      "UsesPerSurfaceHeavyOrdnancePenetrationCm": true,
+      "NominalArmorPenetrationRHA_Cm": 15.0,
+      "Notes": "1946 Hanoi Bom Ba Cang 3-prong contact shaped-charge lunge mine (3.0 kg TNT, 6800 m/s Munroe jet); defeats French M8 Greyhound / M3 Half-Track / M5A1 Stuart armor (13-38 mm RHA) and thick colonial masonry walls."
+    },
+    "HE_Bangalore_Breach": {
+      "WeaponIds": ["WPN_BangaloreTorpedo"],
+      "ResolutionModel": "LinearBreachCharge_ChaosDestruction",
+      "UsesPerSurfaceHeavyOrdnancePenetrationCm": true,
+      "NominalArmorPenetrationRHA_Cm": 1.2,
+      "Notes": "1950-1954 Boc Pha Ong 150 cm linear demolition tube (4.8 kg TNT); shreds barbed-wire entanglements, wooden barricades, and sandbag revetments."
+    },
+    "HE_TNT_Blast": {
+      "WeaponIds": ["WPN_OF37_ThuPhao"],
+      "ResolutionModel": "RadialOverpressureBlast_EvaluateExplosion",
+      "UsesPerSurfaceHeavyOrdnancePenetrationCm": false,
+      "LinearWallPenetrationCm": 0.0,
+      "IndoorOverpressureMultiplier": 1.45,
+      "BlockedByHardCover": true,
+      "Notes": "Hand-thrown OF-37 concussion grenade and Thu Phao satchel charge (PenetrationPower = 0.0 cm). Evaluated via radial overpressure blast (BallisticsSolver::EvaluateExplosion) with 1.45x enclosed bunker overpressure; triggers Chaos sandbag slump, timber splintering, and plaster dust blowout rather than linear ballistic wall penetration."
+    }
+  },
+  "cover_integrity_invariants": {
+    "WetSandbagMinStopThicknessCm": 30.0,
+    "ConcreteStopsAllSmallArms": true,
+    "LightTankArmorStopsAllSmallArms": true,
+    "MaxPenetrationsPerProjectile": 2,
+    "MinRetainedEnergyRatioToContinue": 0.15,
+    "PenetrationExitTraceStepBackCm": 1.0
+  },
+  "surfaces": {
+    "Wood": {
+      "SurfaceId": "Wood",
+      "DisplayName": "Wooden Door / Pillbox Timber / Crate Planks",
+      "DisplayNameVI": "Go lo cot / Cua van / Thung dan / Tre",
+      "MaxPenetrationCm": {
+        "9x19mm": 8.0,
+        "7.62x25mm": 11.0,
+        "7.62x33mm": 14.0,
+        "7.65x17mm": 4.0,
+        "7.62x54mmR": 25.0,
+        "7.5x54mm": 25.0
+      },
+      "HeavyOrdnancePenetrationCm": {
+        "37x252mmSR": 65.0,
+        "HEAT_ShapedCharge": 85.0,
+        "HE_Bangalore_Breach": 110.0
+      },
+      "EnergyLossPercentPer10Cm": 25.0,
+      "MinPerPassEnergyLossPercent": 8.0,
+      "DeflectionJitterDeg": 1.2,
+      "RicochetMaxGrazingAngleDeg": 10.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Wood.Splinter",
+      "ExitVFXTag": "Impact.Wood.SplinterExit",
+      "ChaosDestructionTag": "Chaos.Surface.Wood.DirectionalSplinter",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_Wood",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_Wood",
+      "ExitAudioTag": "event:/Impacts/Bullets/Penetrate_Wood_Exit",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_Wood",
+      "FMODSurfaceType": "Wood",
+      "SteamAudioTransmission": 0.24,
+      "TacticalNotes": "7.62x54mmR and 7.5x54mm punch cleanly through pillbox doors and tunnel shoring logs (<= 25 cm); massive Banyan stump (> 80 cm) remains impenetrable hard cover."
+    },
+    "ColonialBrick": {
+      "SurfaceId": "ColonialBrick",
+      "DisplayName": "Colonial Plaster / Cracked Clay Brick Masonry",
+      "DisplayNameVI": "Tuong gach ham ngam / Vua thuoc dia",
+      "MaxPenetrationCm": {
+        "9x19mm": 4.0,
+        "7.62x25mm": 5.5,
+        "7.62x33mm": 7.0,
+        "7.65x17mm": 2.0,
+        "7.62x54mmR": 14.0,
+        "7.5x54mm": 14.0
+      },
+      "HeavyOrdnancePenetrationCm": {
+        "37x252mmSR": 38.0,
+        "HEAT_ShapedCharge": 60.0,
+        "HE_Bangalore_Breach": 32.0
+      },
+      "EnergyLossPercentPer10Cm": 55.0,
+      "MinPerPassEnergyLossPercent": 22.0,
+      "DeflectionJitterDeg": 1.8,
+      "RicochetMaxGrazingAngleDeg": 15.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Plaster.DustCloud",
+      "ExitVFXTag": "Impact.Plaster.SpallExit",
+      "ChaosDestructionTag": "Chaos.Surface.ColonialBrick.ChunkSpall",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_ColonialBrick",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_ColonialBrick",
+      "ExitAudioTag": "event:/Impacts/Bullets/Chip_PlasterDebris",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_ColonialBrick",
+      "FMODSurfaceType": "ColonialBrick",
+      "SteamAudioTransmission": 0.08,
+      "TacticalNotes": "SMGs only chip plaster dust (4-5.5 cm). Full-power rifles penetrate thin interior brick partitions (<= 14 cm) inside Ham Ngam while thick structural bunker masonry (>= 25 cm) halts all rounds."
+    },
+    "WetMudSandbag": {
+      "SurfaceId": "WetMudSandbag",
+      "DisplayName": "Wet Mud / Rain-Soaked Red-Clay Sandbag Parapet",
+      "DisplayNameVI": "Bao cat uot / Dat set do thanh hao",
+      "MaxPenetrationCm": {
+        "9x19mm": 0.0,
+        "7.62x25mm": 2.0,
+        "7.62x33mm": 5.0,
+        "7.65x17mm": 0.0,
+        "7.62x54mmR": 18.0,
+        "7.5x54mm": 18.0
+      },
+      "HeavyOrdnancePenetrationCm": {
+        "37x252mmSR": 48.0,
+        "HEAT_ShapedCharge": 70.0,
+        "HE_Bangalore_Breach": 65.0
+      },
+      "EnergyLossPercentPer10Cm": 75.0,
+      "MinPerPassEnergyLossPercent": 45.0,
+      "DeflectionJitterDeg": 2.0,
+      "RicochetMaxGrazingAngleDeg": 8.0,
+      "GuaranteedStopThicknessCm": 30.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Dirt.MudSpray",
+      "ExitVFXTag": "Impact.Dirt.MudSpray",
+      "ChaosDestructionTag": "Chaos.Surface.WetMudSandbag.BurlapTear_ClaySlump",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_WetMudSandbag",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_WetMudSandbag",
+      "ExitAudioTag": "event:/Impacts/Bullets/Sandbag_ClothThud",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_WetMudSandbag",
+      "FMODSurfaceType": "WetMudSandbag",
+      "SteamAudioTransmission": 0.05,
+      "TacticalNotes": "Standard Hill A1 sandbag parapets (>= 30 cm thick) strictly stop ALL 1946-1954 small arms. Rifles may clip only torn burlap corners (< 18 cm) with severe 75%/10cm energy bleed."
+    },
+    "BunkerConcrete": {
+      "SurfaceId": "BunkerConcrete",
+      "DisplayName": "Reinforced Bunker Concrete / Heavy Structural Masonry",
+      "DisplayNameVI": "Be tong ham ngam / Cong su kien co",
+      "MaxPenetrationCm": {
+        "9x19mm": 0.0,
+        "7.62x25mm": 0.0,
+        "7.62x33mm": 0.0,
+        "7.65x17mm": 0.0,
+        "7.62x54mmR": 0.0,
+        "7.5x54mm": 0.0
+      },
+      "HeavyOrdnancePenetrationCm": {
+        "37x252mmSR": 18.0,
+        "HEAT_ShapedCharge": 38.0,
+        "HE_Bangalore_Breach": 15.0
+      },
+      "EnergyLossPercentPer10Cm": 100.0,
+      "MinPerPassEnergyLossPercent": 100.0,
+      "DeflectionJitterDeg": 0.0,
+      "RicochetMaxGrazingAngleDeg": 20.0,
+      "GuaranteedStopThicknessCm": 0.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "BlocksAllSmallArms": true,
+      "ImpactVFXTag": "Impact.Concrete.Spall",
+      "ExitVFXTag": "None",
+      "ChaosDestructionTag": "Chaos.Surface.BunkerConcrete.HeavySpall",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_BunkerConcrete",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_BunkerConcrete",
+      "ExitAudioTag": "event:/Impacts/Bullets/Concrete_RicochetWhine",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_BunkerConcrete",
+      "FMODSurfaceType": "BunkerConcrete",
+      "SteamAudioTransmission": 0.03,
+      "TacticalNotes": "Zero penetration by any small-arms caliber. Triggers concrete spall chips, dust plumes, and shallow-angle ricochet pings (< 20 deg grazing)."
+    },
+    "CorrugatedIron": {
+      "SurfaceId": "CorrugatedIron",
+      "DisplayName": "Rusted Corrugated Iron Roof / Thin Sheet Metal",
+      "DisplayNameVI": "Ton luon song / Kim loai mong",
+      "MaxPenetrationCm": {
+        "9x19mm": 0.3,
+        "7.62x25mm": 0.5,
+        "7.62x33mm": 0.6,
+        "7.65x17mm": 0.15,
+        "7.62x54mmR": 1.0,
+        "7.5x54mm": 1.0
+      },
+      "HeavyOrdnancePenetrationCm": {
+        "37x252mmSR": 4.6,
+        "HEAT_ShapedCharge": 15.0,
+        "HE_Bangalore_Breach": 3.0
+      },
+      "EnergyLossPercentPer10Cm": 20.0,
+      "MinPerPassEnergyLossPercent": 12.0,
+      "DeflectionJitterDeg": 1.0,
+      "RicochetMaxGrazingAngleDeg": 16.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Metal.SparkPing",
+      "ExitVFXTag": "Impact.Metal.SparkExit",
+      "ChaosDestructionTag": "Chaos.Surface.CorrugatedIron.SheetBuckle_Punch",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_CorrugatedIron",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_CorrugatedIron",
+      "ExitAudioTag": "event:/Impacts/Bullets/Metal_SheetPunch",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_CorrugatedIron",
+      "FMODSurfaceType": "CorrugatedIron",
+      "SteamAudioTransmission": 0.18,
+      "TacticalNotes": "Typical bunker iron roof sheets (0.15 cm) are pierced cleanly by all calibers with bright spark flashes and crisp metallic ping acoustics."
+    },
+    "ColonialPlasterBrick_1946": {
+      "SurfaceId": "ColonialPlasterBrick_1946",
+      "DisplayName": "1946 Hanoi Colonial Ochre Plaster & Soft Clay Brick Partition",
+      "DisplayNameVI": "Tuong vua voi thuoc dia & gach dat nung Pho Co Ha Noi 1946 (duc tuong thong nha)",
+      "TheaterScope": ["T1_HANOI_1946"],
+      "MaxPenetrationCm": {
+        "9x19mm": 5.0,
+        "7.62x25mm": 6.5,
+        "7.62x33mm": 8.5,
+        "7.65x17mm": 2.5,
+        "7.62x54mmR": 16.0,
+        "7.5x54mm": 16.0
+      },
+      "HeavyOrdnancePenetrationCm": {
+        "37x252mmSR": 42.0,
+        "HEAT_ShapedCharge": 65.0,
+        "HE_Bangalore_Breach": 35.0
+      },
+      "EnergyLossPercentPer10Cm": 48.0,
+      "MinPerPassEnergyLossPercent": 18.0,
+      "DeflectionJitterDeg": 1.6,
+      "RicochetMaxGrazingAngleDeg": 14.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Plaster.DustCloud",
+      "ExitVFXTag": "Impact.Plaster.SpallExit",
+      "ChaosDestructionTag": "Chaos.Surface.ColonialPlasterBrick1946.ChunkSpall_WallBreach",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_ColonialBrick",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_ColonialBrick",
+      "ExitAudioTag": "event:/Impacts/Bullets/Chip_PlasterDebris",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_ColonialBrick",
+      "FMODSurfaceType": "ColonialBrick",
+      "CampaignFMODSurfaceAlias": "ColonialPlasterBrick_1946",
+      "SteamAudioTransmission": 0.10,
+      "TacticalNotes": "1946 Hanoi Old Quarter interior tube-house walls (12-15 cm soft lime-mortar brick) allow 7.5x54mm/7.62x54mmR wall-bangs and blow hanging ochre plaster clouds under Sten/MAT-49 fire; thick exterior facades (>= 30 cm) halt all small arms and require Bom Ba Cang or Bangalore charges to breach."
+    },
+    "BarricadeTimberFurniture": {
+      "SurfaceId": "BarricadeTimberFurniture",
+      "DisplayName": "Improvised Street Barricade Timber, Hardwood Furniture & Crates",
+      "DisplayNameVI": "Chien luy go tu ban / Cua chop / Cay do chan pho (Ha Noi 1946 & Dong Khe 1950)",
+      "TheaterScope": ["T1_HANOI_1946", "T2_DONGKHE_1950"],
+      "MaxPenetrationCm": {
+        "9x19mm": 9.5,
+        "7.62x25mm": 12.5,
+        "7.62x33mm": 15.5,
+        "7.65x17mm": 4.5,
+        "7.62x54mmR": 28.0,
+        "7.5x54mm": 28.0
+      },
+      "HeavyOrdnancePenetrationCm": {
+        "37x252mmSR": 75.0,
+        "HEAT_ShapedCharge": 90.0,
+        "HE_Bangalore_Breach": 120.0
+      },
+      "EnergyLossPercentPer10Cm": 22.0,
+      "MinPerPassEnergyLossPercent": 8.0,
+      "DeflectionJitterDeg": 1.4,
+      "RicochetMaxGrazingAngleDeg": 9.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "ImpactVFXTag": "Impact.Wood.Splinter",
+      "ExitVFXTag": "Impact.Wood.SplinterExit",
+      "ChaosDestructionTag": "Chaos.Surface.BarricadeTimberFurniture.PlankShatter_Collapse",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Rifle_Wood",
+      "ImpactAudioTagSMG": "event:/Impacts/Bullets/SMG_Wood",
+      "ExitAudioTag": "event:/Impacts/Bullets/Penetrate_Wood_Exit",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_Wood",
+      "FMODSurfaceType": "Wood",
+      "CampaignFMODSurfaceAlias": "BarricadeTimberFurniture",
+      "SteamAudioTransmission": 0.28,
+      "TacticalNotes": "Stacked mahogany armoires, shutters, and felled trunks across 1946 Hanoi intersections and 1950 Dong Khe approaches. Full-power rifle & FM 24/29 LMG fire progressively fractures and shreds hollow cabinetry (<= 28 cm), while Bangalore Torpedoes obliterate the entire barricade."
+    },
+    "LightTankArmor_M24": {
+      "SurfaceId": "LightTankArmor_M24",
+      "DisplayName": "French Light Armor RHA Steel — T1_HANOI_1946: M8 Greyhound / M3 Half-Track / M5A1 Stuart (13-38 mm RHA); T3/T4_1954: M24 Chaffee (19-38 mm RHA)",
+      "DisplayNameVI": "Giap thep xe boc thep & tang hang nhe Phap — T1_HANOI_1946: M8 Greyhound / M3 Half-Track / M5A1 Stuart (13-38 mm RHA); T3/T4_1954: M24 Chaffee (19-38 mm RHA)",
+      "TheaterScope": ["T1_HANOI_1946", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "TheaterVehicleArmorReference": {
+        "T1_HANOI_1946": "French CEFEO M8 Greyhound armored car / M3 Half-Track / M5A1 Stuart light tank (13-38 mm RHA; M24 Chaffee did not fight in Hanoi 1946)",
+        "T3_DBP_APPROACH_AA_1954": "French Union M24 Chaffee light tank (19-38 mm RHA)",
+        "T4_HILLA1_1954": "French Union M24 Chaffee light tank (19-38 mm RHA)"
+      },
+      "MaxPenetrationCm": {
+        "9x19mm": 0.0,
+        "7.62x25mm": 0.0,
+        "7.62x33mm": 0.0,
+        "7.65x17mm": 0.0,
+        "7.62x54mmR": 0.0,
+        "7.5x54mm": 0.0
+      },
+      "HeavyOrdnancePenetrationCm": {
+        "37x252mmSR": 4.6,
+        "HEAT_ShapedCharge": 15.0,
+        "HE_Bangalore_Breach": 1.2
+      },
+      "NominalArmorThicknessRHA_Cm": {
+        "HullFront": 2.5,
+        "HullSide": 2.5,
+        "TurretMantlet": 3.8,
+        "RearDeck": 1.9
+      },
+      "EnergyLossPercentPer10Cm": 100.0,
+      "MinPerPassEnergyLossPercent": 100.0,
+      "DeflectionJitterDeg": 0.0,
+      "RicochetMaxGrazingAngleDeg": 35.0,
+      "GuaranteedStopThicknessCm": 0.0,
+      "BlocksAllSmallArmsAt30Cm": true,
+      "BlocksAllSmallArms": true,
+      "ImpactVFXTag": "Impact.Metal.SparkPing",
+      "ExitVFXTag": "None",
+      "ChaosDestructionTag": "Chaos.Surface.LightTankArmorM24.RicochetSpark_HEATSpallBreach",
+      "ImpactAudioTag": "event:/Impacts/Metal/Ricochet",
+      "ImpactAudioTagSMG": "event:/Impacts/Metal/BulletHit",
+      "ExitAudioTag": "None",
+      "CasingBounceAudioTag": "event:/Weapons/Shared/CasingBounce_CorrugatedIron",
+      "FMODSurfaceType": "CorrugatedIron",
+      "CampaignFMODSurfaceAlias": "LightTankArmor_M24",
+      "SteamAudioTransmission": 0.01,
+      "TacticalNotes": "100% impervious to ALL infantry small arms (9mm through 7.62x54mmR deflect off sloped steel with blazing sparks and loud ricochet whine). Historical theater separation: T1_HANOI_1946 strictly covers French CEFEO M8 Greyhound armored cars, M3 Half-Tracks, and M5A1 Stuart light tanks (13-38 mm RHA — M24 Chaffee never fought in Hanoi 1946); T3_DBP_APPROACH_AA_1954 and T4_HILLA1_1954 cover Dien Bien Phu M24 Chaffee light tanks (19-38 mm RHA). Defeated strictly by WPN_BomBaCang shaped-charge contact thrust (15.0 cm RHA in T1_HANOI_1946), direct-fire WPN_AA37mm_M1939 autocannon (4.6 cm RHA in 1954), or track/engine satchel immobilization."
+    }
+  },
+  "prop_material_tag_mapping": {
+    "Clay_Mud": {
+      "SurfaceId": "WetMudSandbag",
+      "NominalThicknessCm": 60.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Sandbag_Wet": {
+      "SurfaceId": "WetMudSandbag",
+      "NominalThicknessCm": 38.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Wood_Timber": {
+      "SurfaceId": "Wood",
+      "NominalThicknessCm": 15.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Wood_Medium": {
+      "SurfaceId": "Wood",
+      "NominalThicknessCm": 4.5,
+      "Behavior": "StandardBallistic"
+    },
+    "Wood_Thin": {
+      "SurfaceId": "Wood",
+      "NominalThicknessCm": 2.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Wood_Thick": {
+      "SurfaceId": "Wood",
+      "NominalThicknessCm": 95.0,
+      "Behavior": "StandardBallistic_ExceedsMaxPen"
+    },
+    "Brick_Masonry": {
+      "SurfaceId": "ColonialBrick",
+      "NominalThicknessCm": 28.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Corrugated_Steel": {
+      "SurfaceId": "CorrugatedIron",
+      "NominalThicknessCm": 0.15,
+      "Behavior": "StandardBallistic"
+    },
+    "Metal_Thin": {
+      "SurfaceId": "CorrugatedIron",
+      "NominalThicknessCm": 0.18,
+      "Behavior": "StandardBallistic"
+    },
+    "Metal_Tiny": {
+      "SurfaceId": "CorrugatedIron",
+      "NominalThicknessCm": 0.05,
+      "Behavior": "PassThroughClutter"
+    },
+    "Glass_Thin": {
+      "SurfaceId": "None",
+      "NominalThicknessCm": 0.2,
+      "Behavior": "ShatterPassThrough",
+      "EnergyLossPercent": 0.0,
+      "ImpactVFXTag": "Impact.Glass.Shatter",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Chip_PlasterDebris"
+    },
+    "Fabric_Foliage": {
+      "SurfaceId": "None",
+      "NominalThicknessCm": 0.5,
+      "Behavior": "ZeroBlockPassThrough",
+      "EnergyLossPercent": 0.0,
+      "ImpactVFXTag": "Impact.Fabric.Tear",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Sandbag_ClothThud"
+    },
+    "No_Block_Bullet": {
+      "SurfaceId": "None",
+      "NominalThicknessCm": 0.0,
+      "Behavior": "ZeroBlockPassThrough",
+      "EnergyLossPercent": 0.0,
+      "ImpactVFXTag": "Impact.Metal.WireTwang",
+      "ImpactAudioTag": "event:/Impacts/Bullets/Metal_SheetPunch"
+    },
+    "Decal_Only": {
+      "SurfaceId": "None",
+      "NominalThicknessCm": 0.0,
+      "Behavior": "IgnoreCollision",
+      "EnergyLossPercent": 0.0,
+      "ImpactVFXTag": "None",
+      "ImpactAudioTag": "None"
+    },
+    "Colonial_Plaster_Brick_1946": {
+      "SurfaceId": "ColonialPlasterBrick_1946",
+      "NominalThicknessCm": 14.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Barricade_Timber_Furniture": {
+      "SurfaceId": "BarricadeTimberFurniture",
+      "NominalThicknessCm": 18.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Light_Tank_Armor_M24": {
+      "SurfaceId": "LightTankArmor_M24",
+      "NominalThicknessCm": 2.5,
+      "Behavior": "ArmorSteel_BlocksAllSmallArms"
+    },
+    "Cobble_Wet": {
+      "SurfaceId": "BunkerConcrete",
+      "NominalThicknessCm": 30.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Colonial_Stone": {
+      "SurfaceId": "BunkerConcrete",
+      "NominalThicknessCm": 25.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Colonial_Tile": {
+      "SurfaceId": "ColonialBrick",
+      "NominalThicknessCm": 20.0,
+      "Behavior": "StandardBallistic"
+    },
+    "Armor_Steel": {
+      "SurfaceId": "LightTankArmor_M24",
+      "NominalThicknessCm": 2.5,
+      "Behavior": "ArmorSteel_BlocksAllSmallArms"
+    }
+  }
+}
