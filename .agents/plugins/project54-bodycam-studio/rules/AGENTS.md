@@ -13,23 +13,25 @@ All agents operating in `d:\projects\game` belong to **MythForge Interactive** d
   - Verified \$0 Cloud Stack: **GitHub Codespaces (`\$0.00` cap, 60h/mo)**, **GitHub Pages**, **Diversion (`100 GB` Free Indie UE5 VCS)**, **Kaggle Notebooks (`30 hrs/week` free NVIDIA `GPU T4 x2` + Internet On)**, **AWS Free Plan (`\$100` credits + `ue5-zero-overage-guardrails` — DO NOT upgrade)**, **Unreal Engine 5**, **Blender 4.2+**, **Fab / Quixel Megascans Free**, **Mixamo / Cascadeur Free**, **FMOD Indie Free + Steam Audio (Free)**, **Sonniss GDC / Freesound CC0**.
 - **Protect the Local Laptop:** Offload ALL heavy 3D mesh processing, Cycles GPU baking, photorealistic look-dev renders, and automated C++/Python test suites to **Kaggle Cloud GPU (`T4 x2`)** and **GitHub Codespaces**.
 
-## 2. Workspace Ownership Matrix (Zero Overlap)
+## 2. Workspace Ownership Matrix (Zero Overlap — 12 Specialists)
 - `design/vision/` — Owned by `fps-game-director`
 - `design/narrative/` — Owned by `historical-narrative-director`
 - `design/gunplay/` — Owned by `gunplay-ballistics-designer`
 - `design/levels/` — Owned by `battlefield-level-designer`
 - `design/audio-ui/` — Owned by `spatial-audio-ux-director`
-- `src/gameplay/` — Owned by `fps-gameplay-programmer`
-- `src/ai/` — Owned by `tactical-ai-programmer`
-- `art-pipeline/` — Owned by `photoreal-tech-artist`
-- `qa/` — Owned by `fps-qa-performance-auditor`
-- `production/` — Owned by `project54-cloud-producer`
+- `src/gameplay/` & `ue5-project/Project54/Source/Project54/{Core,Character,Weapons}/` — Owned by `fps-gameplay-programmer`
+- `src/gameplay/core/TrueFirstPersonIK.*`, `ue5-project/Project54/Source/Project54/{Animation,Physics}/`, `art-pipeline/vfx/` — Owned by `ue5-animation-physics-architect`
+- `src/ai/` & `ue5-project/Project54/Source/Project54/AI/` — Owned by `tactical-ai-programmer`
+- `art-pipeline/` (excluding `art-pipeline/vfx/`) — Owned by `photoreal-tech-artist`
+- `qa/automated-checks/` & `qa/audit-reports/M*` — Owned by `fps-qa-performance-auditor`
+- `qa/realism-eval/` & `qa/audit-reports/LOOP-*` — Owned by `bodycam-realism-evaluator`
+- `production/` — Owned by `project54-cloud-producer` (Studio Manager & `$0` Cloud Producer)
 
 ## 3. Contract-First Handoff Standard
 - **Gunplay → Gameplay/AI/Audio:** Exact ballistic JSON tables (`Caliber`, `MuzzleVelocityMPS`, `RPM`, `MagCapacity`, `DamageFalloff`, `PenetrationPower`, `DeadzoneDeg`, `SpringStiffness`, `SpringDamping`, `ReloadSec`).
-- **Level → Tech Art / AI:** Exact UE5 centimeter spatial metrics (`ChestCamHeight=138cm`, `CoverLow=110cm`, `TrenchDepth=195cm`, `DoorWidth=110cm`) + `blockout-coordinates.json` + Cover/Sightline node graph.
+- **Level → Tech Art / AI:** Exact UE5 centimeter spatial metrics (`ChestCamHeight=142cm`, `CoverLow=110cm`, `TrenchDepth=195cm`, `DoorWidth>=110cm`) + `blockout-coordinates.json` + Cover/Sightline node graph.
 - **Tech Art → Gameplay/QA:** Explicit HLSL Post-Process parameters, LOD0–LOD2 poly budgets, ORM-packed `2K` texture limits, `< 6 GB VRAM`, `<= 1,500 Draw Calls`, `60 FPS (16.6 ms)`.
-- **Every Milestone Gate:** Requires independent `PASS` from `fps-qa-performance-auditor` (including **Motion Sickness Accessibility** & **\$0/IP audit**) and creative sign-off from `fps-game-director`.
+- **Every Automated Loop Gate:** Requires Dual Independent Sign-Off: (1) **`VERDICT: PASS`** (`0 P0 | 0 P1`) from `fps-qa-performance-auditor` AND (2) **`REALISM_VERDICT: PASS`** (`>= 90/100`, every axis `>= 80%`) from `bodycam-realism-evaluator`, orchestrated by `project54-cloud-producer`.
 
 ## 4. Language & Tone
 - Communicate with the user in clear, structured **Vietnamese** (preserving exact technical English terms like *Free-Aim Deadzone, Barrel Distortion, Auto-Exposure, Acoustic Occlusion, StateTree, EQS, Vertical Slice*).

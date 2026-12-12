@@ -11,7 +11,8 @@
 | Milestone / Gate | Chu Kỳ | Báo Cáo Kiểm Toán | Bộ Kiểm Chứng Tự Động | P0 | P1 | P2 | Trạng Thái Chính Thức |
 | :--- | :---: | :--- | :--- | :-: | :-: | :-: | :---: |
 | **M1 / Gate G1 (Wave 3C — Pre-Production & Core Kernel)** | Tháng 1–3 | [M1-wave3-qa-audit.md](file:///d:/projects/game/qa/audit-reports/M1-wave3-qa-audit.md) | [validate_project54_contracts.py](file:///d:/projects/game/qa/automated-checks/validate_project54_contracts.py) *(Exit **`0`**)* | **`0`** | **`0`** *(1 CI)* | `3` | **`VERDICT: PASS`** |
-| **M2 / Gate G2 (Playable Tactical Greybox & Feel)** | Tháng 4–6 | *Sẵn sàng mở sau G1 Creative Sign-Off* | `validate_project54_contracts.py` + Codespaces C++20 `ctest` + UE5 Playtest | — | — | — | `READY TO UNLOCK` |
+| **Wave A (Campaign, 4 Protagonists, Full Arsenal & Hanoi 1946 CQB)** | Autonomous Loop | [M2-wave-a-qa-audit.md](file:///d:/projects/game/qa/audit-reports/M2-wave-a-qa-audit.md) | [validate_project54_contracts.py](file:///d:/projects/game/qa/automated-checks/validate_project54_contracts.py) + [validate_wave_a_contracts.py](file:///d:/projects/game/qa/automated-checks/validate_wave_a_contracts.py) *(Both Exit **`0`**)* | **`0`** | **`0`** | **`0`** | **`VERDICT: PASS`** |
+| **M2 / Gate G2 (Playable Tactical Greybox & Feel)** | Tháng 4–6 | *Đang triển khai Wave B–C* | `validate_project54_contracts.py` + Codespaces C++20 `ctest` + UE5 Playtest | — | — | — | `IN PROGRESS` |
 | **M3 / Gate G3 (Photoreal Art, Raw Optics & Audio)** | Tháng 7–9 | *Chưa mở* | 15-min Telemetry + Blind Comfort Test | — | — | — | `LOCKED` |
 | **M4 / Gate G4 (Vertical Slice Gold & MegaGrants)** | Tháng 10–12 | *Chưa mở* | Gold Perf + Final IP & `$0` Cloud Audit | — | — | — | `LOCKED` |
 

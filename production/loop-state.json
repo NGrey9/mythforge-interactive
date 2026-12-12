@@ -1,0 +1,321 @@
+{
+  "schema_version": "1.0.0",
+  "project": "Project: 54",
+  "studio": "MythForge Interactive",
+  "owner_agent": "project54-cloud-producer",
+  "initialized_at": "2026-12-12T10:39:30+07:00",
+  "updated_at": "2026-12-12T11:11:15+07:00",
+  "active_wave": "wave_b",
+  "overall_status": "in_progress",
+  "governance": {
+    "ip_compliance": "100% Original IP grounded in First Indochina War (1946-1954) public historical heritage; zero third-party trademarks or borrowed character rosters.",
+    "zero_cost_policy": "$0.00 actual out-of-pocket spend enforced via Executive Producer Financial Veto.",
+    "preserved_hill_a1_contracts": [
+      "design/gunplay/data/weapons-1954-hill-a1.json",
+      "design/levels/blockout-coordinates.json",
+      "design/audio-ui/callout-localization-vi-fr.json"
+    ],
+    "automated_contract_validator": "qa/automated-checks/validate_project54_contracts.py",
+    "required_contract_checks": [
+      "CHECK_1",
+      "CHECK_2",
+      "CHECK_3",
+      "CHECK_4",
+      "CHECK_5",
+      "CHECK_6",
+      "CHECK_7"
+    ],
+    "dual_gate_policy": {
+      "qa_auditor": {
+        "agent": "fps-qa-performance-auditor",
+        "required_verdict": "PASS",
+        "max_p0_p1": 0
+      },
+      "realism_evaluator": {
+        "agent": "bodycam-realism-evaluator",
+        "required_verdict": "PASS",
+        "min_total_score": 90,
+        "min_axis_percent": 80
+      }
+    },
+    "technical_invariants": {
+      "target_fps": 60,
+      "max_frame_time_ms": 16.6,
+      "max_vram_gb": 6.0,
+      "max_draw_calls": 1500,
+      "max_bodycam_postprocess_ms": 1.2,
+      "chest_cam_height_cm": 142,
+      "low_cover_height_cm_range": [105, 115],
+      "min_walkable_doorway_cm": 110
+    }
+  },
+  "cloud_budget_audit": {
+    "actual_out_of_pocket_usd": 0.0,
+    "budget_cap_usd": 0.0,
+    "verified": true,
+    "financial_veto_active": true,
+    "verified_at": "2026-12-12T11:11:15+07:00",
+    "hardware_protection_policy": "Offload heavy Blender 4.2+ Cycles GPU baking, photogrammetry look-dev, and C++20/Python CI suites to Kaggle GPU T4 x2 and GitHub Actions/Codespaces to eliminate local laptop thermal strain.",
+    "verified_zero_cost_stack": {
+      "github_codespaces": {
+        "account": "NGrey9/mythforge-interactive",
+        "quota": "60 hrs/month free",
+        "spending_limit_usd": 0.0,
+        "card_attached": false,
+        "actual_spend_usd": 0.0,
+        "status": "verified"
+      },
+      "github_actions_ci": {
+        "workflow": ".github/workflows/ci-project54.yml",
+        "runner": "ubuntu-latest free tier",
+        "actual_spend_usd": 0.0,
+        "status": "live"
+      },
+      "github_pages": {
+        "url": "https://ngrey9.github.io/mythforge-interactive/",
+        "https_enabled": true,
+        "actual_spend_usd": 0.0,
+        "status": "live"
+      },
+      "diversion_vcs": {
+        "project": "Project-54",
+        "quota": "100 GB Free Indie UE5 VCS",
+        "card_attached": false,
+        "actual_spend_usd": 0.0,
+        "status": "active_indie_free"
+      },
+      "kaggle_gpu": {
+        "account": "nhannt910",
+        "quota": "30 hrs/week NVIDIA GPU T4 x2 + Internet On (Phone & Persona verified)",
+        "card_attached": false,
+        "session_discipline": "Always Stop Session immediately after headless Blender runs",
+        "actual_spend_usd": 0.0,
+        "status": "verified"
+      },
+      "aws_free_plan": {
+        "account_id": "213573875173",
+        "region": "ap-southeast-1",
+        "plan": "AWS Free Plan",
+        "free_plan_locked": true,
+        "credits_usd": 100.0,
+        "credits_valid_until": "2027-12-10",
+        "root_mfa_active": true,
+        "guardrails_stack": "ue5-zero-overage-guardrails (CREATE_COMPLETE)",
+        "actual_spend_usd": 0.0,
+        "status": "locked_free_plan"
+      },
+      "free_toolchain": [
+        "Unreal Engine 5.4/5.5",
+        "Blender 4.2+ LTS",
+        "Fab / Quixel Megascans Free",
+        "Poly Haven CC0",
+        "Mixamo / Cascadeur Free",
+        "FMOD Indie Free",
+        "Steam Audio (Free)",
+        "Sonniss GDC / Freesound CC0"
+      ]
+    }
+  },
+  "milestone_grant_readiness": {
+    "m1_preproduction_and_contracts": "passed",
+    "m2_playable_tactical_greybox": "in_progress",
+    "m3_photoreal_art_optics_audio": "planned",
+    "m4_vertical_slice_gold_and_demo": "planned",
+    "epic_megagrants_target_usd": "5000-75000",
+    "steam_demo_readiness": "planned_post_m4_grant_trigger"
+  },
+  "waves": {
+    "wave_a": {
+      "id": "Wave A",
+      "name": "12-Chapter Campaign Architecture, 4 Original Protagonists, Full 1946-1954 Arsenal & Hanoi 1946 CQB",
+      "status": "done",
+      "completed_at": "2026-12-12T11:11:15+07:00",
+      "upstream_dependencies": [
+        "M1 Gate G1 VERDICT: PASS (validate_project54_contracts.py CHECK_1..CHECK_7 PASS)"
+      ],
+      "deliverables": [
+        {
+          "id": "WA-01",
+          "owner_agent": "fps-game-director",
+          "required_skills": [
+            "bodycam-fps-production-pipeline",
+            "indochina-1946-1954-historical-accuracy"
+          ],
+          "upstream_dependencies": [
+            "design/vision/01-master-gdd.md"
+          ],
+          "file_paths": [
+            "design/vision/02-full-campaign-12-chapters.md"
+          ],
+          "exit_criteria": "Complete 4-Theater, 12-Chapter 1946-1954 campaign blueprint with UE5.5 Bodycam engineering solutions matrix, explicit Year-1 Vertical Slice scope boundary (Ch11 Hill A1 Hero Slice + Ch1 Hanoi 1946 CQB PoC), and 100% original IP compliance.",
+          "status": "done"
+        },
+        {
+          "id": "WA-02",
+          "owner_agent": "historical-narrative-director",
+          "required_skills": [
+            "indochina-1946-1954-historical-accuracy"
+          ],
+          "upstream_dependencies": [
+            "design/narrative/squad-roster-original.md"
+          ],
+          "file_paths": [
+            "design/narrative/four-protagonists-1946-1954.md"
+          ],
+          "exit_criteria": "4 100%-original playable protagonists (Tran Minh Khai, Le Quoc Bao, Nguyen Van Hoa, Vo Thanh Son) spanning 1946-1954 with People's Resistance narrative thread and 24 authentic VI/FR callouts (LOC_VI_HN46_01..12, LOC_FR_HN46_01..06, LOC_VI_AA54_01..06).",
+          "status": "done"
+        },
+        {
+          "id": "WA-03",
+          "owner_agent": "gunplay-ballistics-designer",
+          "required_skills": [
+            "bodycam-optics-and-freeaim-feel",
+            "indochina-1946-1954-historical-accuracy"
+          ],
+          "upstream_dependencies": [
+            "design/gunplay/data/weapons-1954-hill-a1.json",
+            "design/gunplay/data/penetration-matrix.json"
+          ],
+          "file_paths": [
+            "design/gunplay/data/weapons-full-campaign-1946-1954.json",
+            "design/gunplay/data/penetration-matrix.json"
+          ],
+          "exit_criteria": "All 12 authentic 1946-1954 weapons & ordnance with exact ballistic physics, damping ratio zeta in [0.60, 1.05], ChaosDestructionTag, and 3 added penetration surfaces (ColonialPlasterBrick_1946, BarricadeTimberFurniture, LightTankArmor_M24) while preserving all existing Hill A1 contracts and CHECK_1/CHECK_3 parity.",
+          "status": "done"
+        },
+        {
+          "id": "WA-04",
+          "owner_agent": "battlefield-level-designer",
+          "required_skills": [
+            "tactical-cqb-trench-level-design"
+          ],
+          "upstream_dependencies": [
+            "design/levels/spatial-metrics.md",
+            "design/levels/blockout-coordinates.json"
+          ],
+          "file_paths": [
+            "design/levels/02-hanoi-1946-cqb-layout.md",
+            "design/levels/hanoi-1946-blockout.json"
+          ],
+          "exit_criteria": "Chapter 1 Hanoi Dec 19, 1946 CQB micro-sandbox design and centimeter-accurate JSON blockout (>=45 primitives, low_cover 108-112cm grounded at gap=0cm, breachable walls >=115cm with ChaosBreachable=true, >=16 grounded EQS cover_nodes, >=6 EV lighting_zones, >=3 clear 142cm AGL lookdev_cameras).",
+          "status": "done"
+        }
+      ],
+      "gate": {
+        "qa_auditor": {
+          "agent": "fps-qa-performance-auditor",
+          "verdict": "PASS",
+          "p0_p1_count": 0,
+          "p2_count": 0,
+          "validator_script": "qa/automated-checks/validate_project54_contracts.py",
+          "wave_validator_script": "qa/automated-checks/validate_wave_a_contracts.py",
+          "report_path": "qa/audit-reports/M2-wave-a-qa-audit.md"
+        },
+        "realism_evaluator": {
+          "agent": "bodycam-realism-evaluator",
+          "verdict": "PASS",
+          "score": 93,
+          "max_score": 100,
+          "min_axis_percent": 92.0,
+          "report_path": "qa/audit-reports/LOOP-A-realism-eval.md"
+        },
+        "dual_gate_passed": true,
+        "iterations_completed": 2,
+        "max_iterations": 2
+      }
+    },
+    "wave_b": {
+      "id": "Wave B",
+      "name": "UE5.5 True-FP Full-Body IK, Chaos Destruction, Gameplay C++ Modules & Tactical AI Expansion",
+      "status": "ready",
+      "upstream_dependencies": [
+        "Wave A Dual Gate PASS (QA 0 P0/P1 + Realism >= 90/100)"
+      ],
+      "planned_owners": [
+        "fps-gameplay-programmer",
+        "ue5-animation-physics-architect",
+        "tactical-ai-programmer"
+      ],
+      "deliverables": [],
+      "exit_criteria": "Compilable UE5.5 C++ modules (Core, Character, Weapons, Animation, Physics, AI), True-FP Full-Body IK & Physics Control recoil/prone-crawl, Chaos wall-breach hooks, and CQB+Trench StateTree/EQS AI passing automated CI/unit tests at $0.00.",
+      "gate": {
+        "qa_auditor": {
+          "agent": "fps-qa-performance-auditor",
+          "verdict": "PENDING",
+          "p0_p1_count": null
+        },
+        "realism_evaluator": {
+          "agent": "bodycam-realism-evaluator",
+          "verdict": "PENDING",
+          "score": null,
+          "max_score": 100,
+          "report_path": "qa/audit-reports/LOOP-B-realism-eval.md"
+        },
+        "iterations_completed": 0,
+        "max_iterations": 2
+      }
+    },
+    "wave_c": {
+      "id": "Wave C",
+      "name": "Kaggle GPU T4 x2 Photogrammetry 3D Look-Dev, Niagara VFX & Spatial Audio / MetaSounds",
+      "status": "pending",
+      "upstream_dependencies": [
+        "Wave B Dual Gate PASS (QA 0 P0/P1 + Realism >= 90/100)"
+      ],
+      "planned_owners": [
+        "photoreal-tech-artist",
+        "ue5-animation-physics-architect",
+        "spatial-audio-ux-director"
+      ],
+      "deliverables": [],
+      "exit_criteria": "Headless Blender 4.2+ Cycles GPU look-dev pipelines on Kaggle T4 x2 (100% free Megascans/Poly Haven CC0), Bodycam HLSL post-process <=1.2ms, Niagara breach/muzzle VFX, and FMOD Indie Free + Steam Audio + MetaSounds chest-mic saturation with all 5 P0 Motion Sickness toggles.",
+      "gate": {
+        "qa_auditor": {
+          "agent": "fps-qa-performance-auditor",
+          "verdict": "PENDING",
+          "p0_p1_count": null
+        },
+        "realism_evaluator": {
+          "agent": "bodycam-realism-evaluator",
+          "verdict": "PENDING",
+          "score": null,
+          "max_score": 100,
+          "report_path": "qa/audit-reports/LOOP-C-realism-eval.md"
+        },
+        "iterations_completed": 0,
+        "max_iterations": 2
+      }
+    },
+    "wave_d": {
+      "id": "Wave D",
+      "name": "Full-Stack Performance Lock, Dual Gold Adversarial Audit & Epic MegaGrants / Steam Demo Kit",
+      "status": "pending",
+      "upstream_dependencies": [
+        "Wave C Dual Gate PASS (QA 0 P0/P1 + Realism >= 90/100)"
+      ],
+      "planned_owners": [
+        "fps-qa-performance-auditor",
+        "bodycam-realism-evaluator",
+        "project54-cloud-producer"
+      ],
+      "deliverables": [],
+      "exit_criteria": "Verified 60 FPS (<=16.6 ms), <=6.0 GB VRAM, <=1,500 Draw Calls, 0 P0/P1 QA blockers, Realism >=90/100 across all 5 axes, $0.00 Cloud Ledger sign-off, and complete Epic MegaGrants ($5K-$75K) + Steam Demo packaging.",
+      "gate": {
+        "qa_auditor": {
+          "agent": "fps-qa-performance-auditor",
+          "verdict": "PENDING",
+          "p0_p1_count": null
+        },
+        "realism_evaluator": {
+          "agent": "bodycam-realism-evaluator",
+          "verdict": "PENDING",
+          "score": null,
+          "max_score": 100,
+          "report_path": "qa/audit-reports/LOOP-D-realism-eval.md"
+        },
+        "iterations_completed": 0,
+        "max_iterations": 2
+      }
+    }
+  }
+}

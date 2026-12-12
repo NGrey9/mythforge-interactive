@@ -1,8 +1,8 @@
 {
   "name": "project54-bodycam-studio",
-  "displayName": "Project 54 — Photorealistic Historical Bodycam FPS Studio",
-  "description": "10-specialist AAA Tactical FPS studio team + 8 deep domain skills for recreating the spirit of 7554 (1946-1954 First Indochina War) in ultra-photorealistic Bodycam/UE5 style under a strict $0 cloud-first pipeline.",
-  "version": "1.0.0",
+  "displayName": "Project 54 — Photorealistic Historical Bodycam UE5.5 Studio",
+  "description": "12-specialist AAA Tactical FPS studio team (including Studio Manager, UE5 True-FP/IK/Chaos Architect, Technical QA Auditor & Independent Bodycam Realism Evaluator) + 10 deep domain skills for Project: 54 (1946-1954 First Indochina War in Bodycam UE5.5 style) under a strict $0 cloud-first pipeline.",
+  "version": "2.0.0",
   "author": {
     "name": "MythForge Interactive",
     "url": "https://ngrey9.github.io/mythforge-interactive/"
