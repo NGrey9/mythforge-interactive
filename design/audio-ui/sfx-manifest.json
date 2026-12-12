@@ -678,7 +678,37 @@
       "cost_usd": 0.0
     }
   ],
+  "callout_summary": {
+    "total_callout_lines": 69,
+    "breakdown": {
+      "LOC_VI_P0_*": 7,
+      "LOC_VI_B0..B3": 16,
+      "LOC_FR_B1..B3": 3,
+      "LOC_VI_TAC_*": 20,
+      "LOC_FR_TAC_*": 18,
+      "LOC_PLY_FOLEY_*": 5
+    },
+    "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+    "source_script": "design/narrative/battlefield-callouts-vi-fr.md",
+    "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
+    "cost_usd": 0.0
+  },
   "callout_categories": [
+    {
+      "category_prefix": "LOC_VI_P0_*",
+      "fmod_event_pattern": "event:/VO/Scripted_VI/<LOC_ID>",
+      "bus": "bus:/Master/Voices/Squad_VI",
+      "critical_override_bus": "bus:/Master/Tactical_Priority/Threat_Telegraphs",
+      "critical_loc_ids": ["LOC_VI_P0_05"],
+      "line_count": 7,
+      "spatialization": "Steam Audio HRTF + Intimate Near-Field / Volumetric Occlusion",
+      "cooldown_sec": 0.0,
+      "occlusion_floor_db": -18.0,
+      "critical_occlusion_floor_db": -12.0,
+      "localization_table": "design/audio-ui/callout-localization-vi-fr.json",
+      "legal_source": "MythForge Original Dry VO Recording ($0, 100% Original Script)",
+      "cost_usd": 0.0
+    },
     {
       "category_prefix": "LOC_VI_B0..B3",
       "fmod_event_pattern": "event:/VO/Scripted_VI/<LOC_ID>",

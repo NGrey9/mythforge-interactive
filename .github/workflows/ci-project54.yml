@@ -1,0 +1,95 @@
+name: "Project: 54 — C++20 Kernels, AI Sim & QA Contract CI ($0 Free Tier)"
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: project54-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-cpp20-and-contracts:
+    name: "C++20 Kernels (g++ -Werror), AI Sim & QA Gate"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: "Checkout Repository"
+        uses: actions/checkout@v4
+
+      - name: "Verify Ubuntu Free-Tier Toolchain (g++, cmake, python3)"
+        run: |
+          g++ --version
+          cmake --version
+          python3 --version
+
+      - name: "Build & Test src/gameplay (C++20 CMake + g++ -Wall -Wextra -Werror -Wpedantic + ctest)"
+        run: |
+          cmake -S src/gameplay -B build/gameplay \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror -Wpedantic"
+          cmake --build build/gameplay --parallel
+          ctest --test-dir build/gameplay --output-on-failure --verbose
+
+      - name: "Compile src/ai/core/TacticalAIKernel.cpp (C++20 -Wall -Wextra -Werror)"
+        run: |
+          mkdir -p build/ai
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Wpedantic \
+            -Isrc/ai/core \
+            -c src/ai/core/TacticalAIKernel.cpp \
+            -o build/ai/TacticalAIKernel.o
+          ls -lh build/ai/TacticalAIKernel.o
+
+      - name: "Run 1,000-Tick Headless Tactical AI Simulation (Hill A1)"
+        run: |
+          python3 src/ai/tests/simulate_hill_a1_1000_ticks.py
+
+      - name: "Run Cross-Department Contract & QA Auditor (CHECK_1..CHECK_7)"
+        run: |
+          python3 qa/automated-checks/validate_project54_contracts.py
+
+      - name: "Validate Blender 4.2+ Greybox Generator (py_compile)"
+        run: |
+          python3 -m py_compile art-pipeline/blender-scripts/generate_hill_a1_greybox.py
+
+      - name: "Validate UE5 Project Skeleton (.uproject JSON & VRAM Locks)"
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          uproj_path = Path("ue5-project/Project54/Project54.uproject")
+          uproj = json.loads(uproj_path.read_text(encoding="utf-8"))
+          assert uproj["FileVersion"] == 3, "Invalid FileVersion"
+          enabled_plugins = {p["Name"] for p in uproj["Plugins"] if p.get("Enabled")}
+          required_plugins = {
+              "EnhancedInput",
+              "StateTree",
+              "GameplayStateTree",
+              "Niagara",
+              "SteamAudio",
+              "PythonScriptPlugin",
+          }
+          missing = required_plugins - enabled_plugins
+          assert not missing, f"Missing required free UE5 plugins: {missing}"
+
+          engine_ini = Path("ue5-project/Project54/Config/DefaultEngine.ini").read_text(encoding="utf-8")
+          for lock in (
+              "r.Streaming.PoolSize=2200",
+              "r.Streaming.LimitPoolSizeToVRAM=1",
+              "r.Shadow.Virtual.MaxPhysicalPages=1536",
+              "r.ShaderPipelineCache.Enabled=1",
+              "r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True",
+          ):
+              assert lock in engine_ini, f"Missing locked setting in DefaultEngine.ini: {lock}"
+
+          print(f"UE5 Skeleton Verified: {uproj_path} ({len(enabled_plugins)} plugins enabled, VRAM & PSO locks intact)")
+          PY

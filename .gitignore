@@ -24,3 +24,9 @@ aws-secrets/
 Thumbs.db
 .vs/
 .idea/
+
+# Python Bytecode & Local Build Cache
+__pycache__/
+*.pyc
+build/
+build_ci_verify/

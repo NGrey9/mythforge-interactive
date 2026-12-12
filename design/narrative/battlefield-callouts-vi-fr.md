@@ -21,7 +21,20 @@
 
 ## 2. Scripted Vertical Slice Beats (Hill A1 — Night of May 6 to Dawn of May 7, 1954)
 
-### Beat 0: Jump-Off Trench & The 960 kg TNT Detonation (`20:28 – 20:30, May 6`)
+### Opening Minute & People's Resistance Continuity Cues (`LOC_VI_P0_*` — M2 Documentary Script Sync)
+*Acoustic Profile: Intimate whispered proximity (`< 2.0 m`) under heavy monsoon rain and dim kerosene lamp glow in Act 1, transitioning to hushed pillbox reverb (Act 2) and mortar-shaken blast-hold urgency (Act 3). Registered 1:1 with `mission-script-hill-a1.md`.*
+
+| `LOC_ID` | Speaker | Trigger / Timing | Original Line (VI) | EN Subtitle | VI Subtitle | Vocal & Acoustic Direction |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `LOC_VI_P0_01` | **Dân Công 1** (`CIV-01` — Frontline Porter) | `00:22` (Act 1) — Handing wet *nắm cơm vắt* & 2 Mosin clips | *"Cơm còn ấm muối vừng... cầm thêm hai kẹp đạn đi em."* | Rice ball's still warm with sesame salt... take two more clips, brother. | Cơm còn ấm muối vừng... cầm thêm hai kẹp đạn đi em. | Soft, hoarse maternal whisper in heavy rain (`< 1.8 m`), mud-chilled breath. |
+| `LOC_VI_P0_02` | **Dân Công 2** (`CIV-02` — Shoulder-Pole Porter) | `00:34` (Act 1) — Pressing past narrow trench bend with *đòn gánh* | *"Đường Pha Đin lầy lắm, nhưng gạo tới kịp rồi..."* | Pha Đin Pass was mud to the knees, but the rice made it... | Đường Pha Đin lầy lắm, nhưng gạo tới kịp rồi... | Quiet breathless murmur, wet rubber sandals squelching in clay. |
+| `LOC_VI_P0_03` | **Công Binh Hầm Ngầm** (`SAP-01` — 49m Sap Engineer) | `00:46` (Act 1) — At `A1_SapTunnel_Frame` beside bamboo *sọt đất* | *"Chín trăm sáu mươi cân... mười sáu đêm rồi. Đợi lệnh là châm."* | Nine hundred sixty kilos... sixteen nights underground. Ready on signal. | Chín trăm sáu mươi cân... mười sáu đêm rồi. Đợi lệnh là châm. | Exhausted, husky whisper from stagnant clay tunnel air, dry cough. |
+| `LOC_VI_P0_04` | **Tiến** (`ALLY-03`) | `01:08` (Act 1) — Player finishes knotting white night-IFF cloth | *"Được rồi. Sát nhau mà đi, đừng lạc trong khói."* | Tight enough. Stay close — don't lose each other in the smoke. | Được rồi. Sát nhau mà đi, đừng lạc trong khói. | Low, steady Nghệ An undertone; quiet solidarity before first flare. |
+| `LOC_VI_P0_05` | **Lợi** (`ALLY-02`) | `07:10` (Act 3) — At `OBJ_ACT3_DETONATION_HOLD`, sapper signal arrives | *"Anh Tùng! Công binh báo thông dây rồi — năm giây nữa!"* | Tùng! Sappers confirm wire live — five seconds! | Anh Tùng! Công binh báo thông dây rồi — năm giây nữa! | Raw shouted warning over incoming mortar whistles. |
+| `LOC_VI_P0_06` | **Tiến** (`ALLY-03`) | `06:12` (Act 2) — Inside cleared Outpost Pillbox at `WPN_PICKUP_MAT49` | *"Đạn mình sắp cạn... lấy khẩu tiểu liên Pháp đi, Khải!"* | We're running dry... grab that French SMG, Khải! | Đạn mình sắp cạn... lấy khẩu tiểu liên Pháp đi, Khải! | Tight indoor pillbox slapback reverb; diegetic weapon-scavenge cue. |
+| `LOC_VI_P0_07` | **Tùng** (`ALLY-01`) | `09:50` (Act 3) — Fallen assault cache at `WPN_PICKUP_PPSH41` | *"Đại đội bạn mở đường tới đây... cầm lấy băng trống, vào hầm thôi."* | First wave got this far... take the drum gun, let's breach. | Đại đội bạn mở đường tới đây... cầm lấy băng trống, vào hầm thôi. | Quiet, solemn, throat-tight cadence after closing a fallen scout's eyes. |
+
+### Beat 0: Jump-Off Trench & The 960 kg TNT Detonation (`20:25 – 20:30, May 6`)
 *Acoustic Profile: Heavy monsoon rain on mud/canvas, close whispered proximity mic (`< 2.5 m`), interrupted by seismic sub-bass blast + tinnitus attenuation.*
 
 | `LOC_ID` | Speaker | Trigger / Timing | Original Line (VI / FR) | EN Subtitle | VI Subtitle | Vocal & Acoustic Direction |

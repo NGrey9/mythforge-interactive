@@ -10,7 +10,7 @@ Executes cleanly on Kaggle Cloud GPU (NVIDIA T4 x2, 30 hrs/week free) with 0 MB 
       --samples 64 --width 1920 --height 1080
 
 Pipeline Stages:
-  1. Parses design/levels/blockout-coordinates.json (106 primitives + 10 lighting zones).
+  1. Parses design/levels/blockout-coordinates.json (155 primitives + 10 lighting zones).
   2. Converts UE5 centimeters -> Blender meters (/ 100.0) with clean world-scale box/cylindrical UVs.
   3. Builds color-coded, wet-bumped PBR preview materials mapped by material_tag
      (supports all JSON tags: Clay_Mud, Sandbag_Wet, Wood_Timber, Wood_Thick, Wood_Medium,
@@ -188,8 +188,8 @@ LOOKDEV_CAMERAS = [
         "name": "cam02_act2_pillbox_breach",
         "title": "Act 2: Outpost Pillbox Breach — 90x35cm Firing Slit (EV +2.5 -> -2.0)",
         "act": 2,
-        "location_m": (43.50, 45.00, 5.92),  # Crater slope at chest-cam height (+1.42m above upper slope)
-        "target_m": (52.25, 43.00, 6.25),    # Aimed directly into East 90x35cm Pillbox Firing Slit
+        "location_m": (45.50, 44.50, 5.42),  # Terrace T07 top 4.00m + 1.42m = 5.42m EXACT (142cm AGL)
+        "target_m": (52.25, 43.00, 6.295),   # Aimed directly into East 90x35cm Pillbox Firing Slit
         "roll_deg": 1.6,
         "focal_mm": 16.0,
         "world_color": (0.016, 0.025, 0.045, 1.0),
@@ -234,7 +234,7 @@ LOOKDEV_CAMERAS = [
         "name": "cam04_act4_dawn_crest",
         "title": "Act 4: Ham Ngam Exit -> Blinding Misty Dawn Crest (EV -1.8 -> +5.0)",
         "act": 4,
-        "location_m": (113.00, 43.00, 13.65),  # Framed inside 1.2m dark brick Western Dawn Exit doorway
+        "location_m": (113.50, 43.00, 12.57),  # Ramp T05 top 11.15m + 1.42m = 12.57m EXACT (142cm AGL)
         "target_m": (131.00, 43.00, 14.40),    # Looking out over Exit Sandbag toward Western Summit Flag
         "roll_deg": 0.8,
         "focal_mm": 16.0,
@@ -625,7 +625,7 @@ def build_hill_a1_greybox(blockout: dict) -> List[bpy.types.Object]:
 # 7. UE5-Ready Export (.GLB + .FBX)
 # ---------------------------------------------------------------------------
 def export_ue5_greybox(mesh_objects: List[bpy.types.Object], exports_dir: Path) -> Tuple[Path, Path]:
-    """Export ONLY the 106 Hill A1 greybox meshes as clean UE5-ready .glb and .fbx."""
+    """Export ONLY the 155 Hill A1 greybox meshes as clean UE5-ready .glb and .fbx."""
     exports_dir.mkdir(parents=True, exist_ok=True)
     glb_path = exports_dir / "hill_a1_greybox.glb"
     fbx_path = exports_dir / "hill_a1_greybox.fbx"
