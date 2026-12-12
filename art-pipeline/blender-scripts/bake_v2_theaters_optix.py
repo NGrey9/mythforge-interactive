@@ -2011,29 +2011,46 @@ class HumanMeshLibrary:
                         log(f"Loaded CC0 Realistic Hand: {self.loaded_assets['realistic_hand']}")
                         break
 
-            # 2. Discover Realistic Male Body mesh object (try all ranked candidates!)
+            # 2. Discover Realistic Male Body mesh object (EXCLUDE eyes/teeth/head/hand/foot & pick LARGEST mesh!)
             if self._male_proto_mesh is None:
+                _EXCL_SUBS = (
+                    "eye", "cornea", "teeth", "tongue", "gum", "lash", "brow",
+                    "nail", "skull", "jaw", "head", "foot", "hand", "planar",
+                    "stylized", "female",
+                )
                 male_cands = [
                     nm for nm in avail
-                    if "realistic" in nm.lower() and "male" in nm.lower() and "female" not in nm.lower() and "stylized" not in nm.lower()
-                ] + [
-                    nm for nm in avail
-                    if "male" in nm.lower() and "female" not in nm.lower() and "stylized" not in nm.lower() and "head" not in nm.lower()
-                ] + [
-                    nm for nm in avail
-                    if "realistic" in nm.lower() and "body" in nm.lower() and "female" not in nm.lower()
+                    if ("male" in nm.lower() or "body" in nm.lower())
+                    and not any(ex in nm.lower() for ex in _EXCL_SUBS)
                 ]
+                # Sort realistic matches first, then evaluate ALL candidates and choose the HIGHEST vertex count!
+                male_cands.sort(key=lambda nm: (0 if "realistic" in nm.lower() else 1, len(nm)))
+                best_me: Optional[bpy.types.Mesh] = None
+                best_nm: str = ""
+                best_vcount: int = 0
                 seen_m = set()
                 for male_cand in male_cands:
                     if male_cand in seen_m:
                         continue
                     seen_m.add(male_cand)
                     me = self._append_object_mesh(bp, male_cand)
-                    if me is not None and len(me.vertices) >= 500:
-                        self._male_proto_mesh = self._canonicalize_male_mesh(me)
-                        self.loaded_assets["realistic_body_male"] = f"{bp.name}::{male_cand} ({len(me.vertices)} verts)"
-                        log(f"Loaded CC0 Realistic Male: {self.loaded_assets['realistic_body_male']}")
-                        break
+                    if me is not None:
+                        vc = len(me.vertices)
+                        if vc > best_vcount:
+                            if best_me is not None:
+                                bpy.data.meshes.remove(best_me, do_unlink=True)
+                            best_me = me
+                            best_nm = male_cand
+                            best_vcount = vc
+                        else:
+                            bpy.data.meshes.remove(me, do_unlink=True)
+                if best_me is not None and best_vcount >= 1500:
+                    self._male_proto_mesh = self._canonicalize_male_mesh(best_me)
+                    self.loaded_assets["realistic_body_male"] = f"{bp.name}::{best_nm} ({best_vcount} verts)"
+                    log(f"Loaded CC0 Realistic Male: {self.loaded_assets['realistic_body_male']}")
+                elif best_me is not None:
+                    log(f"WARN: Best male candidate '{best_nm}' had only {best_vcount} verts (<1500); inspecting all meshes...")
+                    bpy.data.meshes.remove(best_me, do_unlink=True)
 
             # 3. Fallback: if bundle had male body but no separate hand object, crop left hand cleanly!
             if self._hand_proto_mesh is None and self._male_proto_mesh is not None:
@@ -2232,10 +2249,12 @@ class HumanMeshLibrary:
         collection: bpy.types.Collection,
         sleeve_len: float = 0.42,
         sleeve_bend_xyz: Tuple[float, float, float] = (-0.06, -0.05, -0.04),
+        elbow_world_pos: Optional[Vector] = None,
     ) -> List[bpy.types.Object]:
         """
         Creates a REAL anatomical CC0 hand curled seamlessly around the rifle forend/stock
-        plus a sculpted creased woven khaki/olive cloth forearm sleeve with rolled cuff!
+        plus a sculpted creased woven khaki/olive cloth forearm sleeve sweeping naturally
+        from the wrist DOWN to elbow_world_pos (bottom-left / bottom-right corners — exact Bodycam framing!).
         """
         created: List[bpy.types.Object] = []
 
@@ -2286,61 +2305,79 @@ class HumanMeshLibrary:
             created.append(hand_obj)
             self.hands_1p_placed = True
 
-        # 2. Sculpted Creased Woven Cloth Forearm Sleeve + Rolled Cuff Seam
+        # 2. Sculpted Creased Woven Military Khaki Forearm Sleeve sweeping from wrist -> elbow_world_pos!
         bm_s = bmesh.new()
-        n_rings = 22
+        n_rings = 24
         n_seg = 24
         rings: List[List[bmesh.types.BMVert]] = []
-        bx, by, bz = sleeve_bend_xyz
         side_s = -1.0 if is_right else 1.0
 
+        wrist_pos = wrist_world_mat.translation.copy()
+        wrist_rot = wrist_world_mat.to_3x3().normalized()
+        if elbow_world_pos is None:
+            elbow_world_pos = wrist_pos - (wrist_rot @ Vector((sleeve_len, 0.0, 0.0)))
+
+        # Compute smooth world-space forearm tangent & orthonormal frame from wrist -> elbow
+        arm_vec = elbow_world_pos - wrist_pos
+        arm_len = max(0.28, arm_vec.length)
+        ax_back = arm_vec.normalized()
+        up_ref = Vector((0.0, 0.0, 1.0)) if abs(ax_back.z) < 0.90 else Vector((0.0, 1.0, 0.0))
+        ax_side = ax_back.cross(up_ref).normalized()
+        ax_up = ax_side.cross(ax_back).normalized()
+        # Slight natural wrist-to-elbow arc downward
+        cuff_start = wrist_pos - ax_back * 0.010
+
         for ir in range(n_rings):
-            t = ir / float(n_rings - 1)  # 0 = wrist cuff (+0.014m), 1 = elbow/bicep (-sleeve_len)
-            sx = 0.014 - t * sleeve_len
-            # Natural curved forearm sweep back toward chest/shoulder
-            cy = (by * side_s) * (t ** 1.45)
-            cz = bz * (t ** 1.35)
-            # Flared rolled cuff lip at t in [0.0..0.11], then loose military sleeve taper
-            if t < 0.08:
-                rad_y = 0.047 + 0.006 * math.sin(t / 0.08 * math.pi)
-                rad_z = 0.041 + 0.006 * math.sin(t / 0.08 * math.pi)
+            t = ir / float(n_rings - 1)  # 0 = wrist cuff, 1 = elbow
+            sag = -0.022 * math.sin(t * math.pi)
+            center = cuff_start + arm_vec * t + ax_up * sag
+            # Slim realistic military cotton cuff (3.6cm wrist -> 5.2cm forearm; ZERO bloated rubber sausage!)
+            if t < 0.09:
+                rad_y = 0.036 + 0.004 * math.sin(t / 0.09 * math.pi)
+                rad_z = 0.032 + 0.004 * math.sin(t / 0.09 * math.pi)
             else:
-                rad_y = 0.046 + 0.024 * (t ** 0.85)
-                rad_z = 0.040 + 0.022 * (t ** 0.85)
+                rad_y = 0.035 + 0.017 * (t ** 0.85)
+                rad_z = 0.031 + 0.015 * (t ** 0.85)
 
             ring = []
             for k in range(n_seg):
                 a = 2.0 * math.pi * k / n_seg
-                # Authentic diagonal cotton sleeve wrinkles & cuff gather creases
+                # Crisp narrow cotton tension folds + sharp rolled cuff hem ridge (NO wavy rubber bulges!)
+                cuff_seam = 0.0032 if 0.08 <= t <= 0.115 else 0.0
                 fold = (
-                    0.0048 * math.sin(t * 22.0 + a * 2.0 + side_s * 0.8)
-                    + 0.0028 * math.cos(t * 36.0 - a * 3.0)
-                    + (0.0035 if 0.08 <= t <= 0.12 else 0.0)  # Rolled cuff seam ridge!
-                ) * (0.35 + 0.65 * min(1.0, t * 4.0))
+                    0.0018 * math.sin(t * 28.0 + a * 3.0 + side_s * 0.9)
+                    + 0.0012 * math.cos(t * 46.0 - a * 4.0)
+                    + cuff_seam
+                ) * (0.30 + 0.70 * min(1.0, t * 4.0))
                 ry = rad_y + fold
                 rz = rad_z + fold * 0.85
-                ring.append(bm_s.verts.new((sx, cy + ry * math.cos(a), cz + rz * math.sin(a))))
+                pt = center + ax_side * (ry * math.cos(a)) + ax_up * (rz * math.sin(a))
+                ring.append(bm_s.verts.new(pt))
             rings.append(ring)
 
         for ir in range(n_rings - 1):
             for k in range(n_seg):
                 nk = (k + 1) % n_seg
                 bm_s.faces.new((rings[ir][k], rings[ir][nk], rings[ir + 1][nk], rings[ir + 1][k]))
-        # Thick cuff turn-in rim at wrist opening so sleeve has real cloth thickness!
-        cuff_in = [bm_s.verts.new((v.co.x - 0.018, v.co.y * 0.78, v.co.z * 0.78)) for v in rings[0]]
+        # Thick cuff turn-in rim at wrist opening so sleeve has real cloth hem thickness!
+        cuff_center = cuff_start + ax_back * 0.016
+        cuff_in = [
+            bm_s.verts.new(cuff_center + (v.co - cuff_start) * 0.76)
+            for v in rings[0]
+        ]
         for k in range(n_seg):
             nk = (k + 1) % n_seg
             bm_s.faces.new((rings[0][k], cuff_in[k], cuff_in[nk], rings[0][nk]))
 
+        bmesh.ops.recalc_face_normals(bm_s, faces=bm_s.faces)
         sleeve_obj = _link_bmesh_object(
             bm_s,
             f"{name_prefix}_ClothSleeve",
             mat=sleeve_mat,
             collection=collection,
             smooth=True,
-            box_uv_scale=3.5,
+            box_uv_scale=4.2,
         )
-        sleeve_obj.matrix_world = wrist_world_mat
         created.append(sleeve_obj)
         return created
 
@@ -2983,31 +3020,28 @@ def build_bunker_concrete_doorway(
     pts_2d: List[Tuple[float, float]] = []
     n_side = 18
 
-    # 1. Left jamb (bottom -> top)
+    # 1. Left jamb (bottom -> top) — ARCHITECTURALLY STRAIGHT poured-concrete jamb!
     for i in range(n_side):
         t = i / float(n_side)
         pz = z_bot + t * (z_top - z_bot)
-        # Subtle lower-left mortar chip (0.12..0.28 height)
-        chip = 0.14 * math.exp(-((t - 0.22) / 0.10) ** 2)
-        spall = 0.022 * math.sin(t * 17.0 + seed) + 0.014 * math.cos(t * 29.0) + rng.uniform(-0.010, 0.010)
-        pts_2d.append((bx - hw - chip + spall, pz))
+        # Micro-surface concrete wear ONLY (<= 0.005m — ZERO polygonal zig-zag outline!)
+        spall = 0.004 * math.sin(t * 13.0 + seed) + rng.uniform(-0.003, 0.003)
+        pts_2d.append((bx - hw + spall, pz))
 
-    # 2. Top lintel (left -> right)
+    # 2. Top lintel (left -> right) — straight concrete head with localized upper-right shell chip
     for i in range(n_side):
         t = i / float(n_side)
         px = (bx - hw) + t * door_width
-        # Realistic spalled concrete corner at upper-right (t > 0.72)
-        corner_chip = 0.19 * (max(0.0, (t - 0.70) / 0.30) ** 1.6)
-        spall = 0.020 * math.sin(t * 15.0 + seed * 2) + 0.014 * math.cos(t * 27.0) + rng.uniform(-0.008, 0.008)
+        corner_chip = 0.14 * (max(0.0, (t - 0.78) / 0.22) ** 1.8)
+        spall = 0.004 * math.sin(t * 11.0 + seed * 2) + rng.uniform(-0.002, 0.002)
         pts_2d.append((px, z_top + corner_chip + spall))
 
-    # 3. Right jamb (top -> bottom)
+    # 3. Right jamb (top -> bottom) — localized upper-right chip blending cleanly to straight vertical jamb
     for i in range(n_side):
         t = i / float(n_side)
         pz = z_top - t * (z_top - z_bot)
-        # Upper-right spalled pocket smoothly merging from lintel
-        corner_chip = 0.16 * (max(0.0, (0.28 - t) / 0.28) ** 1.6)
-        spall = 0.022 * math.sin(t * 19.0 + seed * 3) + 0.014 * math.cos(t * 31.0) + rng.uniform(-0.010, 0.010)
+        corner_chip = 0.12 * (max(0.0, (0.20 - t) / 0.20) ** 1.8)
+        spall = 0.004 * math.sin(t * 15.0 + seed * 3) + rng.uniform(-0.003, 0.003)
         pts_2d.append((bx + hw + corner_chip + spall, pz))
 
     # 4. Flat floor sill (right -> left)
@@ -3018,20 +3052,13 @@ def build_bunker_concrete_doorway(
 
     bm_cut = bmesh.new()
     n_ring = len(pts_2d)
-    n_slices = 8
+    n_slices = 6
     rings: List[List[bmesh.types.BMVert]] = []
     for s in range(n_slices):
         ts = s / float(n_slices - 1)
         y_pos = by - depth * 0.5 + depth * ts
-        # Slight realistic spall chamfer on inner/outer concrete face (<= 0.04m)
-        face_flare = 0.035 * (abs(ts - 0.5) * 2.0) ** 2
-        ring_verts = []
-        for px, pz in pts_2d:
-            dx_c = px - bx
-            dz_c = pz - (z_top * 0.5)
-            ox = (face_flare if dx_c > 0 else -face_flare) if abs(dx_c) > 0.25 else 0.0
-            oz = face_flare if (pz > z_top - 0.15) else 0.0
-            ring_verts.append(bm_cut.verts.new((px + ox, y_pos, pz + oz)))
+        # ZERO outward face_flare (eliminates bright white razor-outline artifact around doorway!)
+        ring_verts = [bm_cut.verts.new((px, y_pos, pz)) for px, pz in pts_2d]
         rings.append(ring_verts)
 
     for s in range(n_slices - 1):
@@ -3053,44 +3080,46 @@ def build_bunker_concrete_doorway(
     _bake_modifiers_headless(wall)
     bpy.data.objects.remove(cutter, do_unlink=True)
 
-    _apply_displace_4k(wall, cache, disp_tex_id, strength=disp_strength)
+    _apply_displace_4k(wall, cache, disp_tex_id, strength=min(0.018, disp_strength))
     _bake_modifiers_headless(wall)
 
-    # Heavy weathered timber door frame jambs + slightly cracked horizontal lintel beam!
-    # Left timber jamb (intact)
+    # Heavy dark weathered timber door frame jambs + cracked lintel beam PROUD on the INTERIOR concrete face!
+    # Placed at interior wall face (by - size[1]*0.5 + 0.08) so frame cleanly trims doorway with ZERO cutout outline!
+    y_frame_in = by - size[1] * 0.5 + 0.10
+    # Left timber jamb (intact full height, overlapping doorway concrete reveal cleanly)
     build_subdivided_slab(
         name=f"{name}_DoorJamb_L",
-        center=(bx - hw - 0.04, by - size[1] * 0.28, door_height * 0.5),
-        size=(0.16, 0.22, door_height + 0.04),
+        center=(bx - hw + 0.03, y_frame_in, door_height * 0.5),
+        size=(0.15, 0.34, door_height + 0.08),
         subdivs=(2, 2, 10),
         mat=mat_timber,
-        noise_amp=0.008,
+        noise_amp=0.005,
         seed=seed + 11,
         box_uv_scale=0.75,
     )
-    # Right timber jamb (splintered lower half still standing)
+    # Right timber jamb (lower 1.72m intact; upper 46cm splintered away exposing spalled concrete & rebar!)
     build_subdivided_slab(
         name=f"{name}_DoorJamb_R",
-        center=(bx + hw + 0.04, by - size[1] * 0.28, 0.72),
-        size=(0.16, 0.22, 1.44),
+        center=(bx + hw - 0.03, y_frame_in, 0.86),
+        size=(0.15, 0.34, 1.72),
         subdivs=(2, 2, 8),
         mat=mat_timber,
-        noise_amp=0.010,
+        noise_amp=0.006,
         seed=seed + 12,
         box_uv_scale=0.75,
     )
-    # Heavy weathered timber lintel beam spanning doorway head (rotates cleanly around own center!)
+    # Heavy weathered timber lintel beam spanning doorway head (slightly cracked/tilted on right)
     lintel = build_subdivided_slab(
         name=f"{name}_TimberLintel",
-        center=(bx, by - size[1] * 0.24, door_height + 0.09),
-        size=(door_width + 0.72, 0.26, 0.20),
+        center=(bx - 0.04, y_frame_in - 0.02, door_height + 0.06),
+        size=(door_width + 0.68, 0.36, 0.19),
         subdivs=(14, 2, 2),
         mat=mat_timber,
-        noise_amp=0.010,
+        noise_amp=0.006,
         seed=seed + 13,
         box_uv_scale=0.70,
     )
-    lintel.rotation_euler = Euler((math.radians(1.0), math.radians(-2.2), math.radians(0.8)), "XYZ")
+    lintel.rotation_euler = Euler((math.radians(0.6), math.radians(-1.2), math.radians(0.4)), "XYZ")
 
     # Stepped broken concrete masonry chunks grounded at lower jamb bases (ZERO floating rocks!)
     stone_vars = lib.get_variants("namaqualand_stones_01")
@@ -3249,10 +3278,10 @@ def build_stepped_brick_wall_breach(
         b_h = step_z * rng.uniform(0.86, 0.94)
         ret = bmesh.ops.create_cube(bm_br, size=1.0)
         bmesh.ops.scale(bm_br, vec=(b_len, b_thick, b_h), verts=ret["verts"])
-        bmesh.ops.bevel(bm_br, geom=list({e for v in ret["verts"] for e in v.link_edges}), offset=0.005, segments=1, affect="EDGES")
         # Nest half-embedded into wall masonry, protruding 2-4cm into breach opening!
         bx_pos = ex + side * (b_len * 0.34)
         bmesh.ops.translate(bm_br, vec=(bx_pos, by + rng.uniform(-0.008, 0.008), ez), verts=ret["verts"])
+        bmesh.ops.bevel(bm_br, geom=list({e for v in ret["verts"] for e in v.link_edges}), offset=0.005, segments=1, affect="EDGES")
 
     # Also add broken brick header stubs along bottom sill of breach
     for k in range(7):
@@ -3341,6 +3370,7 @@ def build_duckboard_section(
         sy = -length * 0.5 + slat_y * 0.5 + i * (slat_y + gap)
         ret = bmesh.ops.create_cube(bm, size=1.0)
         bmesh.ops.scale(bm, vec=(width, slat_y, 0.026), verts=ret["verts"])
+        bmesh.ops.translate(bm, vec=(0.0, sy, 0.049), verts=ret["verts"])
         bmesh.ops.bevel(
             bm,
             geom=list({e for v in ret["verts"] for e in v.link_edges}),
@@ -3348,7 +3378,6 @@ def build_duckboard_section(
             segments=1,
             affect="EDGES",
         )
-        bmesh.ops.translate(bm, vec=(0.0, sy, 0.049), verts=ret["verts"])
 
     obj = _link_bmesh_object(bm, name, mat=mat, smooth=False, box_uv_scale=0.95)
     obj.location = Vector(location)
@@ -3823,45 +3852,75 @@ def place_1p_rifle_rig(
     )
 
     rx_len = max(0.90, rifle_info["size"].x)
+    dark_sleeve_rgb = (sleeve_rgb[0] * 0.68, sleeve_rgb[1] * 0.68, sleeve_rgb[2] * 0.68)
+    mat_sleeve = mats.make_cloth_uniform_mat(
+        "Mat_1P_KhakiClothSleeve",
+        base_rgb=dark_sleeve_rgb,
+        roughness=0.94,
+        uv_scale=6.4,
+        wet_coat=0.14 if wet_rain else 0.05,
+    )
+
+    def _make_arm_basis(wrist_w: Vector, elbow_w: Vector, palm_target_w: Vector, is_right_hand: bool) -> Matrix:
+        """
+        Builds an exact orthonormal wrist world matrix whose +X points cleanly along forearm (elbow -> wrist),
+        -Z (palm normal) faces straight into palm_target_w (the rifle stock!), and +Y points toward thumb!
+        """
+        x_ax = (wrist_w - elbow_w).normalized()
+        to_stock = (palm_target_w - wrist_w).normalized()
+        # -Z = palm normal facing stock => +Z = dorsum facing away from stock
+        z_ax = (-to_stock - x_ax * (-to_stock).dot(x_ax))
+        if z_ax.length < 1e-4:
+            z_ax = Vector((0.0, 0.0, -1.0))
+        else:
+            z_ax.normalize()
+        y_ax = z_ax.cross(x_ax).normalized()
+        z_ax = x_ax.cross(y_ax).normalized()
+        m = Matrix((
+            (x_ax.x, y_ax.x, z_ax.x, wrist_w.x),
+            (x_ax.y, y_ax.y, z_ax.y, wrist_w.y),
+            (x_ax.z, y_ax.z, z_ax.z, wrist_w.z),
+            (0.0, 0.0, 0.0, 1.0),
+        ))
+        return m
 
     # 1. LEFT SUPPORT HAND cradling the wooden forend underneath the barrel!
-    # Canonical hand: +X = fingertips, +Y = thumb, +Z = dorsum (-Z = palm)
-    # Approaching from left-below (+Y, -Z) so palm faces +Z (up into stock bottom) & fingers curl around right (-Y)!
-    lh_pos = Vector((+0.155 * rx_len, +0.088, -0.048))
-    lh_rot = Euler((math.radians(158.0), math.radians(-18.0), math.radians(-62.0)), "XYZ").to_matrix().to_4x4()
-    lh_mat = world_mat @ Matrix.Translation(lh_pos) @ lh_rot @ Matrix.Diagonal((1.05, 1.05, 1.05, 1.0))
+    # Left elbow anchored in BOTTOM-LEFT corner of 14mm Bodycam frame (never horizontal across middle!)
+    lh_wrist_w = world_mat @ Vector((+0.125 * rx_len, +0.044, -0.052))
+    lh_stock_w = world_mat @ Vector((+0.185 * rx_len, -0.015, +0.012))
+    lh_elbow_w = cam_obj.matrix_world @ Vector((-0.34, -0.46, -0.22))
+    lh_mat = _make_arm_basis(lh_wrist_w, lh_elbow_w, lh_stock_w, is_right_hand=False) @ Matrix.Diagonal((0.96, 0.96, 0.96, 1.0))
     objs.extend(
         humans.build_gripping_1p_hand_and_sleeve(
             name_prefix="1P_LeftSupport",
             is_right=False,
-            grip_radius=0.036,
+            grip_radius=0.032,
             finger_curl_max_rad=1.95,
             sleeve_mat=mat_sleeve,
             skin_mat=mat_skin,
             wrist_world_mat=lh_mat,
             collection=col_1p,
-            sleeve_len=0.46,
-            sleeve_bend_xyz=(-0.04, 0.07, -0.05),
+            elbow_world_pos=lh_elbow_w,
         )
     )
 
     # 2. RIGHT TRIGGER HAND wrapping the wooden stock wrist behind the receiver!
-    # Approaching from right-rear (-Y, -X) with palm facing left (+Y) & fingers curling around grip!
-    rh_pos = Vector((-0.175 * rx_len, -0.076, -0.054))
-    rh_rot = Euler((math.radians(-105.0), math.radians(-16.0), math.radians(52.0)), "XYZ").to_matrix().to_4x4()
-    rh_mat = world_mat @ Matrix.Translation(rh_pos) @ rh_rot @ Matrix.Diagonal((1.04, 1.04, 1.04, 1.0))
+    # Right elbow anchored in BOTTOM-RIGHT corner of 14mm Bodycam frame!
+    rh_wrist_w = world_mat @ Vector((-0.185 * rx_len, -0.042, -0.056))
+    rh_stock_w = world_mat @ Vector((-0.145 * rx_len, +0.012, -0.008))
+    rh_elbow_w = cam_obj.matrix_world @ Vector((+0.42, -0.48, -0.14))
+    rh_mat = _make_arm_basis(rh_wrist_w, rh_elbow_w, rh_stock_w, is_right_hand=True) @ Matrix.Diagonal((0.96, 0.96, 0.96, 1.0))
     objs.extend(
         humans.build_gripping_1p_hand_and_sleeve(
             name_prefix="1P_RightTrigger",
             is_right=True,
-            grip_radius=0.032,
-            finger_curl_max_rad=2.10,
+            grip_radius=0.030,
+            finger_curl_max_rad=2.05,
             sleeve_mat=mat_sleeve,
             skin_mat=mat_skin,
             wrist_world_mat=rh_mat,
             collection=col_1p,
-            sleeve_len=0.44,
-            sleeve_bend_xyz=(-0.05, 0.06, -0.06),
+            elbow_world_pos=rh_elbow_w,
         )
     )
     return objs
@@ -4009,17 +4068,17 @@ def build_vietnam_flag_on_pole(
 ) -> None:
     """Weathered cloth-rippled crimson flag with crisp 5-pointed gold star on wood pole."""
     bx, by, bz = base_loc
-    # Tapered organic hand-hewn wooden flagpole (bmesh swept rings with slight bend)
+    # Tapered organic hand-hewn wooden flagpole (visible extending 0.25m above flag top!)
     bm_pole = bmesh.new()
     segs = 10
     steps = 12
     rings = []
     for i in range(steps):
         t = i / float(steps - 1)
-        z = bz + t * pole_height
+        z = bz + t * (pole_height + 0.24)
         bend_x = 0.04 * math.sin(t * math.pi)
         bend_y = 0.03 * (t ** 2)
-        rad = 0.036 * (1.0 - 0.35 * t)
+        rad = 0.054 * (1.0 - 0.34 * t)
         ring = []
         for k in range(segs):
             a = 2.0 * math.pi * k / segs
@@ -4035,7 +4094,7 @@ def build_vietnam_flag_on_pole(
     bm_f = bmesh.new()
     uv_layer = bm_f.loops.layers.uv.verify()
     nx, nz = 24, 14
-    fw, fh = 1.42, 0.94
+    fw, fh = 1.48, 0.98
     yaw_r = math.radians(wind_yaw_deg)
     dx, dy = math.cos(yaw_r), math.sin(yaw_r)
     px, py = -dy, dx
@@ -4046,14 +4105,14 @@ def build_vietnam_flag_on_pole(
         row = []
         for ix in range(nx + 1):
             u_coord = ix / float(nx)
-            # Multi-frequency wind cloth ripple + gentle gravity droop at trailing edge
+            # Strong realistic monsoon-breeze cloth ripple + natural trailing edge droop
             wave = (
-                0.11 * math.sin(u_coord * 8.2 + v_coord * 2.4)
-                + 0.045 * math.cos(u_coord * 15.0 - v_coord * 5.0)
-            ) * (u_coord ** 0.85)
-            droop = -0.14 * (u_coord ** 1.6)
+                0.16 * math.sin(u_coord * 8.6 + v_coord * 2.8)
+                + 0.065 * math.cos(u_coord * 16.0 - v_coord * 5.2)
+            ) * (u_coord ** 0.80)
+            droop = -0.18 * (u_coord ** 1.5)
             # Subtle battle-frayed trailing edge irregularity
-            fray = -0.05 * abs(math.sin(v_coord * 19.0)) if ix == nx else 0.0
+            fray = -0.06 * abs(math.sin(v_coord * 19.0)) if ix == nx else 0.0
             dist = (u_coord * fw + fray)
             wx = bx + 0.03 + dx * dist + px * wave
             wy = by + 0.03 + dy * dist + py * wave
@@ -4769,15 +4828,22 @@ def build_shot1_hill_a1_bunker_dawn(
     ground_obj_to_z(lib.place("stick_grenade", (-1.38, -0.88, 0.43), (0, 0, 58.0), scale=1.15, tag_prefix="Bunker"), 0.42)
     ground_obj_to_z(lib.place("wooden_crate_01", (-2.02, -2.10, 0.0), (0, 0, 6.0), scale=0.95, tag_prefix="Bunker"), 0.0)
 
-    # Glowing vintage_oil_lamp with boosted 75W warm 2000K fill illuminating bunker wall, beams & crate!
-    lamp_objs = lib.place("vintage_oil_lamp", (-1.58, -1.48, 0.42), (0, 0, 20.0), scale=1.15, tag_prefix="Bunker")
+    # Glowing military-weathered kerosene field lamp (override porcelain base to charred military iron — zero floral rose parlor vase!)
+    lamp_objs = lib.place("vintage_oil_lamp", (-1.58, -1.48, 0.42), (0, 0, 20.0), scale=1.08, tag_prefix="Bunker")
     ground_obj_to_z(lamp_objs, 0.42)
     mat_flame = mats.make_emissive_mat("Mat_OilLampFlame", (1.0, 0.56, 0.16), 44.0)
     for lo in lamp_objs:
-        if "flame" in lo.name.lower():
+        lname = lo.name.lower()
+        if "flame" in lname:
             for sl in lo.material_slots:
                 sl.link = "OBJECT"
                 sl.material = mat_flame
+        elif "glass" not in lname and "chimney" not in lname:
+            for sl in lo.material_slots:
+                mname = (sl.material.name.lower() if sl.material else "")
+                if "glass" not in mname and "flame" not in mname:
+                    sl.link = "OBJECT"
+                    sl.material = mat_rusted_drum
     add_light(
         "Bunker_OilLamp_WarmFill", "POINT", (-1.55, -1.45, 0.68),
         energy=75.0, color=(1.0, 0.56, 0.20), radius=0.14,
