@@ -270,8 +270,16 @@ def setup_bodycam_compositor(
     n_lens.use_fit = True
     n_lens.use_projector = False
     n_lens.use_jitter = False
-    n_lens.inputs["Distort"].default_value = lens_distort
-    n_lens.inputs["Dispersion"].default_value = lens_dispersion
+    if "Distortion" in n_lens.inputs:
+        n_lens.inputs["Distortion"].default_value = lens_distort
+    elif "Distort" in n_lens.inputs:
+        n_lens.inputs["Distort"].default_value = lens_distort
+    elif len(n_lens.inputs) > 1:
+        n_lens.inputs[1].default_value = lens_distort
+    if "Dispersion" in n_lens.inputs:
+        n_lens.inputs["Dispersion"].default_value = lens_dispersion
+    elif len(n_lens.inputs) > 2:
+        n_lens.inputs[2].default_value = lens_dispersion
 
     # Soft optical 16mm edge vignette (no harsh black ring, zero grain!)
     n_mask = tree.nodes.new("CompositorNodeEllipseMask")
