@@ -1,0 +1,17 @@
+FROM nvidia/cuda:12.2.0-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    g++ python3 python3-pip libegl1 libgl1 libgles2 libglvnd0 libglib2.0-0 git \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY . /app
+
+RUN pip3 install --no-cache-dir moderngl numpy pillow opencv-python-headless fastapi uvicorn websockets \
+    && python3 cloud-server/native/build_native.py
+
+EXPOSE 8055
+CMD ["python3", "cloud-server/server.py", "--host", "0.0.0.0", "--port", "8055", "--width", "1280", "--height", "720", "--fps", "45", "--cloud-2k"]

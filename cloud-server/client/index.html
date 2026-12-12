@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Project: 54 — Cloud GPU Streamed Bodycam FPS (Zero-WebGL Thin Client)</title>
+<style>
+  :root {
+    --bg: #070809;
+    --panel: rgba(12, 14, 16, 0.72);
+    --border: rgba(255, 255, 255, 0.14);
+    --amber: #e2b857;
+    --danger: #d94c3d;
+    --text: #ece9df;
+    --muted: #a9a79d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  #stage {
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: #050607;
+  }
+  #video-canvas {
+    width: 100%; height: 100%; object-fit: cover;
+    cursor: crosshair; display: block;
+  }
+  /* Single-row floating thin-client control bar (press F9 for 100% Zero-HUD!) */
+  .top-bar {
+    position: fixed; top: 8px; left: 10px; right: 10px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: none;
+  }
+  .bar-group {
+    display: flex; align-items: center; gap: 5px; flex-wrap: nowrap;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px 8px; pointer-events: auto;
+  }
+  .brand {
+    font-weight: 800; font-size: 11px; letter-spacing: 0.06em;
+    color: #111; background: var(--amber); padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+  }
+  .badge-cloud {
+    font-size: 10.5px; font-weight: 700; color: #8ef2b1;
+    border: 1px solid rgba(142,242,177,0.35); background: rgba(16,44,28,0.65);
+    padding: 2px 7px; border-radius: 999px; white-space: nowrap;
+  }
+  button.pill {
+    background: rgba(255,255,255,0.06); color: var(--text);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
+    padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+    white-space: nowrap; transition: background 0.14s, border-color 0.14s;
+  }
+  button.pill:hover { background: rgba(255,255,255,0.16); }
+  button.pill.active { background: rgba(226,184,87,0.28); border-color: var(--amber); color: #fff4d1; }
+  button.pill.primary { background: var(--amber); color: #111; border-color: var(--amber); font-weight: 800; }
+  button.pill.danger { background: rgba(217,76,61,0.82); color: #fff; border-color: rgba(255,140,120,0.45); }
+
+  /* Subtle bottom diegetic telemetry & historical callout subtitle (strictly above bottom bars!) */
+  .callout-box {
+    position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%); z-index: 15;
+    background: rgba(8, 10, 11, 0.78); border: 1px solid rgba(226,184,87,0.38);
+    border-radius: 10px; padding: 6px 15px; text-align: center; max-width: 600px;
+    pointer-events: none;
+  }
+  .callout-speaker { font-size: 10.5px; font-weight: 800; letter-spacing: 0.09em; color: var(--amber); }
+  .callout-text { font-size: 13.5px; font-weight: 500; margin-top: 2px; color: #f6f4ec; }
+
+  .telemetry-bar {
+    position: fixed; bottom: 8px; left: 10px; z-index: 15;
+    background: rgba(8,10,12,0.72); border: 1px solid var(--border);
+    border-radius: 8px; padding: 4px 9px; font-family: Consolas, monospace;
+    font-size: 11px; color: #c7c9c2; pointer-events: none;
+  }
+  .diegetic-status {
+    position: fixed; bottom: 8px; right: 10px; z-index: 15;
+    background: rgba(8,10,12,0.72); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 11px; font-size: 11.5px; color: #e5e3da;
+    pointer-events: none;
+  }
+  .bleed-warn { color: #ff8c7a; font-weight: 700; }
+
+  .comfort-panel {
+    position: fixed; top: 48px; right: 12px; z-index: 30; width: 270px;
+    background: rgba(12,14,17,0.92); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px; display: none;
+  }
+  .comfort-panel.open { display: block; }
+  .comfort-panel h4 { font-size: 12.5px; color: var(--amber); margin-bottom: 8px; }
+  .slider-row { margin-bottom: 8px; font-size: 11.5px; }
+  .slider-row label { display: flex; justify-content: space-between; margin-bottom: 3px; color: var(--muted); }
+  .slider-row input { width: 100%; accent-color: var(--amber); }
+
+  .clean-hud .top-bar,
+  .clean-hud .telemetry-bar,
+  .clean-hud .diegetic-status,
+  .clean-hud .comfort-panel { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="video-canvas"></canvas>
+</div>
+
+<div class="top-bar">
+  <div class="bar-group">
+    <span class="brand">PROJECT: 54</span>
+    <span class="badge-cloud" id="cloud-badge">CLOUD GPU STREAM · 0% WebGL</span>
+    <button class="pill" data-theater="hanoi_1946" data-act="1">1946 · Hà Nội CQB</button>
+    <button class="pill" data-theater="hill_a1" data-act="1">A1 Hồi 1 · Hào Đêm</button>
+    <button class="pill" data-theater="hill_a1" data-act="2">Hồi 2 · Lô Cốt</button>
+    <button class="pill" data-theater="hill_a1" data-act="3">Hồi 3 · Hố 960kg</button>
+    <button class="pill active" data-theater="hill_a1" data-act="4">Hồi 4 · Hầm Ngầm → Bình Minh</button>
+  </div>
+  <div class="bar-group">
+    <button class="pill primary" id="btn-play">▶ Chơi FPS</button>
+    <button class="pill danger" id="btn-tnt">✦ 960kg [B]</button>
+    <button class="pill" id="btn-clean">F9 · Ẩn UI</button>
+    <button class="pill" id="btn-settings">⚙ Comfort</button>
+  </div>
+</div>
+
+<div class="comfort-panel" id="comfort-panel">
+  <h4>Cài Đặt Quang Học & Chống Chóng Mặt</h4>
+  <div class="slider-row">
+    <label><span>Ống Kính Fisheye</span><span id="val-dist">0.50</span></label>
+    <input type="range" id="sl-dist" min="0" max="1" step="0.05" value="0.50" />
+  </div>
+  <div class="slider-row">
+    <label><span>Chromatic Aberration</span><span id="val-ca">0.80</span></label>
+    <input type="range" id="sl-ca" min="0" max="1" step="0.05" value="0.80" />
+  </div>
+  <div class="slider-row">
+    <label><span>Độ Ổn Định Camera (Comfort)</span><span id="val-stab">1.00</span></label>
+    <input type="range" id="sl-stab" min="0.15" max="1" step="0.05" value="1.00" />
+  </div>
+  <div class="slider-row">
+    <label><span>Nhiễu Phim 1954 (Grain)</span><span id="val-grain">0.085</span></label>
+    <input type="range" id="sl-grain" min="0" max="0.20" step="0.005" value="0.085" />
+  </div>
+  <div style="font-size:10.5px; color:#9da099; margin-top:6px; line-height:1.45;">
+    <b>Phím:</b> WASD Di chuyển · Q/E Nghiêng · C Ngồi · Z Bò 360° · Chuột Trái Bắn · Chuột Phải Ngắm · R Thay đạn (Giữ R kiểm tra) · H Băng bó · 1-4 Đổi súng · F9 Zero-HUD
+  </div>
+</div>
+
+<div class="callout-box" id="callout-box">
+  <div class="callout-speaker" id="callout-speaker">PROJECT: 54 · CLOUD GPU SERVER</div>
+  <div class="callout-text" id="callout-text">Đang kết nối luồng hình ảnh từ máy chủ C++20 + OpenGL Deferred SSGI...</div>
+</div>
+
+<div class="telemetry-bar" id="telemetry-bar">
+  Connecting to Native Cloud GPU Server...
+</div>
+
+<div class="diegetic-status" id="diegetic-status">
+  Mosin-Nagant M44 · Đạn: 5/5 · Nhấn [F9] ẩn giao diện
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('video-canvas');
+  const ctx2d = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  const telEl = document.getElementById('telemetry-bar');
+  const badgeEl = document.getElementById('cloud-badge');
+  const spkEl = document.getElementById('callout-speaker');
+  const txtEl = document.getElementById('callout-text');
+  const statEl = document.getElementById('diegetic-status');
+
+  // Support ?clean=1 URL mode immediately
+  if (new URLSearchParams(window.location.search).get('clean') === '1') {
+    document.body.classList.add('clean-hud');
+  }
+
+  // Lightweight procedural WebAudio Chest-Mic SFX triggered by Server Combat Events (0% 3D load!)
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+
+  function playCombatSFX(ev) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    if (ev.type === 'gunshot' || ev.type === 'enemy_shot' || ev.type === 'tnt960') {
+      const dur = ev.type === 'tnt960' ? 1.4 : (ev.indoor ? 0.42 : 0.24);
+      const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * dur), audioCtx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) {
+        const t = i / audioCtx.sampleRate;
+        const decay = Math.exp(-t * (ev.type === 'tnt960' ? 2.6 : (ev.indoor ? 9.0 : 16.0)));
+        ch[i] = (Math.random() * 2 - 1) * decay;
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = ev.type === 'tnt960' ? 'lowpass' : 'bandpass';
+      filt.frequency.value = ev.type === 'tnt960' ? 160 : (ev.type === 'enemy_shot' ? 680 : 1100);
+      const gain = audioCtx.createGain();
+      const distAtt = ev.dist ? Math.max(0.12, 1.0 - ev.dist / 32.0) : 1.0;
+      gain.gain.setValueAtTime((ev.type === 'tnt960' ? 0.85 : 0.52) * distAtt, now);
+      src.connect(filt).connect(gain).connect(audioCtx.destination);
+      src.start(now);
+    } else if (ev.type === 'bolt_cycle' || ev.type === 'reload' || ev.type === 'dry_fire') {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(ev.type === 'dry_fire' ? 1400 : 520, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.08);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.095);
+    }
+  }
+
+  // Binary WebSocket Connection to Native Cloud GPU Server
+  const wsProto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+  const wsPath = window.location.pathname.endsWith('/') ? window.location.pathname + 'ws' : window.location.pathname + '/ws';
+  const wsUrl = wsProto + window.location.host + (wsPath.replace('//ws', '/ws'));
+  let ws = null;
+  let decoding = false;
+  let clientFrames = 0;
+  let lastFpsTick = performance.now();
+  let streamFps = 0;
+  let lastKb = 0;
+
+  function sendMsg(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(obj));
+    }
+  }
+
+  function connect() {
+    ws = new WebSocket(wsUrl);
+    ws.binaryType = 'blob';
+    ws.onopen = () => {
+      badgeEl.textContent = 'SERVER GPU LIVE · 0% WebGL';
+    };
+    ws.onclose = () => {
+      badgeEl.textContent = 'RECONNECTING CLOUD SERVER...';
+      setTimeout(connect, 1200);
+    };
+    ws.onmessage = async (ev) => {
+      if (typeof ev.data === 'string') {
+        const tel = JSON.parse(ev.data);
+        spkEl.textContent = tel.speaker || 'PROJECT: 54';
+        txtEl.textContent = tel.callout || '';
+        const stanceNames = ['Đứng (142cm)', 'Ngồi (105cm)', 'Bò 360° (38cm)'];
+        const bleedHtml = tel.bleeding ? ' · <span class="bleed-warn">CHẢY MÁU — Giữ [H] băng bó!</span>' : '';
+        statEl.innerHTML = `${tel.weapon.toUpperCase()} · Đạn: <b>${tel.ammo}/${tel.mag_cap}</b> (${tel.reserve}) · ${stanceNames[tel.stance] || ''} · Nhịp tim: ${tel.bpm} BPM${bleedHtml}`;
+        telEl.textContent = `SERVER GPU: ${tel.gpu} | Native C++20 Core | Render: ${tel.render_ms}ms | Server: ${tel.server_fps} FPS | Stream: ${streamFps} FPS (${lastKb} KB/f) | EV100: ${tel.ev100} | WebGL: 0%`;
+        if (Array.isArray(tel.audio)) {
+          for (const a of tel.audio) playCombatSFX(a);
+        }
+        return;
+      }
+      // Binary JPEG frame rendered 100% on Cloud Server GPU -> blit cleanly to 2D canvas
+      lastKb = Math.round(ev.data.size / 1024);
+      if (decoding) return;
+      decoding = true;
+      try {
+        const bmp = await createImageBitmap(ev.data);
+        if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+          canvas.width = bmp.width;
+          canvas.height = bmp.height;
+        }
+        ctx2d.drawImage(bmp, 0, 0);
+        bmp.close();
+        clientFrames++;
+        const now = performance.now();
+        if (now - lastFpsTick >= 1000) {
+          streamFps = Math.round((clientFrames * 1000) / (now - lastFpsTick));
+          clientFrames = 0;
+          lastFpsTick = now;
+        }
+      } catch (_) {} finally {
+        decoding = false;
+      }
+    };
+  }
+  connect();
+
+  // Safe Pointer Lock + Real-Time Input Relay to Server C++20 Engine
+  function lockPointer() {
+    ensureAudio();
+    try {
+      const p = canvas.requestPointerLock && canvas.requestPointerLock();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (_) {}
+  }
+
+  document.getElementById('btn-play').addEventListener('click', lockPointer);
+  canvas.addEventListener('click', lockPointer);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement === canvas || e.buttons & 1) {
+      sendMsg({ type: 'mouse_move', dx: e.movementX || 0, dy: e.movementY || 0 });
+    }
+  });
+  canvas.addEventListener('mousedown', (e) => {
+    ensureAudio();
+    sendMsg({ type: 'mouse_btn', btn: e.button, down: true });
+  });
+  window.addEventListener('mouseup', (e) => {
+    sendMsg({ type: 'mouse_btn', btn: e.button, down: false });
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'F9') {
+      e.preventDefault();
+      document.body.classList.toggle('clean-hud');
+      return;
+    }
+    if (!e.repeat) sendMsg({ type: 'key', code: e.code, down: true });
+  });
+  window.addEventListener('keyup', (e) => {
+    sendMsg({ type: 'key', code: e.code, down: false });
+  });
+
+  // Theater / Act switch buttons
+  document.querySelectorAll('button[data-theater]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ensureAudio();
+      document.querySelectorAll('button[data-theater]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      sendMsg({ type: 'switch', theater: btn.dataset.theater, act: Number(btn.dataset.act) });
+    });
+  });
+
+  document.getElementById('btn-tnt').addEventListener('click', () => { ensureAudio(); sendMsg({ type: 'tnt' }); });
+  document.getElementById('btn-clean').addEventListener('click', () => document.body.classList.toggle('clean-hud'));
+  document.getElementById('btn-settings').addEventListener('click', () => {
+    document.getElementById('comfort-panel').classList.toggle('open');
+  });
+
+  const bindSlider = (id, lbl, key) => {
+    const el = document.getElementById(id);
+    el.addEventListener('input', () => {
+      document.getElementById(lbl).textContent = el.value;
+      sendMsg({ type: 'comfort', [key]: Number(el.value) });
+    });
+  };
+  bindSlider('sl-dist', 'val-dist', 'distortion');
+  bindSlider('sl-ca', 'val-ca', 'ca_scale');
+  bindSlider('sl-stab', 'val-stab', 'camera_stability');
+  bindSlider('sl-grain', 'val-grain', 'grain');
+})();
+</script>
+</body>
+</html>

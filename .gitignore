@@ -30,3 +30,12 @@ __pycache__/
 *.pyc
 build/
 build_ci_verify/
+
+# Cloud GPU Server compiled native binaries & texture cache (rebuilt automatically on target OS)
+cloud-server/native/obj/
+cloud-server/native/*.dll
+cloud-server/native/*.so
+cloud-server/native/*.lib
+cloud-server/native/*.exp
+cloud-server/cache_pbr_2k/
+cloud-server/test_renders/
