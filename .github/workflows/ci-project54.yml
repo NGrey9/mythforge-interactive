@@ -1,4 +1,4 @@
-name: "Project: 54 — C++20 Kernels, AI Sim & QA Contract CI ($0 Free Tier)"
+name: "Project: 54 — Dual-Theater C++20, Tactical AI, 10-Gate QA & Art Pipeline CI ($0 Free Tier)"
 
 on:
   push:
@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify-cpp20-and-contracts:
-    name: "C++20 Kernels (g++ -Werror), AI Sim & QA Gate"
+  verify-cpp20-ai-qa-and-art:
+    name: "C++20 Kernels (g++ -Werror), Dual-Theater AI, 10-Gate QA & Art Scripts"
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -30,16 +30,18 @@ jobs:
           cmake --version
           python3 --version
 
-      - name: "Build & Test src/gameplay (C++20 CMake + g++ -Wall -Wextra -Werror -Wpedantic + ctest)"
+      - name: "Build & Test src/gameplay (C++20 -Wall -Wextra -Werror + ctest: test_gameplay_core & test_true_fp_ik)"
         run: |
           cmake -S src/gameplay -B build/gameplay \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_COMPILER=g++ \
             -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror -Wpedantic"
           cmake --build build/gameplay --parallel
+          test -x build/gameplay/test_gameplay_core
+          test -x build/gameplay/test_true_fp_ik
           ctest --test-dir build/gameplay --output-on-failure --verbose
 
-      - name: "Compile src/ai/core/TacticalAIKernel.cpp (C++20 -Wall -Wextra -Werror)"
+      - name: "Compile src/ai/core/TacticalAIKernel.cpp (C++20 -Wall -Wextra -Werror -Wpedantic)"
         run: |
           mkdir -p build/ai
           g++ -std=c++20 -O2 -Wall -Wextra -Werror -Wpedantic \
@@ -48,48 +50,102 @@ jobs:
             -o build/ai/TacticalAIKernel.o
           ls -lh build/ai/TacticalAIKernel.o
 
-      - name: "Run 1,000-Tick Headless Tactical AI Simulation (Hill A1)"
+      - name: "Run 1,000-Tick Headless Tactical AI Simulation (Hill A1 1954)"
         run: |
           python3 src/ai/tests/simulate_hill_a1_1000_ticks.py
 
-      - name: "Run Cross-Department Contract & QA Auditor (CHECK_1..CHECK_7)"
+      - name: "Run 2,000-Tick Dual-Theater Headless Tactical AI Simulation (Hill A1 1954 + Hanoi 1946)"
         run: |
-          python3 qa/automated-checks/validate_project54_contracts.py
+          python3 src/ai/tests/simulate_dual_theater_2000_ticks.py
 
-      - name: "Validate Blender 4.2+ Greybox Generator (py_compile)"
+      - name: "Run Master 10-Gate QA Contract Validator (CHECK_1..CHECK_10)"
         run: |
-          python3 -m py_compile art-pipeline/blender-scripts/generate_hill_a1_greybox.py
+          python3 qa/automated-checks/run_all_10_qa_gates.py
 
-      - name: "Validate UE5 Project Skeleton (.uproject JSON & VRAM Locks)"
+      - name: "Validate All Blender 4.2+ & UE5.5 Python Automation Scripts (py_compile)"
+        run: |
+          python3 -m py_compile \
+            art-pipeline/blender-scripts/generate_hill_a1_greybox.py \
+            art-pipeline/blender-scripts/generate_hill_a1_photoreal.py \
+            art-pipeline/blender-scripts/generate_hanoi_1946_photoreal.py \
+            art-pipeline/ue5-scripts/setup_bodycam_scene.py
+          python3 - <<'PY'
+          import py_compile
+          from pathlib import Path
+
+          scripts = sorted(
+              list(Path("art-pipeline/blender-scripts").glob("*.py"))
+              + list(Path("art-pipeline/ue5-scripts").glob("*.py"))
+          )
+          assert len(scripts) >= 4, f"Expected >= 4 Blender/UE5 scripts, found {len(scripts)}"
+          for script in scripts:
+              py_compile.compile(str(script), doraise=True)
+              print(f"[py_compile OK] {script.as_posix()}")
+          PY
+
+      - name: "Validate Kaggle CLI Batch Config, Dual-Theater Notebook JSON & UE5.5 VRAM Locks"
         run: |
           python3 - <<'PY'
+          import ast
           import json
           from pathlib import Path
 
+          # 1. Verify Kaggle CLI kernel-metadata.json & dual-theater notebook JSON
+          meta_path = Path("art-pipeline/kaggle-notebooks/kernel-metadata.json")
+          meta = json.loads(meta_path.read_text(encoding="utf-8"))
+          assert meta["id"] == "nhannt910/mythforge-cloud-gpu-blender", f"Unexpected kernel id: {meta.get('id')}"
+          assert meta["code_file"] == "project54_kaggle_hill_a1_gpu.ipynb"
+          assert meta["enable_gpu"] is True, "Kaggle batch kernel must set enable_gpu=true"
+          assert meta["enable_tpu"] is False, "Kaggle batch kernel must set enable_tpu=false"
+          assert meta["enable_internet"] is True, "Kaggle batch kernel must set enable_internet=true"
+          assert meta["is_private"] is True, "Kaggle batch kernel must remain private"
+
+          nb_path = Path("art-pipeline/kaggle-notebooks") / meta["code_file"]
+          nb = json.loads(nb_path.read_text(encoding="utf-8"))
+          assert nb.get("nbformat") == 4, "Notebook must be nbformat 4"
+          code_cells = [c for c in nb.get("cells", []) if c.get("cell_type") == "code"]
+          assert len(code_cells) == 6, f"Expected 6 code cells, found {len(code_cells)}"
+          for idx, cell in enumerate(code_cells, start=1):
+              src = "".join(cell.get("source", []))
+              ast.parse(src, filename=f"{nb_path.name}:cell_{idx}")
+          print(f"[OK] Kaggle CLI Metadata & Notebook Verified: {meta['id']} ({len(code_cells)} valid Python cells)")
+
+          # 2. Verify UE5.5 Project Skeleton (.uproject JSON & DefaultEngine.ini VRAM/PSO Locks)
           uproj_path = Path("ue5-project/Project54/Project54.uproject")
           uproj = json.loads(uproj_path.read_text(encoding="utf-8"))
           assert uproj["FileVersion"] == 3, "Invalid FileVersion"
+          assert uproj["EngineAssociation"] == "5.5", f"Expected EngineAssociation 5.5, got {uproj.get('EngineAssociation')}"
           enabled_plugins = {p["Name"] for p in uproj["Plugins"] if p.get("Enabled")}
           required_plugins = {
               "EnhancedInput",
+              "ControlRig",
+              "PhysicsControl",
+              "Niagara",
               "StateTree",
               "GameplayStateTree",
-              "Niagara",
+              "Metasound",
               "SteamAudio",
               "PythonScriptPlugin",
           }
           missing = required_plugins - enabled_plugins
-          assert not missing, f"Missing required free UE5 plugins: {missing}"
+          assert not missing, f"Missing required free UE5.5 plugins: {missing}"
 
           engine_ini = Path("ue5-project/Project54/Config/DefaultEngine.ini").read_text(encoding="utf-8")
           for lock in (
+              "r.Nanite=True",
+              "r.DynamicGlobalIlluminationMethod=1",
+              "r.Lumen.HardwareRayTracing=0",
+              "r.Shadow.Virtual.Enable=1",
+              "r.Shadow.Virtual.MaxPhysicalPages=1536",
+              "r.AntiAliasingMethod=4",
+              "r.ScreenPercentage=75",
               "r.Streaming.PoolSize=2200",
               "r.Streaming.LimitPoolSizeToVRAM=1",
-              "r.Shadow.Virtual.MaxPhysicalPages=1536",
               "r.ShaderPipelineCache.Enabled=1",
+              "r.PSOPrecaching=1",
               "r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True",
           ):
               assert lock in engine_ini, f"Missing locked setting in DefaultEngine.ini: {lock}"
 
-          print(f"UE5 Skeleton Verified: {uproj_path} ({len(enabled_plugins)} plugins enabled, VRAM & PSO locks intact)")
+          print(f"[OK] UE5.5 Skeleton Verified: {uproj_path} ({len(enabled_plugins)} plugins enabled, VRAM & PSO locks intact)")
           PY

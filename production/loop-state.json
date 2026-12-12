@@ -4,7 +4,7 @@
   "studio": "MythForge Interactive",
   "owner_agent": "project54-cloud-producer",
   "initialized_at": "2026-12-12T10:39:30+07:00",
-  "updated_at": "2026-12-12T11:55:10+07:00",
+  "updated_at": "2026-12-12T11:59:00+07:00",
   "active_wave": "wave_c",
   "overall_status": "in_progress",
   "governance": {
@@ -43,6 +43,40 @@
       "WB_5",
       "WB_6"
     ],
+    "wave_c_master_validator": "qa/automated-checks/run_all_10_qa_gates.py",
+    "required_wave_c_checks": [
+      "CHECK_1",
+      "CHECK_2",
+      "CHECK_3",
+      "CHECK_4",
+      "CHECK_5",
+      "CHECK_6",
+      "CHECK_7",
+      "CHECK_8",
+      "CHECK_9",
+      "CHECK_10"
+    ],
+    "bodycam_optics_mpc_contract": {
+      "mpc_asset_path": "/Game/Project54/Materials/MPC_BodycamOptics.MPC_BodycamOptics",
+      "cpp_driver": "ue5-project/Project54/Source/Project54/Character/P54BodycamCharacter.cpp",
+      "hlsl_shader": "art-pipeline/shaders-and-vfx/bodycam-1954-raw-lens.hlsl",
+      "required_preserved_hlsl_pins": [
+        "DistortionStrength",
+        "ChromaticAberrationScale"
+      ],
+      "mpc_scalar_parameters": [
+        "DistortionStrength",
+        "ChromaticAberrationScale",
+        "GrainIntensity",
+        "VignetteStrength",
+        "MudSplashAmount",
+        "WoundDesaturation",
+        "CameraStabilityScale",
+        "OverlayMode"
+      ],
+      "target_postprocess_gpu_ms_max": 0.96,
+      "spec_postprocess_gpu_ms_cap": 1.0
+    },
     "ue55_engineering_invariants": {
       "source_root": "ue5-project/Project54/Source/Project54/",
       "require_paired_header_and_cpp": true,
@@ -83,7 +117,7 @@
     "budget_cap_usd": 0.0,
     "verified": true,
     "financial_veto_active": true,
-    "verified_at": "2026-12-12T11:55:10+07:00",
+    "verified_at": "2026-12-12T11:59:00+07:00",
     "hardware_protection_policy": "Offload heavy Blender 4.2+ Cycles GPU baking, photogrammetry look-dev, and C++20/Python CI suites to Kaggle GPU T4 x2 and GitHub Actions/Codespaces to eliminate local laptop thermal strain.",
     "verified_zero_cost_stack": {
       "github_codespaces": {
@@ -115,9 +149,19 @@
       },
       "kaggle_gpu": {
         "account": "nhannt910",
+        "kernel_slug": "nhannt910/mythforge-cloud-gpu-blender",
         "quota": "30 hrs/week NVIDIA GPU T4 x2 + Internet On (Phone & Persona verified)",
         "card_attached": false,
-        "session_discipline": "Always Stop Session immediately after headless Blender runs",
+        "cli_batch_settings": {
+          "enable_gpu": true,
+          "enable_tpu": false,
+          "enable_internet": true,
+          "is_private": true,
+          "estimated_batch_runtime_min": "6-8",
+          "auto_stop_gpu_on_exit": true,
+          "max_output_size_mb": 120
+        },
+        "session_discipline": "Automated CLI batch runs auto-stop GPU immediately upon notebook exit; clean up extracted blender-4.2.3-linux-x64, pbr_scans, and video_frames before packaging",
         "actual_spend_usd": 0.0,
         "status": "verified"
       },
@@ -148,7 +192,7 @@
   "milestone_grant_readiness": {
     "m1_preproduction_and_contracts": "passed",
     "m2_playable_tactical_greybox": "passed",
-    "m3_photoreal_art_optics_audio": "ready",
+    "m3_photoreal_art_optics_audio": "in_progress",
     "m4_vertical_slice_gold_and_demo": "planned",
     "epic_megagrants_target_usd": "5000-75000",
     "steam_demo_readiness": "planned_post_m4_grant_trigger"
@@ -495,23 +539,137 @@
     },
     "wave_c": {
       "id": "Wave C",
-      "name": "Kaggle GPU T4 x2 Photogrammetry 3D Look-Dev, Niagara VFX & Spatial Audio / MetaSounds",
-      "status": "ready",
+      "subphase": "Wave C.1",
+      "name": "Dual-Theater Photogrammetry, Bodycam HLSL v2, UE5.5 Scene Assembly, Kaggle Dual-T4 Batch Prep & 10-Gate Master QA",
+      "status": "in_progress",
+      "started_at": "2026-12-12T11:59:00+07:00",
       "upstream_dependencies": [
         "Wave B Dual Gate PASS (validate_project54_contracts.py CHECK_1..CHECK_7 PASS; validate_wave_a_contracts.py WA_0..WA_5 PASS; validate_wave_b_ue5_source.py WB_1..WB_6 PASS with 0 P0/P1/P2; 7,219 C++20 assertions & 2,000-tick AI PASS; LOOP-B Realism 94/100)"
       ],
       "planned_owners": [
         "photoreal-tech-artist",
-        "ue5-animation-physics-architect",
-        "spatial-audio-ux-director"
+        "project54-cloud-producer",
+        "fps-qa-performance-auditor"
       ],
-      "deliverables": [],
-      "exit_criteria": "Headless Blender 4.2+ Cycles GPU look-dev pipelines on Kaggle T4 x2 (100% free Megascans/Poly Haven CC0), Bodycam HLSL post-process <=1.2ms, Niagara breach/muzzle VFX, and FMOD Indie Free + Steam Audio + MetaSounds chest-mic saturation with all 5 P0 Motion Sickness toggles.",
+      "strict_rules": {
+        "commercial_ip_safety": "100% original IP grounded in First Indochina War (1946-1954) public historical heritage; zero forbidden 4-digit legacy trademark string anywhere (including comments or disclaimers) and zero copyrighted 2011 character or studio names.",
+        "zero_cost_rule": "$0.00 actual out-of-pocket spend enforced via Executive Producer Financial Veto; zero paid proprietary DCC/texture/audio tools, zero paid asset packs, and AWS Free Plan strictly locked (zero paid cloud tier migration).",
+        "existing_validators_preservation": "All existing QA validators (qa/automated-checks/validate_project54_contracts.py CHECK_1..CHECK_7, qa/automated-checks/validate_wave_a_contracts.py WA_0..WA_5, and qa/automated-checks/validate_wave_b_ue5_source.py WB_1..WB_6) MUST stay 100% PASS with 0 P0 / 0 P1 / 0 P2.",
+        "hlsl_mpc_contract_lock": "art-pipeline/shaders-and-vfx/bodycam-1954-raw-lens.hlsl MUST keep DistortionStrength and ChromaticAberrationScale input pins intact and remain parameter-synced with MPC_BodycamOptics used by ue5-project/Project54/Source/Project54/Character/P54BodycamCharacter.cpp (DistortionStrength, ChromaticAberrationScale, GrainIntensity, VignetteStrength, MudSplashAmount, WoundDesaturation, CameraStabilityScale, OverlayMode) while maintaining GPU post-process cost <= 0.96 ms (<= 1.0 ms spec lock).",
+        "kaggle_batch_gpu_discipline": "Single clean Dual-T4 GPU batch (~6-8 min total) via Kaggle CLI kernel nhannt910/mythforge-cloud-gpu-blender (enable_gpu=true, enable_internet=true, auto-stops GPU immediately on notebook exit) at $0.00 cost, deleting extracted blender-4.2.3-linux-x64, pbr_scans, and video_frames before packaging so Kaggle output stays lean (< 120 MB)."
+      },
+      "ownership_contracts": {
+        "photoreal-tech-artist": [
+          "art-pipeline/shaders-and-vfx/bodycam-1954-raw-lens.hlsl",
+          "art-pipeline/shaders-and-vfx/bodycam-postprocess-spec.md",
+          "art-pipeline/megascans-import-manifest.json",
+          "art-pipeline/free-megascans-manifest.md",
+          "art-pipeline/ue5-scripts/setup_bodycam_scene.py",
+          "art-pipeline/blender-scripts/generate_hanoi_1946_photoreal.py",
+          "art-pipeline/blender-scripts/generate_hill_a1_photoreal.py"
+        ],
+        "project54-cloud-producer": [
+          "production/loop-state.json",
+          "art-pipeline/kaggle-notebooks/kernel-metadata.json",
+          "art-pipeline/kaggle-notebooks/project54_kaggle_hill_a1_gpu.ipynb",
+          ".github/workflows/ci-project54.yml"
+        ],
+        "fps-qa-performance-auditor": [
+          "qa/automated-checks/run_all_10_qa_gates.py",
+          "qa/audit-reports/M4-wave-c-prep-qa-audit.md"
+        ]
+      },
+      "deliverables": [
+        {
+          "id": "WC1-01",
+          "owner_agent": "photoreal-tech-artist",
+          "required_skills": [
+            "bodycam-optics-and-freeaim-feel",
+            "kaggle-cloud-photogrammetry-pipeline",
+            "bodycam-ue55-true-fp-ik-chaos-niagara"
+          ],
+          "upstream_dependencies": [
+            "art-pipeline/shaders-and-vfx/bodycam-1954-raw-lens.hlsl",
+            "art-pipeline/shaders-and-vfx/bodycam-postprocess-spec.md",
+            "art-pipeline/free-megascans-manifest.md",
+            "art-pipeline/performance-budgets.md",
+            "art-pipeline/vfx/niagara-chaos-specs.json",
+            "art-pipeline/blender-scripts/generate_hill_a1_photoreal.py",
+            "design/levels/blockout-coordinates.json",
+            "design/levels/hanoi-1946-blockout.json",
+            "ue5-project/Project54/Source/Project54/Character/P54BodycamCharacter.cpp"
+          ],
+          "file_paths": [
+            "art-pipeline/shaders-and-vfx/bodycam-1954-raw-lens.hlsl",
+            "art-pipeline/shaders-and-vfx/bodycam-postprocess-spec.md",
+            "art-pipeline/megascans-import-manifest.json",
+            "art-pipeline/free-megascans-manifest.md",
+            "art-pipeline/ue5-scripts/setup_bodycam_scene.py",
+            "art-pipeline/blender-scripts/generate_hanoi_1946_photoreal.py",
+            "art-pipeline/blender-scripts/generate_hill_a1_photoreal.py"
+          ],
+          "cost_usd": 0.0,
+          "exit_criteria": "Upgraded v2 bodycam-1954-raw-lens.hlsl (velocity-driven dynamic vignette + camera impact/heartbeat chromatic aberration pulse + 1954 documentary ACES/Filmic LUT blend with zero sepia/B&W + edge raindrop/condensation refraction) keeping DistortionStrength, ChromaticAberrationScale, and all MPC_BodycamOptics parameters synced with P54BodycamCharacter.cpp at GPU cost <= 0.96 ms (verified in bodycam-postprocess-spec.md); 100% free ($0) megascans-import-manifest.json + updated free-megascans-manifest.md covering BOTH Hill A1 1954 and Hanoi 1946 CQB scans within <= 5.46 GB Profile A / <= 4.69 GB Profile B VRAM and r.Streaming.PoolSize=2200; upgraded UE5.5 1-click setup_bodycam_scene.py supporting --theater hill_a1 and --theater hanoi_1946; new generate_hanoi_1946_photoreal.py (Poly Haven CC0 2K Cycles + 2x 1920x1080 Hanoi 1946 CQB renders at 142 cm AGL from hanoi-1946-blockout.json lookdev_cameras) and verified generate_hill_a1_photoreal.py; clean python -m py_compile Exit 0 across all Python scripts.",
+          "status": "in_progress"
+        },
+        {
+          "id": "WC1-02",
+          "owner_agent": "project54-cloud-producer",
+          "required_skills": [
+            "bodycam-fps-production-pipeline",
+            "kaggle-cloud-photogrammetry-pipeline"
+          ],
+          "upstream_dependencies": [
+            "production/loop-state.json",
+            "art-pipeline/kaggle-notebooks/project54_kaggle_hill_a1_gpu.ipynb",
+            ".github/workflows/ci-project54.yml",
+            "art-pipeline/blender-scripts/generate_hill_a1_photoreal.py",
+            "art-pipeline/blender-scripts/generate_hanoi_1946_photoreal.py",
+            "design/levels/blockout-coordinates.json",
+            "design/levels/hanoi-1946-blockout.json"
+          ],
+          "file_paths": [
+            "art-pipeline/kaggle-notebooks/kernel-metadata.json",
+            "art-pipeline/kaggle-notebooks/project54_kaggle_hill_a1_gpu.ipynb",
+            ".github/workflows/ci-project54.yml"
+          ],
+          "cost_usd": 0.0,
+          "exit_criteria": "Official Kaggle CLI art-pipeline/kaggle-notebooks/kernel-metadata.json targeting nhannt910/mythforge-cloud-gpu-blender (is_private=true, enable_gpu=true, enable_tpu=false, enable_internet=true, code_file=project54_kaggle_hill_a1_gpu.ipynb); updated valid-JSON project54_kaggle_hill_a1_gpu.ipynb running BOTH Hill A1 1954 (4x 1080p stills + 2 Bodycam H.264 MP4 videos) AND Hanoi 1946 CQB (2x 1080p stills) in 1 clean Dual-T4 GPU batch (~6-8 min total, auto-stops GPU immediately on exit, reuses /kaggle/working/pbr_scans/, creates 2x3 contact sheet + dual-theater ZIP, deletes extracted blender-4.2.3-linux-x64 / pbr_scans / video_frames so Kaggle output stays < 120 MB); upgraded $0 GitHub Actions .github/workflows/ci-project54.yml executing C++20 gameplay ctest (test_gameplay_core + test_true_fp_ik), TacticalAIKernel.cpp -Werror compile, both simulate_hill_a1_1000_ticks.py and simulate_dual_theater_2000_ticks.py, qa/automated-checks/run_all_10_qa_gates.py, and py_compile across all Blender/UE5 Python scripts.",
+          "status": "in_progress"
+        },
+        {
+          "id": "WC1-03",
+          "owner_agent": "fps-qa-performance-auditor",
+          "required_skills": [
+            "fps-qa-motion-sickness-and-perf-audit",
+            "bodycam-optics-and-freeaim-feel",
+            "kaggle-cloud-photogrammetry-pipeline"
+          ],
+          "upstream_dependencies": [
+            "qa/automated-checks/validate_project54_contracts.py",
+            "qa/automated-checks/validate_wave_a_contracts.py",
+            "qa/automated-checks/validate_wave_b_ue5_source.py",
+            "WC1-01",
+            "WC1-02"
+          ],
+          "file_paths": [
+            "qa/automated-checks/run_all_10_qa_gates.py",
+            "qa/audit-reports/M4-wave-c-prep-qa-audit.md"
+          ],
+          "cost_usd": 0.0,
+          "exit_criteria": "Master 10-gate validator qa/automated-checks/run_all_10_qa_gates.py executing CHECK_1..CHECK_7 (validate_project54_contracts.py), CHECK_8 (validate_wave_b_ue5_source.py WB_1..WB_6), CHECK_9 (validate_wave_a_contracts.py WA_0..WA_5), and CHECK_10 (Wave C.1 HLSL v2/MPC_BodycamOptics pins & <= 1.0 ms spec, Megascans JSON $0 dual-theater scans, py_compile on all 4 Blender/UE5 scripts, Kaggle metadata & notebook JSON + cleanup rules, CI YAML check, and global IP/$0 compliance scan) passing Exit 0 with 0 P0 / 0 P1 / 0 P2; audit report saved to qa/audit-reports/M4-wave-c-prep-qa-audit.md.",
+          "status": "pending"
+        }
+      ],
+      "exit_criteria": "All Wave C.1 deliverables (WC1-01..WC1-03) verified with 10/10 QA Gates PASS (0 P0 / 0 P1 / 0 P2) via qa/automated-checks/run_all_10_qa_gates.py, DistortionStrength/ChromaticAberrationScale & MPC_BodycamOptics parity locked at <= 0.96 ms, 100% Commercial IP safety, verified $0.00 actual spend, and Dual-T4 Kaggle CLI batch primed for real photoreal path-tracing render.",
       "gate": {
         "qa_auditor": {
           "agent": "fps-qa-performance-auditor",
           "verdict": "PENDING",
-          "p0_p1_count": null
+          "p0_p1_count": null,
+          "p2_count": null,
+          "validator_script": "qa/automated-checks/run_all_10_qa_gates.py",
+          "report_path": "qa/audit-reports/M4-wave-c-prep-qa-audit.md"
         },
         "realism_evaluator": {
           "agent": "bodycam-realism-evaluator",
@@ -520,6 +678,7 @@
           "max_score": 100,
           "report_path": "qa/audit-reports/LOOP-C-realism-eval.md"
         },
+        "dual_gate_passed": false,
         "iterations_completed": 0,
         "max_iterations": 2
       }

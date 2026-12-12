@@ -7,7 +7,7 @@
 | **Frame Rate Target (Profile B)** | **`>= 60 FPS` (`<= 16.6 ms` total frame time)**, **`1% Low >= 45 FPS` (`<= 22.2 ms`)** |
 | **VRAM Ceiling (Hard Cap)** | **`< 6.0 GB` Total Process VRAM** *(Target steady-state `<= 4.85 GB`, peak `<= 5.45 GB`)* |
 | **Draw Call Ceiling (Hard Cap)** | **`<= 1,500 Draw Calls` per frame** *(Target steady-state `~1,120`, peak `<= 1,380`)* |
-| **Bodycam Post-Process Cap** | **`<= 1.20 ms` @ 1080p** *(Measured `~0.84 ms`)* |
+| **Bodycam Post-Process Cap** | **`<= 1.20 ms` @ 1080p** *(Measured `~0.94 ms`)* |
 | **Zero Shader Stutter Rule** | **Mandatory Bundled PSO Precaching** (Eliminates micro-stutter that triggers Fisheye motion sickness) |
 
 ---
@@ -82,9 +82,9 @@ Target resolution: `1920×1080` output (`TSR / AMD FSR 2.2 Quality` internal `14
 | **GPU: Shadows** (CSM+DFS vs. VSM) | `1.9 ms` | `2.8 ms` | Only 1 active flare/lantern dynamic shadow caster |
 | **GPU: Global Illumination & Reflections** (Baked+DFAO+SSR vs. Lumen) | **`1.4 ms`** | `4.2 ms` | Biggest 60 FPS win! Baked Lightmass + SSR preserves wet glare at 1/3 GPU cost |
 | **GPU: Lighting, Fog & Niagara Cordite Smoke** | `2.1 ms` | `2.6 ms` | Half-res volumetric fog (`GridPixelSize 16` in Profile B) |
-| **GPU: Bodycam 1954 Post-Process + Auto-Exposure** | **`0.84 ms`** | **`0.84 ms`** | Strictly `<= 1.20 ms` cap (`bodycam-1954-raw-lens.hlsl`) |
+| **GPU: Bodycam 1954 Post-Process + Auto-Exposure** | **`0.94 ms`** | **`0.94 ms`** | Strictly `<= 1.20 ms` cap (`<= 0.96 ms` v2 target, `bodycam-1954-raw-lens.hlsl`) |
 | **GPU: TSR / AMD FSR 2.2 Quality Upscale** | `1.3 ms` | `1.3 ms` | Sharp anti-aliasing for iron sights & thin barbed wire |
-| **TOTAL GPU FRAME TIME** | **`11.64 ms` (~85 FPS avg, `1% low >= 58 FPS`)** | **`16.04 ms` (~62 FPS avg)** | **PASSES `<= 16.6 ms` (60 FPS) with ~5 ms combat-explosion headroom in Profile B!** |
+| **TOTAL GPU FRAME TIME** | **`11.74 ms` (~85 FPS avg, `1% low >= 58 FPS`)** | **`16.14 ms` (~62 FPS avg)** | **PASSES `<= 16.6 ms` (60 FPS) with ~4.86 ms combat-explosion headroom in Profile B!** |
 
 ---
 

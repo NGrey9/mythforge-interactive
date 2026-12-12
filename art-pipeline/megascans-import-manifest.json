@@ -1,0 +1,523 @@
+{
+  "schema_version": "2.0.0",
+  "project": "Project: 54",
+  "studio": "MythForge Interactive",
+  "owner": "photoreal-tech-artist",
+  "engine_target": "Unreal Engine 5.5",
+  "commercial_compliance": {
+    "budget_usd": 0.0,
+    "commercial_cleared": true,
+    "allowed_licenses": [
+      "Fab / Quixel Megascans Free Standard UE License",
+      "Poly Haven CC0 1.0 Public Domain",
+      "MetaHuman Creator Free UE Commercial License",
+      "Blender 4.2+ LTS / Material Maker MIT (Studio-Owned Exports)"
+    ],
+    "prohibited_licenses": [
+      "Paid Asset Packs",
+      "CC-BY-NC (Non-Commercial)",
+      "Copyrighted Game Asset Rips"
+    ]
+  },
+  "vram_and_streaming_contract": {
+    "r_streaming_pool_size_mb": 2200,
+    "r_streaming_limit_pool_size_to_vram": 1,
+    "profile_a_lumen_peak_vram_gb": 5.46,
+    "profile_a_lumen_peak_vram_mb": 5590,
+    "profile_a_vsm_max_physical_pages": 1536,
+    "profile_b_baked_peak_vram_gb": 4.69,
+    "profile_b_baked_peak_vram_mb": 4800,
+    "hard_vram_ceiling_gb": 6.0,
+    "max_draw_calls_ceiling": 1500,
+    "offline_source_scan_tier": "2K / 4K CC0 & Fab Free (baked on Kaggle Cloud GPU T4 x2)",
+    "runtime_ue5_max_texture_resolution": 2048,
+    "channel_packing_law": {
+      "albedo": "BC7_sRGB_ON_2K_Max",
+      "normal": "BC5_TC_Normalmap_sRGB_OFF_2K_Max",
+      "orm": "BC7_or_BC1_TC_Masks_sRGB_OFF_R_AO_G_Roughness_B_Metallic_2K_Max"
+    },
+    "theater_texture_pool_usage_mb": {
+      "hill_a1_1954_resident_mb": 1680,
+      "hanoi_1946_cqb_resident_mb": 1790,
+      "shared_weapons_characters_vfx_mb": 340,
+      "peak_combined_active_theater_mb": 2130,
+      "pool_headroom_mb": 70
+    }
+  },
+  "hdri_skies_cc0": [
+    {
+      "id": "HDRI_MonsoonNight_DienBienPhu",
+      "theaters": ["hill_a1", "hanoi_1946"],
+      "source": "Poly Haven CC0",
+      "asset_id": "dikhololo_night",
+      "resolution": "2K_EXR_32bit",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/exr/2k/dikhololo_night_2k.exr",
+      "ue5_asset_path": "/Game/Project54/Textures/HDRI/T_HDRI_DienBienPhu_MonsoonNight",
+      "vram_mb": 16.0
+    },
+    {
+      "id": "HDRI_OvercastDawn_Indochina",
+      "theaters": ["hill_a1", "hanoi_1946"],
+      "source": "Poly Haven CC0",
+      "asset_id": "fouriesburg_mountain_cloudy",
+      "resolution": "2K_EXR_32bit",
+      "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/exr/2k/fouriesburg_mountain_cloudy_2k.exr",
+      "ue5_asset_path": "/Game/Project54/Textures/HDRI/T_HDRI_Hanoi1946_OvercastDawn",
+      "vram_mb": 16.0
+    }
+  ],
+  "materials": [
+    {
+      "material_tag": "Colonial_Plaster_Brick_1946",
+      "theaters": ["hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_ColonialPlasterBrick1946",
+      "physical_surface": "SurfaceType6",
+      "physical_surface_name": "ColonialPlasterBrick_1946",
+      "nanite_eligible": false,
+      "chaos_breachable_surface": true,
+      "fab_megascans_free_queries": [
+        "Damaged Ochre Plaster Over Brick",
+        "Peeling Colonial Stucco Red Brick",
+        "Cracked Lime Plaster Wall"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brick_wall_04",
+        "source_tier": "2K / 4K CC0",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#B5945B",
+        "roughness_range": [0.58, 0.88],
+        "vertex_blend_layers": ["MustardOchrePlaster", "ExposedRedBrick", "CharcoalBreachMark"]
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Barricade_Timber_Furniture",
+      "theaters": ["hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_BarricadeTimberFurniture",
+      "physical_surface": "SurfaceType7",
+      "physical_surface_name": "BarricadeTimberFurniture",
+      "nanite_eligible": false,
+      "chaos_breachable_surface": true,
+      "fab_megascans_free_queries": [
+        "Weathered Dark Mahogany Wood",
+        "Broken Antique Wood Planks",
+        "Damaged Timber Cabinet Wood"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brown_planks_04",
+        "source_tier": "2K / 4K CC0",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#4A2C1D",
+        "roughness_range": [0.32, 0.68],
+        "wet_clearcoat": 0.35
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Cobble_Wet",
+      "theaters": ["hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_CobbleWet",
+      "physical_surface": "SurfaceType2",
+      "physical_surface_name": "ColonialBrick",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": false,
+      "fab_megascans_free_queries": [
+        "Wet Cobblestone Street",
+        "Rainy Granite Cobble Road",
+        "Old French Cobblestone Puddles"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brown_mud_02",
+        "source_tier": "2K / 4K CC0 (blended w/ procedural paver normal & puddle mask)",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#2A2C30",
+        "roughness_range": [0.025, 0.42],
+        "puddle_mirror_roughness": 0.025,
+        "wet_clearcoat": 0.85
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Colonial_Stone",
+      "theaters": ["hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_ColonialStone",
+      "physical_surface": "SurfaceType4",
+      "physical_surface_name": "BunkerConcrete",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": false,
+      "fab_megascans_free_queries": [
+        "Weathered Wet Sidewalk Stone",
+        "Mossy Colonial Limestone Slab",
+        "Cracked Stone Curb Paving"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brick_wall_04",
+        "source_tier": "2K / 4K CC0 (desaturated wet granite/limestone tint)",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#5E5C56",
+        "roughness_range": [0.35, 0.72],
+        "wet_clearcoat": 0.45
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Colonial_Tile",
+      "theaters": ["hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_ColonialTile",
+      "physical_surface": "SurfaceType2",
+      "physical_surface_name": "ColonialBrick",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": false,
+      "fab_megascans_free_queries": [
+        "Old Indochina Cement Floor Tile",
+        "Dusty Terracotta Interior Tile",
+        "Cracked Vintage Checkered Tile"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brown_mud_02",
+        "source_tier": "2K / 4K CC0 (dust/grout overlay over procedural colonial tile)",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#6B5847",
+        "roughness_range": [0.42, 0.78],
+        "plaster_dust_mask": true
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Clay_Mud",
+      "theaters": ["hill_a1"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_ClayMud",
+      "physical_surface": "SurfaceType3",
+      "physical_surface_name": "WetMudSandbag",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": false,
+      "fab_megascans_free_queries": [
+        "Wet Red Clay Mud",
+        "Muddy Earth Trench Ground",
+        "Puddled Red Laterite Dirt"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brown_mud_02",
+        "secondary_wall_asset_id": "brown_mud_03",
+        "source_tier": "2K / 4K CC0",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#4A281A",
+        "roughness_range": [0.025, 0.78],
+        "puddle_mirror_roughness": 0.025,
+        "wet_clearcoat": 0.45
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Sandbag_Wet",
+      "theaters": ["hill_a1", "hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_SandbagWet",
+      "physical_surface": "SurfaceType3",
+      "physical_surface_name": "WetMudSandbag",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": false,
+      "fab_megascans_free_queries": [
+        "Military Sandbags",
+        "Burlap Sack Pile",
+        "Coarse Woven Jute Fabric"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "hessian_230",
+        "source_tier": "2K / 4K CC0",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_230/hessian_230_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_230/hessian_230_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_230/hessian_230_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/hessian_230/hessian_230_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#6E5D46",
+        "roughness_range": [0.78, 0.96],
+        "hism_instanced": true
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Wood_Timber",
+      "theaters": ["hill_a1", "hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_WoodTimber",
+      "physical_surface": "SurfaceType1",
+      "physical_surface_name": "Wood",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": true,
+      "fab_megascans_free_queries": [
+        "Rough Timber Beam",
+        "Wet Weathered Wood Planks",
+        "Splintered Trench Log"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brown_planks_04",
+        "source_tier": "2K / 4K CC0",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#5E4836",
+        "roughness_range": [0.52, 0.84],
+        "hism_instanced": true
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Brick_Masonry",
+      "theaters": ["hill_a1", "hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_BrickMasonry",
+      "physical_surface": "SurfaceType2",
+      "physical_surface_name": "ColonialBrick",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": true,
+      "fab_megascans_free_queries": [
+        "Damaged Plaster Brick Wall",
+        "Old Ochre Stucco Cracked",
+        "Mossy Colonial Red Brick"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brick_wall_04",
+        "source_tier": "2K / 4K CC0",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#9E7E56",
+        "roughness_range": [0.55, 0.85],
+        "vertex_blend_layers": ["ColonialOchreStucco", "DampRedBrick", "BlackSootSeepage"]
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Wood_Thick",
+      "theaters": ["hill_a1"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_WoodThick",
+      "physical_surface": "SurfaceType1",
+      "physical_surface_name": "Wood",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": false,
+      "fab_megascans_free_queries": [
+        "Massive Gnarled Tree Stump",
+        "Charred Tree Roots",
+        "Burnt Wet Bark"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "bark_brown_02",
+        "source_tier": "2K / 4K CC0",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_brown_02/bark_brown_02_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#34271F",
+        "roughness_range": [0.60, 0.90]
+      },
+      "estimated_vram_mb": 16.0
+    },
+    {
+      "material_tag": "Wood_Thin",
+      "theaters": ["hill_a1", "hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_WoodThin_ColonialShutter",
+      "physical_surface": "SurfaceType1",
+      "physical_surface_name": "Wood",
+      "nanite_eligible": false,
+      "chaos_breachable_surface": true,
+      "fab_megascans_free_queries": [
+        "Peeling Green Painted Wood",
+        "Old Colonial Wooden Louver",
+        "Split Bamboo Revetment"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brown_planks_04",
+        "source_tier": "2K CC0 (shared trim ORM w/ verdigris colonial green tint)",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#1F3B2C",
+        "roughness_range": [0.48, 0.82]
+      },
+      "estimated_vram_mb": 0.0
+    },
+    {
+      "material_tag": "Wood_Medium",
+      "theaters": ["hill_a1", "hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_WoodMedium",
+      "physical_surface": "SurfaceType1",
+      "physical_surface_name": "Wood",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": true,
+      "fab_megascans_free_queries": [
+        "Charred Timber Crate Planks",
+        "Burnt Wood Ember Beams"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brown_planks_04",
+        "source_tier": "2K CC0 (shared trim ORM)",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_planks_04/brown_planks_04_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#2A1F18",
+        "roughness_range": [0.58, 0.90]
+      },
+      "estimated_vram_mb": 0.0
+    },
+    {
+      "material_tag": "BunkerConcrete",
+      "theaters": ["hill_a1"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_BunkerConcrete",
+      "physical_surface": "SurfaceType4",
+      "physical_surface_name": "BunkerConcrete",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": false,
+      "fab_megascans_free_queries": [
+        "Damaged Military Bunker Concrete",
+        "Spalled Wet Reinforced Concrete"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "brick_wall_04",
+        "source_tier": "2K CC0 (shared masonry normal w/ Material Maker concrete overlay)",
+        "runtime_resolution": 2048,
+        "maps": {
+          "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_diff_2k.jpg",
+          "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_nor_gl_2k.jpg",
+          "rough": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_rough_2k.jpg",
+          "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_04/brick_wall_04_disp_2k.jpg"
+        }
+      },
+      "shader_params": {
+        "base_tint_hex": "#4E4D48",
+        "roughness_range": [0.55, 0.85]
+      },
+      "estimated_vram_mb": 12.0
+    },
+    {
+      "material_tag": "CorrugatedIron",
+      "theaters": ["hill_a1", "hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_CorrugatedIron",
+      "physical_surface": "SurfaceType5",
+      "physical_surface_name": "CorrugatedIron",
+      "nanite_eligible": false,
+      "chaos_breachable_surface": true,
+      "fab_megascans_free_queries": [
+        "Rusted Corrugated Metal Sheet",
+        "Galvanized Iron Weathered"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "procedural_material_maker_corrugated_iron",
+        "source_tier": "1K MIT Material Maker Export",
+        "runtime_resolution": 1024,
+        "maps": {}
+      },
+      "shader_params": {
+        "base_tint_hex": "#4B3A2E",
+        "metallic": 0.78,
+        "roughness_range": [0.34, 0.68]
+      },
+      "estimated_vram_mb": 4.0
+    },
+    {
+      "material_tag": "Light_Tank_Armor_M24",
+      "theaters": ["hanoi_1946"],
+      "ue5_material_instance": "/Game/Project54/Materials/MI_P54_FrenchArmoredCarRHA",
+      "physical_surface": "SurfaceType8",
+      "physical_surface_name": "LightTankArmor_M24",
+      "nanite_eligible": true,
+      "chaos_breachable_surface": false,
+      "historical_note": "Used on 1946 Hanoi French CEFEO M8 Greyhound 6x6 Armored Car (2.5 cm RHA ballistic contract tag).",
+      "fab_megascans_free_queries": [
+        "Painted Olive Military Steel",
+        "Scratched Armored Metal Plate"
+      ],
+      "polyhaven_cc0_fallback": {
+        "asset_id": "procedural_material_maker_olive_rha_steel",
+        "source_tier": "2K MIT Material Maker Export",
+        "runtime_resolution": 2048,
+        "maps": {}
+      },
+      "shader_params": {
+        "base_tint_hex": "#3B4232",
+        "metallic": 0.45,
+        "roughness_range": [0.28, 0.56],
+        "wet_clearcoat": 0.42
+      },
+      "estimated_vram_mb": 16.0
+    }
+  ]
+}
