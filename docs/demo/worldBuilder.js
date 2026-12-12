@@ -207,9 +207,9 @@ function applyWorldScaleBoxUVs(geo, sx, sy, sz, tileMeters = 2.0) {
 // PROCEDURAL SCULPTED GEOMETRY LIBRARY (InstancedMesh-Ready, Zero Blockiness!)
 // ============================================================================
 
-// 1. Organically sculpted 14x9 burlap sandbag with cloth wrinkles, tied pinched ear-ends & flattened settled contact
+// 1. Organically sculpted 10x7 burlap sandbag with cloth wrinkles, tied pinched ear-ends & flattened settled contact (2x faster 60 FPS mesh!)
 function createPillowedSandbagGeometry() {
-  const geo = new THREE.SphereGeometry(0.32, 14, 9);
+  const geo = new THREE.SphereGeometry(0.32, 10, 7);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
@@ -422,37 +422,129 @@ function createOrganicMudMoundGeometry(sx, sy, sz, seed) {
   return applyWorldScaleBoxUVs(geo, sx, sy, sz, 2.0);
 }
 
-// 9. Sculpted Organic Trench Clay Wall (Uneven excavated earth crest & pickaxe contour)
-function createOrganicTrenchWallGeometry(sx, sy, sz, seed) {
-  const segX = Math.max(2, Math.min(18, Math.round(sx / 1.4)));
-  const segZ = Math.max(2, Math.min(18, Math.round(sz / 1.4)));
-  const geo = new THREE.BoxGeometry(sx, sy, sz, segX, 3, segZ);
+// Shared deterministic world-space trench parapet crest height wave (keeps grass, clods & sandbags 100% planted — ZERO floating!)
+function sampleTrenchCrestWave(wx, wz) {
+  return (
+    Math.sin(wx * 0.85 + wz * 0.78 + 1.35) * 0.14 +
+    Math.cos(wx * 2.15 - wz * 1.95 + 2.70) * 0.11 +
+    Math.sin(wx * 4.35 + wz * 3.85 + 0.65) * 0.065
+  );
+}
+
+// 9. Sculpted Organic Trench Clay Wall (Heavy multi-octave slumped parapet crest & jagged hand-dug earth contour!)
+function createOrganicTrenchWallGeometry(sx, sy, sz, seed, worldX = 0, worldZ = 0) {
+  const segX = Math.min(28, Math.max(4, Math.round(sx * 1.9)));
+  const segY = 5;
+  const segZ = Math.min(12, Math.max(2, Math.round(sz * 1.5)));
+  const geo = new THREE.BoxGeometry(sx, sy, sz, segX, segY, segZ);
   const pos = geo.attributes.position;
   const rnd = seededRand(seed);
-  const p1 = rnd() * 10.0;
-  const p2 = rnd() * 10.0;
+  const p2 = rnd() * 12.0;
+  const p3 = rnd() * 12.0;
+  const alongX = sx >= sz;
 
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
     let y = pos.getY(i);
     let z = pos.getZ(i);
-    const ny = (y + sy * 0.5) / Math.max(0.01, sy); // 0..1
 
-    // Undulating excavated mud parapet ridge + subtle bank taper without narrowing clear trench lane
-    const ridgeWave = Math.sin(x * 1.15 + z * 1.15 + p1) * 0.058 + Math.cos(x * 2.4 - z * 2.1 + p2) * 0.028;
-    if (ny > 0.72) {
-      y += ridgeWave * ny;
+    const wx = x + worldX;
+    const wz = z + worldZ;
+    const ny = THREE.MathUtils.clamp((y + sy * 0.5) / Math.max(0.01, sy), 0.0, 1.0); // 0 bottom -> 1 top
+
+    // Keep base firmly embedded in floor (ny < 0.06), heavily erode upper rim & faces!
+    const groundLock = THREE.MathUtils.smoothstep(ny, 0.05, 0.22);
+
+    // Multi-octave parapet crest erosion (+/-0.28..0.32m, exact shared world-space wave so lip scatter never floats!)
+    if (ny > 0.52) {
+      const crestT = Math.pow((ny - 0.52) / 0.48, 1.15);
+      const crestWave = sampleTrenchCrestWave(wx, wz);
+      // Slight rounded earthen crown drop along outer edges so lips look rain-slumped, never razor-cut
+      const crossFrac = alongX
+        ? Math.abs(z) / Math.max(0.05, sz * 0.5)
+        : Math.abs(x) / Math.max(0.05, sx * 0.5);
+      const edgeSlump = -0.055 * crossFrac * crossFrac * crestT;
+      y += (crestWave + edgeSlump) * crestT;
     }
-    const bankNoise = Math.sin(x * 1.8 + y * 2.2 + p2) * 0.032;
-    if (sx > sz) {
-      z += bankNoise * (ny > 0.15 ? 1 : 0);
+
+    // Irregular wet-clay bank undulation + subtle top earth-slump overhang (capped so trench lane stays walkable!)
+    const bankWave =
+      Math.sin(wx * 1.15 + wz * 1.10 + y * 1.85 + p2) * 0.068 +
+      Math.cos(wx * 2.45 - wz * 2.25 + y * 3.10 + p3) * 0.036;
+    const slumpOverhang = Math.sin(ny * Math.PI) * 0.035 + (ny > 0.78 ? (ny - 0.78) * 0.16 : 0.0);
+    const latDisp = THREE.MathUtils.clamp(bankWave, -0.092, 0.092) * groundLock;
+
+    if (alongX) {
+      z += latDisp + Math.sign(z || 1) * slumpOverhang * 0.42 * groundLock;
     } else {
-      x += bankNoise * (ny > 0.15 ? 1 : 0);
+      x += latDisp + Math.sign(x || 1) * slumpOverhang * 0.42 * groundLock;
     }
     pos.setXYZ(i, x, y, z);
   }
   geo.computeVertexNormals();
   return applyWorldScaleBoxUVs(geo, sx, sy, sz, 2.1);
+}
+
+// 10. Irregular Chipped Brick / Masonry Rubble & Mud Clod Chunk (InstancedMesh-ready!)
+function createRubbleChunkGeometry() {
+  const geo = new THREE.DodecahedronGeometry(0.115, 0);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const n = Math.sin(x * 23.1 + z * 19.7) * 0.24 + Math.cos(y * 27.3 - x * 14.5) * 0.16;
+    x *= 1.18 + n;
+    z *= 0.92 - n * 0.6;
+    // Flatten underside so rubble & mud clods rest heavily on cobbles/floors instead of rolling like spheres
+    y = y < 0 ? y * 0.46 : y * (0.72 + n * 0.5);
+    pos.setXYZ(i, x, y + 0.048, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 11. War-Torn Splintered Timber Plank & Roof Tile Debris Shard (InstancedMesh-ready!)
+function createSplinteredPlankGeometry() {
+  const geo = new THREE.BoxGeometry(0.68, 0.028, 0.135, 4, 1, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    // Jagged broken splinter tips at both +/-X ends + subtle monsoon warpage
+    const endMask = Math.max(0, (Math.abs(x) - 0.18) / 0.16);
+    if (endMask > 0.01) {
+      x += Math.sign(x) * Math.sin(z * 42.0 + (x > 0 ? 1.2 : 3.7)) * 0.085 * endMask;
+      z *= 1.0 - endMask * 0.26;
+    }
+    y += Math.sin(x * 5.2 + z * 8.0) * 0.008;
+    pos.setXYZ(i, x, y + 0.016, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 12. 3-Card Crossed Organic Wet Grass / Scrub Weed Tuft (reads 3D from every Bodycam angle!)
+function createCrossedGrassTuftGeometry() {
+  const cards = [];
+  for (let i = 0; i < 3; i++) {
+    const plane = new THREE.PlaneGeometry(0.42, 0.36, 1, 2);
+    const pPos = plane.attributes.position;
+    for (let v = 0; v < pPos.count; v++) {
+      const py = pPos.getY(v);
+      const tTop = THREE.MathUtils.clamp((py + 0.18) / 0.36, 0, 1);
+      // Gentle drooping curve near top of blades so scrub reads heavy & rain-soaked
+      pPos.setZ(v, tTop * tTop * 0.075);
+      pPos.setY(v, py + 0.16);
+    }
+    plane.rotateY((i * Math.PI) / 3 + 0.22);
+    plane.computeVertexNormals();
+    cards.push(plane);
+  }
+  const merged = mergeGeometriesSimple(cards);
+  for (const g of cards) g.dispose();
+  return merged;
 }
 
 // Helper: Populate InstancedMesh cleanly from transform array
@@ -486,7 +578,7 @@ function packSandbagsIntoBox(bagList, cx, cy, cz, sx, sy, sz, rotY, rnd) {
   const cosR = Math.cos(rotY);
   const sinR = Math.sin(rotY);
   const bagLen = 0.54;
-  const bagH = 0.165;
+  const bagH = 0.148;
   const bagDepth = 0.27;
 
   const alongX = sx >= sz;
@@ -497,11 +589,11 @@ function packSandbagsIntoBox(bagList, cx, cy, cz, sx, sy, sz, rotY, rnd) {
   const cols = Math.max(1, Math.min(26, Math.round(mainLen / (bagLen * 0.90))));
   const depthCourses = Math.max(1, Math.min(3, Math.round(crossLen / (bagDepth * 0.92))));
 
-  // Rich dirty khaki / Northwest red-clay mud / charred-burlap tint palette (bottom rows muddier, top rows dust-weathered!)
-  const tintsAll = [0xcab99b, 0xb59f7e, 0x9b8668, 0x866d54, 0x745d48, 0xa8967a, 0xd4c5aa];
-  const tintsMudBase = [0x866d54, 0x745d48, 0x9b8668, 0x866d54, 0xa8967a];
-  const tintsMid = [0xb59f7e, 0x9b8668, 0xa8967a, 0x866d54, 0xcab99b, 0x745d48];
-  const tintsTop = [0xcab99b, 0xd4c5aa, 0xb59f7e, 0xa8967a, 0x9b8668, 0x745d48];
+  // Warm earthy khaki-burlap & dusty clay tint palette (prevents dark charcoal sandbag slabs in Act 4 dawn!)
+  const tintsAll = [0xd8c8ac, 0xc7b392, 0xb29c7d, 0x9c8568, 0x8e775d, 0xbcab8d, 0xe0d2b8];
+  const tintsMudBase = [0x9e876a, 0x8d765c, 0xaf9a7c, 0x9c8468, 0xb7a386];
+  const tintsMid = [0xc7b392, 0xb29c7d, 0xbcab8d, 0xa28b6e, 0xd8c8ac, 0x967e63];
+  const tintsTop = [0xd8c8ac, 0xe2d4ba, 0xc7b392, 0xbcab8d, 0xb29c7d, 0xa28b6e];
 
   for (let r = 0; r < rows; r++) {
     const localY = -sy * 0.5 + (r + 0.5) * (sy / rows);
@@ -541,8 +633,166 @@ function packSandbagsIntoBox(bagList, cx, cy, cz, sx, sy, sz, rotY, rnd) {
 }
 
 // ============================================================================
-// ARTICULATED REALISTIC 3D SOLDIER BUILDER (Merged Per-Joint: 41 -> ~12-15 Draws!)
+// SCULPTED ORGANIC 3D INFANTRY SOLDIER BUILDER (Hunched Combat Silhouettes!)
+// Zero raw sphere/cylinder mannequins · Grounded contact shadow · Merged draws
 // ============================================================================
+
+function createSculptedTunicGeometry() {
+  // Tailored 1946-1954 military field tunic profile: flared skirt -> belted waist -> chest -> sloped shoulders -> collar
+  const profile = [
+    new THREE.Vector2(0.001, -0.11),
+    new THREE.Vector2(0.188, -0.10), // Flared tunic skirt hem
+    new THREE.Vector2(0.178, -0.02),
+    new THREE.Vector2(0.152,  0.07), // Waist belt cinch
+    new THREE.Vector2(0.168,  0.18),
+    new THREE.Vector2(0.188,  0.34), // Broad chest & ribcage
+    new THREE.Vector2(0.194,  0.44), // Muscular upper back / deltoid line
+    new THREE.Vector2(0.152,  0.50), // Sloped military shoulder cap
+    new THREE.Vector2(0.095,  0.54), // Tunic collar base
+    new THREE.Vector2(0.082,  0.59), // Stand-up folded military collar rim
+    new THREE.Vector2(0.001,  0.59),
+  ];
+  const geo = new THREE.LatheGeometry(profile, 18);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+
+    // Anatomical elliptical torso cross-section (wider shoulders/chest, flatter front-to-back)
+    const upperT = THREE.MathUtils.clamp((y - 0.08) / 0.40, 0, 1);
+    const widthScale = 1.12 + upperT * 0.16;
+    const depthScale = 0.76 - upperT * 0.04;
+    x *= widthScale;
+    z *= depthScale;
+
+    // Slight natural forward chest arch + upper back curve
+    if (y > 0.16 && y < 0.50) {
+      z += Math.sin(((y - 0.16) / 0.34) * Math.PI) * 0.018 * (z >= 0 ? 1.0 : -0.6);
+    }
+
+    // Organic heavy cotton tunic folds, belt bunching & diagonal shoulder drape creases
+    const beltBunch = Math.exp(-Math.pow((y - 0.09) / 0.07, 2.0)) * 0.011 * Math.cos(ang * 7.0 + 0.5);
+    const clothFold =
+      (0.009 * Math.sin(ang * 5.0 + y * 9.5) + 0.006 * Math.cos(ang * 3.0 - y * 14.0)) *
+      (y > 0.52 ? 0.25 : 1.0);
+    const skirtPleat = y < 0.05 ? 0.010 * Math.sin(ang * 6.0) * (1.0 - (y + 0.11) / 0.16) : 0.0;
+
+    const rScale = 1.0 + beltBunch + clothFold + skirtPleat;
+    pos.setXYZ(i, x * rScale, y, z * rScale);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedTrouserSegment(rTop, rBot, height, foldAmp = 0.012) {
+  const geo = new THREE.CylinderGeometry(rTop, rBot, height, 12, 6);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+    const ny = (y + height * 0.5) / Math.max(0.01, height);
+    // Baggy pleated combat trouser drape (fuller mid-thigh & knee fold, cinched at hem)
+    const bagginess = 1.0 + Math.sin(ny * Math.PI) * 0.10;
+    const pleat = 1.0 + foldAmp * (Math.sin(ang * 4.0 + y * 16.0) * 6.5 + Math.cos(ang * 6.0 - y * 11.0) * 4.0);
+    pos.setXYZ(i, x * bagginess * pleat * 0.96, y, z * bagginess * pleat * 1.04);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedPutteeShinGeometry() {
+  // Wrapped spiral canvas puttee shin tapering cleanly into combat boot collar
+  const geo = new THREE.CylinderGeometry(0.072, 0.054, 0.34, 12, 8);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+    // Spiral puttee wrap ridges + anatomical calf swell
+    const ny = (y + 0.17) / 0.34;
+    const calfSwell = 1.0 + Math.exp(-Math.pow((ny - 0.66) / 0.24, 2.0)) * 0.12;
+    const spiralWrap = 1.0 + 0.032 * Math.sin(y * 78.0 + ang * 1.0);
+    pos.setXYZ(i, x * calfSwell * spiralWrap * 0.95, y, z * calfSwell * spiralWrap * 1.05);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedHeadGeometry() {
+  // Anatomically contoured combat soldier head: tapered jaw & chin, sculpted brow recess & cheekbones (ZERO smooth ball!)
+  const geo = new THREE.SphereGeometry(0.106, 16, 12);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const len = Math.hypot(x, y, z) || 1.0;
+    const nx = x / len;
+    const ny = y / len;
+    const nz = z / len;
+
+    // Narrow temple sides, slightly elongated vertical cranium-to-jaw proportion
+    x *= 0.86;
+    y *= 1.12;
+    z *= 0.96;
+
+    // Tapered masculine jaw & sculpted chin along lower face (ny < -0.15)
+    if (ny < -0.10) {
+      const jawT = THREE.MathUtils.clamp((-ny - 0.10) / 0.85, 0, 1);
+      x *= 1.0 - jawT * 0.34;
+      if (nz > 0.1) {
+        z += jawT * nz * 0.016; // Forward chin & jawbone definition
+        y -= jawT * 0.008;
+      } else {
+        z *= 1.0 - jawT * 0.20; // Tucked occipital neck underside
+      }
+    }
+
+    // Recessed shadowed brow / eye-socket plane & pronounced brow ridge under helmet brim
+    if (nz > 0.45 && ny > -0.05 && ny < 0.32) {
+      const eyeMask = Math.exp(-Math.pow((ny - 0.08) / 0.11, 2.0)) * Math.exp(-Math.pow((Math.abs(nx) - 0.32) / 0.26, 2.0));
+      z -= eyeMask * 0.014;
+      const browRidge = Math.exp(-Math.pow((ny - 0.24) / 0.08, 2.0)) * Math.max(0, 1.0 - Math.abs(nx) * 1.2);
+      z += browRidge * 0.011;
+    }
+
+    // Subtle zygomatic cheekbone planes
+    if (nz > 0.25 && ny > -0.22 && ny < 0.04) {
+      const cheekMask = Math.exp(-Math.pow((Math.abs(nx) - 0.56) / 0.22, 2.0));
+      x += Math.sign(x) * cheekMask * 0.007;
+      z += cheekMask * 0.006;
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createCurvedRucksackSashGeometry() {
+  // Curved knotted dusty-cream muslin night-IFF sash conforming cleanly over the curved rucksack flap
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.118, 0.335, -0.182),
+    new THREE.Vector3(-0.042, 0.315, -0.214),
+    new THREE.Vector3( 0.042, 0.292, -0.216),
+    new THREE.Vector3( 0.102, 0.268, -0.194),
+    new THREE.Vector3( 0.114, 0.205, -0.198),
+  ]);
+  const tube = new THREE.TubeGeometry(curve, 14, 0.016, 6, false);
+  // Flatten tube slightly into a woven cloth ribbon
+  const p = tube.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    p.setZ(i, p.getZ(i) * 0.99);
+  }
+  tube.computeVertexNormals();
+  return tube;
+}
+
 export function createArticulatedSoldier(mats, faction, roleTag = 'rifle') {
   const group = new THREE.Group();
   const isViet = faction === 'viet';
@@ -550,20 +800,37 @@ export function createArticulatedSoldier(mats, faction, roleTag = 'rifle') {
   const uniformMat = isViet ? mats.vietMinhCloth : mats.frenchUniform;
   const leatherMat = mats.bootLeatherMat || mats.gunWalnut;
   const gearCanvasMat = mats.sandbagMat;
+  const scarfMat = isViet ? (mats.vietMinhCuffMat || uniformMat) : gearCanvasMat;
 
-  // --- LEGS (Pivoted at hips y = 0.78m; 2 merged draw calls per leg: uniform + boots!) ---
+  // --- SOFT GROUNDING CONTACT SHADOW DISC (Anchors soldier boots solidly to wet mud/cobbles!) ---
+  if (mats.contactShadowMat) {
+    const shadowDisc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 14), mats.contactShadowMat);
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.set(0, 0.016, 0.03);
+    shadowDisc.castShadow = false;
+    shadowDisc.receiveShadow = false;
+    group.add(shadowDisc);
+  }
+
+  // --- BENT-KNEE PLEATED TROUSERS, WRAPPED PUTTEES & MUDDY COMBAT BOOTS (Pivoted at hips y = 0.76m) ---
   function buildLeg(side) {
     const leg = new THREE.Group();
-    leg.position.set(side * 0.115, 0.78, 0);
+    // Staggered grounded combat footing (left foot forward, right braced back!)
+    const footZ = side < 0 ? 0.045 : -0.035;
+    leg.position.set(side * 0.118, 0.76, footZ);
+    if (side > 0) leg.rotation.y = 0.14;
 
     addMergedMaterialParts(leg, [
-      // Upper thigh + knee crease + lower puttee shin -> 1 uniformMat draw call (torso + helmet cast shadows!)
-      { geo: new THREE.CapsuleGeometry(0.078, 0.25, 5, 8), mat: uniformMat, pos: [0, -0.17, 0.015], rot: [-0.06, 0, 0], castShadow: false },
-      { geo: new THREE.SphereGeometry(0.072, 8, 6), mat: uniformMat, pos: [0, -0.35, 0.032], castShadow: false },
-      { geo: new THREE.CapsuleGeometry(0.062, 0.25, 5, 8), mat: uniformMat, pos: [0, -0.53, -0.008], rot: [0.07, 0, 0], castShadow: false },
-      // Combat leather boot / canvas jungle shoe -> 1 leatherMat draw call!
-      { geo: new THREE.CylinderGeometry(0.064, 0.068, 0.12, 8), mat: leatherMat, pos: [0, -0.69, 0.0], castShadow: false },
-      { geo: new THREE.CapsuleGeometry(0.056, 0.11, 5, 8), mat: leatherMat, pos: [0, -0.74, 0.06], rot: [Math.PI / 2, 0, 0], scale: [1.0, 1.0, 0.72], castShadow: false },
+      // Baggy creased upper thigh pitched forward into natural bent-knee crouch readiness
+      { geo: createSculptedTrouserSegment(0.094, 0.078, 0.36, 0.014), mat: uniformMat, pos: [0, -0.16, 0.038], rot: [-0.22, 0, side * -0.03], castShadow: false },
+      // Creased folded trouser knee pad
+      { geo: new THREE.SphereGeometry(0.076, 10, 7), mat: uniformMat, pos: [0, -0.34, 0.074], scale: [0.94, 0.90, 1.12], castShadow: false },
+      // Tightly wrapped spiral canvas puttee shin (merges into uniformMat -> 2 draws per leg!)
+      { geo: createSculptedPutteeShinGeometry(), mat: uniformMat, pos: [0, -0.51, 0.032], rot: [0.22, 0, 0], castShadow: false },
+      // Heavy muddy combat leather boot ankle collar, toe box & thick treaded sole resting cleanly at y = 0
+      { geo: new THREE.CylinderGeometry(0.062, 0.068, 0.11, 9), mat: leatherMat, pos: [0, -0.68, -0.006], castShadow: false },
+      { geo: new THREE.CapsuleGeometry(0.052, 0.11, 5, 9), mat: leatherMat, pos: [0, -0.725, 0.058], rot: [Math.PI / 2, 0, 0], scale: [1.02, 1.0, 0.68], castShadow: false },
+      { geo: new THREE.BoxGeometry(0.106, 0.026, 0.23), mat: leatherMat, pos: [0, -0.746, 0.042], castShadow: false },
     ]);
 
     return leg;
@@ -572,146 +839,158 @@ export function createArticulatedSoldier(mats, faction, roleTag = 'rifle') {
   const legL = buildLeg(-1);
   const legR = buildLeg(1);
   if (isDanCong) {
-    // Organic weight-shifted porter stance under heavy bamboo supply pole (never stiff parallel legs!)
-    legL.rotation.x = -0.16;
-    legL.position.z = 0.045;
-    legR.rotation.x = 0.14;
-    legR.position.z = -0.035;
+    // Heavier weight-shifted stride carrying loaded bamboo supply baskets
+    legL.rotation.x = -0.18;
+    legL.position.z = 0.065;
+    legR.rotation.x = 0.16;
+    legR.position.z = -0.050;
+  } else {
+    // Grounded subtle knee flexion for every rifleman/SMG soldier
+    legL.rotation.x = -0.08;
+    legR.rotation.x = 0.09;
   }
   group.add(legL, legR);
 
-  // --- BELTED TORSO & FIELD GEAR (Pivoted at waist y = 0.80m; 2-3 merged draw calls!) ---
+  // --- SCULPTED HUNCHED MILITARY TUNIC TORSO & FIELD WEBBING (Pivoted at waist y = 0.77m) ---
   const torso = new THREE.Group();
-  torso.position.set(0, 0.80, 0);
+  torso.position.set(0, 0.77, 0.015);
+  torso.rotation.x = isDanCong ? 0.26 : 0.22;
+  torso.rotation.y = isDanCong ? 0.0 : -0.08;
+  if (isDanCong) torso.rotation.z = -0.05;
 
+  const pouchMat = isViet ? gearCanvasMat : leatherMat;
   const torsoParts = [
-    // Pelvis / tunic skirt + sculpted chest ribcage + collar -> 1 uniformMat draw call!
-    { geo: new THREE.CylinderGeometry(0.165, 0.185, 0.18, 10), mat: uniformMat, pos: [0, 0.05, 0], scale: [1.12, 1.0, 0.78], castShadow: true },
-    { geo: new THREE.CapsuleGeometry(0.175, 0.26, 6, 10), mat: uniformMat, pos: [0, 0.30, 0], scale: [1.16, 1.0, 0.72], castShadow: true },
-    { geo: new THREE.CylinderGeometry(0.075, 0.105, 0.09, 8), mat: uniformMat, pos: [0, 0.54, 0.01], castShadow: true },
-    // Waist belt + diagonal bandolier + chest ammo pouches + back rucksack -> 1 gear draw call!
-    { geo: new THREE.CylinderGeometry(0.172, 0.174, 0.052, 12), mat: isViet ? gearCanvasMat : leatherMat, pos: [0, 0.09, 0], scale: [1.15, 1.0, 0.79], castShadow: false },
-    { geo: new THREE.TorusGeometry(0.24, 0.016, 5, 14), mat: isViet ? gearCanvasMat : leatherMat, pos: [0, 0.30, 0], rot: [0.1, 0.3, 0.65], scale: [0.85, 1.15, 0.65], castShadow: false },
-    { geo: new THREE.CapsuleGeometry(0.11, 0.16, 5, 8), mat: isViet ? gearCanvasMat : leatherMat, pos: [0, 0.27, -0.155], scale: [1.2, 1.0, 0.55], castShadow: false },
+    // Organically lofted/creased military tunic with flared skirt, belted waist, sloped shoulders & thick scarf collar (1 uniformMat draw!)
+    { geo: createSculptedTunicGeometry(), mat: uniformMat, pos: [0, 0.0, 0], castShadow: true },
+    { geo: new THREE.BoxGeometry(0.042, 0.44, 0.016), mat: uniformMat, pos: [0, 0.28, 0.136], castShadow: false },
+    { geo: new THREE.TorusGeometry(0.092, 0.030, 6, 12), mat: uniformMat, pos: [0, 0.56, 0.014], rot: [Math.PI / 2 + 0.14, 0, 0], scale: [1.06, 0.94, 0.92], castShadow: false },
+    // Heavy canvas/leather waist belt + buckle + webbing + rear rucksack (1 pouchMat draw!)
+    { geo: new THREE.CylinderGeometry(0.168, 0.172, 0.056, 14), mat: pouchMat, pos: [0, 0.085, 0], scale: [1.15, 1.0, 0.78], castShadow: false },
+    { geo: new THREE.BoxGeometry(0.054, 0.060, 0.020), mat: pouchMat, pos: [0, 0.085, 0.135], castShadow: false },
+    { geo: new THREE.TorusGeometry(0.245, 0.017, 5, 14), mat: pouchMat, pos: [0, 0.29, 0.0], rot: [0.10, 0.28, 0.62], scale: [0.88, 1.14, 0.64], castShadow: false },
+    { geo: new THREE.CapsuleGeometry(0.112, 0.17, 6, 10), mat: pouchMat, pos: [0, 0.29, -0.155], scale: [1.26, 1.02, 0.54], castShadow: false },
+    { geo: new THREE.BoxGeometry(0.235, 0.075, 0.095), mat: pouchMat, pos: [0, 0.37, -0.168], rot: [0.16, 0, 0], castShadow: false },
   ];
 
-  // 3 sculpted front chest ammunition pouches
-  const pouchMat = isViet ? gearCanvasMat : leatherMat;
-  for (let i = -1; i <= 1; i++) {
-    torsoParts.push({
-      geo: new THREE.CapsuleGeometry(0.036, 0.052, 4, 6),
-      mat: pouchMat,
-      pos: [i * 0.095, 0.25, 0.145],
-      scale: [1.15, 1.0, 0.68],
-      castShadow: false,
-    });
+  // Twin authentic rectangular front chest/waist ammo pouches (merges cleanly into pouchMat!)
+  for (const side of [-1, 1]) {
+    torsoParts.push(
+      { geo: new THREE.BoxGeometry(0.082, 0.115, 0.048), mat: pouchMat, pos: [side * 0.095, 0.135, 0.142], rot: [0.05, side * -0.16, 0], castShadow: false },
+      { geo: new THREE.BoxGeometry(0.086, 0.032, 0.054), mat: pouchMat, pos: [side * 0.095, 0.188, 0.145], rot: [0.10, side * -0.16, 0], castShadow: false }
+    );
   }
 
   if (isViet) {
-    // Authentic 1946–1954 Night-Combat Friendly IFF: Single diagonal knotted dusty-cream muslin cloth sash across rucksack flap (ZERO '+' medical cross!)
+    // Authentic 1946-1954 Night-Combat Friendly IFF: Curved knotted dusty-cream muslin sash conforming snugly over pack!
     torsoParts.push(
-      { geo: new THREE.BoxGeometry(0.21, 0.036, 0.018), mat: mats.whiteNightBand, pos: [0.0, 0.30, -0.222], rot: [0, 0, -0.24], castShadow: false },
-      { geo: new THREE.SphereGeometry(0.022, 6, 5), mat: mats.whiteNightBand, pos: [0.088, 0.278, -0.224], scale: [1.1, 0.85, 0.75], castShadow: false },
-      { geo: new THREE.BoxGeometry(0.026, 0.085, 0.014), mat: mats.whiteNightBand, pos: [0.102, 0.232, -0.220], rot: [0, 0, 0.18], castShadow: false }
+      { geo: createCurvedRucksackSashGeometry(), mat: mats.whiteNightBand, castShadow: false },
+      { geo: new THREE.SphereGeometry(0.022, 7, 5), mat: mats.whiteNightBand, pos: [0.102, 0.268, -0.196], scale: [1.1, 0.85, 0.72], castShadow: false }
     );
   } else {
-    // French CEFEO bedroll atop pack (merges into uniformMat!)
+    // French CEFEO rolled shelter-half bedroll strapped atop rucksack
     torsoParts.push({
-      geo: new THREE.CylinderGeometry(0.048, 0.048, 0.32, 8),
+      geo: new THREE.CylinderGeometry(0.052, 0.050, 0.34, 10),
       mat: uniformMat,
-      pos: [0, 0.43, -0.155],
+      pos: [0, 0.445, -0.152],
       rot: [0, 0, Math.PI / 2],
       castShadow: false,
     });
   }
 
   addMergedMaterialParts(torso, torsoParts);
-  if (isDanCong) {
-    torso.rotation.x = 0.07;
-    torso.rotation.z = -0.05;
-  }
   group.add(torso);
 
-  // --- HEAD & HISTORICAL HEADGEAR SILHOUETTE (Pivoted at y = 1.44m; 2-3 direct child meshes for headshot raycast!) ---
+  // --- SCULPTED HEAD & DEEPER SHADOWED HISTORICAL HEADGEAR (Tucked cleanly into collar, 2 merged draws!) ---
   const head = new THREE.Group();
-  head.position.set(0, 1.44, 0.01);
+  head.position.set(0, 1.325, isDanCong ? 0.135 : 0.118);
+  head.rotation.x = isDanCong ? 0.05 : -0.10; // Eyes gaze intently forward under helmet brow while torso hunches!
 
   const headParts = [
-    // Neck + cranium + nose profile -> 1 skinMat draw call (direct child of head!)
-    { geo: new THREE.CylinderGeometry(0.056, 0.062, 0.11, 8), mat: mats.skinMat, pos: [0, -0.04, 0], castShadow: false },
-    { geo: new THREE.SphereGeometry(0.108, 12, 10), mat: mats.skinMat, pos: [0, 0.08, 0], scale: [0.92, 1.08, 0.98], castShadow: false },
-    { geo: new THREE.ConeGeometry(0.016, 0.036, 5), mat: mats.skinMat, pos: [0, 0.075, 0.105], rot: [Math.PI / 2, 0, 0], castShadow: false },
+    // Compact tucked neck + anatomically sculpted head (tapered jaw, cheekbones, recessed dark brow) + nose & ears
+    { geo: new THREE.CylinderGeometry(0.054, 0.066, 0.072, 9), mat: mats.skinMat, pos: [0, -0.025, -0.008], castShadow: false },
+    { geo: createSculptedHeadGeometry(), mat: mats.skinMat, pos: [0, 0.075, 0.004], castShadow: false },
+    { geo: new THREE.ConeGeometry(0.015, 0.036, 5), mat: mats.skinMat, pos: [0, 0.070, 0.102], rot: [Math.PI / 2 + 0.14, 0, 0], castShadow: false },
+    { geo: new THREE.SphereGeometry(0.016, 6, 5), mat: mats.skinMat, pos: [-0.088, 0.074, -0.005], scale: [0.45, 1.35, 0.85], castShadow: false },
+    { geo: new THREE.SphereGeometry(0.016, 6, 5), mat: mats.skinMat, pos: [ 0.088, 0.074, -0.005], scale: [0.45, 1.35, 0.85], castShadow: false },
   ];
 
   if (isViet) {
-    // Sculpted dome Pith Helmet (Mu Coi) via LatheGeometry + chinstrap + tropical leaf sprigs!
+    // Deeper shadowed Viet Minh Pith Helmet (Mu Coi) + cloth scrim band + chinstrap + foliage sprigs (1 merged vietMinhPith draw!)
     const pithProfile = [
-      new THREE.Vector2(0.001, 0.145),
-      new THREE.Vector2(0.058, 0.138),
-      new THREE.Vector2(0.112, 0.105),
-      new THREE.Vector2(0.132, 0.048),
-      new THREE.Vector2(0.152, 0.025),
-      new THREE.Vector2(0.205, 0.008),
-      new THREE.Vector2(0.214, -0.004),
-      new THREE.Vector2(0.135, 0.010),
+      new THREE.Vector2(0.001, 0.150),
+      new THREE.Vector2(0.064, 0.142),
+      new THREE.Vector2(0.118, 0.106),
+      new THREE.Vector2(0.136, 0.046),
+      new THREE.Vector2(0.162, 0.022),
+      new THREE.Vector2(0.214, 0.002),
+      new THREE.Vector2(0.222, -0.014),
+      new THREE.Vector2(0.134, 0.004),
     ];
     headParts.push(
-      { geo: new THREE.LatheGeometry(pithProfile, 16), mat: mats.vietMinhPith, pos: [0, 0.105, -0.006], scale: [0.96, 1.0, 1.08], castShadow: true },
-      { geo: new THREE.TorusGeometry(0.098, 0.007, 5, 12, Math.PI), mat: mats.vietMinhPith, pos: [0, 0.065, 0.018], rot: [0.22, 0, Math.PI], castShadow: false }
+      { geo: new THREE.LatheGeometry(pithProfile, 16), mat: mats.vietMinhPith, pos: [0, 0.096, -0.004], rot: [0.08, 0, 0], scale: [0.97, 1.0, 1.10], castShadow: true },
+      { geo: new THREE.TorusGeometry(0.138, 0.015, 6, 14), mat: mats.vietMinhPith, pos: [0, 0.134, -0.002], rot: [Math.PI / 2 + 0.08, 0, 0], scale: [0.96, 1.08, 0.9], castShadow: false },
+      { geo: new THREE.TorusGeometry(0.094, 0.007, 5, 12, Math.PI), mat: mats.vietMinhPith, pos: [0, 0.054, 0.020], rot: [0.24, 0, Math.PI], castShadow: false }
     );
 
-    for (let i = 0; i < 4; i++) {
-      const ang = -0.8 + i * 0.55;
+    for (let i = 0; i < 5; i++) {
+      const ang = -1.1 + i * 0.56;
       headParts.push({
-        geo: new THREE.ConeGeometry(0.034, 0.11, 4),
+        geo: new THREE.ConeGeometry(0.036, 0.125, 4),
         mat: mats.vietMinhPith,
-        pos: [Math.sin(ang) * 0.155, 0.148, Math.cos(ang) * 0.155],
-        rot: [0.55, ang, (i % 2 === 0 ? 1 : -1) * 0.4],
+        pos: [Math.sin(ang) * 0.152, 0.144 + (i % 2) * 0.016, Math.cos(ang) * 0.156],
+        rot: [0.58, ang, (i % 2 === 0 ? 1 : -1) * 0.44],
         scale: [1.0, 1.0, 0.22],
         castShadow: false,
       });
     }
   } else {
-    // Glossy rain-wet French M1 Steel Helmet (LatheGeometry with visor flare & neck rim!)
+    // Deeper shadowed rain-wet French M1 Steel Helmet + scrim strap + chinstrap (1 merged frenchHelmetWet draw!)
     const m1Profile = [
-      new THREE.Vector2(0.001, 0.140),
-      new THREE.Vector2(0.068, 0.132),
-      new THREE.Vector2(0.118, 0.095),
-      new THREE.Vector2(0.136, 0.032),
-      new THREE.Vector2(0.144, -0.012),
-      new THREE.Vector2(0.156, -0.022),
-      new THREE.Vector2(0.132, -0.018),
+      new THREE.Vector2(0.001, 0.144),
+      new THREE.Vector2(0.072, 0.136),
+      new THREE.Vector2(0.124, 0.096),
+      new THREE.Vector2(0.140, 0.030),
+      new THREE.Vector2(0.148, -0.018),
+      new THREE.Vector2(0.162, -0.030),
+      new THREE.Vector2(0.134, -0.024),
     ];
     headParts.push(
-      { geo: new THREE.LatheGeometry(m1Profile, 16), mat: mats.frenchHelmetWet, pos: [0, 0.105, -0.004], scale: [0.96, 1.0, 1.06], castShadow: true },
-      { geo: new THREE.TorusGeometry(0.102, 0.008, 5, 12, Math.PI), mat: mats.frenchHelmetWet, pos: [0, 0.062, 0.02], rot: [0.18, 0, Math.PI], castShadow: false }
+      { geo: new THREE.LatheGeometry(m1Profile, 16), mat: mats.frenchHelmetWet, pos: [0, 0.098, -0.002], rot: [0.06, 0, 0], scale: [0.97, 1.0, 1.08], castShadow: true },
+      { geo: new THREE.TorusGeometry(0.142, 0.009, 5, 14), mat: mats.frenchHelmetWet, pos: [0, 0.122, -0.002], rot: [Math.PI / 2 + 0.06, 0, 0], scale: [0.96, 1.06, 1.0], castShadow: false },
+      { geo: new THREE.TorusGeometry(0.098, 0.008, 5, 12, Math.PI), mat: mats.frenchHelmetWet, pos: [0, 0.054, 0.022], rot: [0.20, 0, Math.PI], castShadow: false }
     );
   }
 
   addMergedMaterialParts(head, headParts);
   group.add(head);
 
-  // --- ARTICULATED ARMS (Pivoted at shoulders y = 1.30m; 2-3 merged draw calls per arm!) ---
+  // --- WIDER SLOPED SHOULDERS & CREASED BENT-ELBOW ARMS (Aligned cleanly with hunched torso!) ---
   function buildArm(side) {
     const arm = new THREE.Group();
-    arm.position.set(side * 0.23, 1.30, 0.01);
+    const shoulderZ = side < 0 ? 0.095 : 0.065; // Asymmetric shoulder twist matching hunched rifle grip
+    arm.position.set(side * 0.238, 1.245, shoulderZ);
 
+    const isLeft = side < 0;
     const armParts = [
-      // Shoulder cap + upper arm + forearm -> 1 uniformMat draw call!
-      { geo: new THREE.SphereGeometry(0.066, 8, 6), mat: uniformMat, castShadow: false },
-      { geo: new THREE.CapsuleGeometry(0.056, 0.20, 5, 8), mat: uniformMat, pos: [0, -0.14, 0.04], rot: [-0.32, 0, 0], castShadow: false },
-      { geo: new THREE.CapsuleGeometry(0.048, 0.21, 5, 8), mat: uniformMat, pos: [side * -0.04, -0.22, 0.21], rot: [-Math.PI * 0.42, 0, side * 0.22], castShadow: false },
-      // Sculpted hand -> 1 skinMat draw call!
-      { geo: new THREE.SphereGeometry(0.046, 8, 6), mat: mats.skinMat, pos: [side * -0.075, -0.22, 0.34], scale: [0.85, 0.78, 1.2], castShadow: false },
+      // Broad sloped military deltoid shoulder cap
+      { geo: new THREE.SphereGeometry(0.074, 9, 7), mat: uniformMat, scale: [1.08, 0.94, 1.02], castShadow: false },
+      // Creased upper tunic sleeve angled down & forward toward hunched ribcage
+      { geo: createSculptedTrouserSegment(0.064, 0.056, 0.27, 0.011), mat: uniformMat, pos: [side * -0.01, -0.135, 0.045], rot: [-0.36, 0, side * 0.12], castShadow: false },
+      // Wrinkled elbow bend fold
+      { geo: new THREE.SphereGeometry(0.056, 8, 6), mat: uniformMat, pos: [side * -0.028, -0.245, 0.105], castShadow: false },
+      // Bent forearm reaching cleanly across chest to cradle rifle forend (L) / trigger wrist (R)
+      { geo: createSculptedTrouserSegment(0.054, 0.044, 0.26, 0.010), mat: uniformMat, pos: [isLeft ? 0.085 : -0.075, -0.235, isLeft ? 0.255 : 0.215], rot: [-Math.PI * 0.44, isLeft ? 0.44 : -0.34, side * 0.18], castShadow: false },
+      // Sculpted weathered gripping hand
+      { geo: new THREE.CapsuleGeometry(0.036, 0.044, 5, 8), mat: mats.skinMat, pos: [isLeft ? 0.155 : -0.118, -0.228, isLeft ? 0.375 : 0.315], rot: [Math.PI * 0.46, isLeft ? 0.35 : -0.25, 0], scale: [0.88, 1.0, 0.76], castShadow: false },
     ];
 
-    // Dusty-cream night-ID cloth armband on left upper arm for Viet Minh
-    if (isViet && side < 0) {
+    // Dusty-cream night-ID cloth armband on left upper sleeve for Viet Minh
+    if (isViet && isLeft) {
       armParts.push({
-        geo: new THREE.CylinderGeometry(0.064, 0.062, 0.072, 10),
+        geo: new THREE.CylinderGeometry(0.066, 0.063, 0.074, 10),
         mat: mats.whiteNightBand,
-        pos: [0, -0.14, 0.04],
-        rot: [-0.32, 0, 0],
+        pos: [0.01, -0.135, 0.045],
+        rot: [-0.36, 0, -0.12],
         castShadow: false,
       });
     }
@@ -723,44 +1002,44 @@ export function createArticulatedSoldier(mats, faction, roleTag = 'rifle') {
   const armL = buildArm(-1);
   const armR = buildArm(1);
   if (isDanCong) {
-    armR.rotation.x = -0.45;
-    armL.rotation.x = 0.14;
+    armR.rotation.x = -0.48;
+    armL.rotation.x = 0.16;
   }
   group.add(armL, armR);
 
-  // --- DETAILED 3RD-PERSON RIFLE OR DAN CONG SUPPLY POLE (2-3 merged draw calls!) ---
+  // --- DETAILED 3RD-PERSON RIFLE OR DAN CONG SUPPLY POLE (Aligned to hunched combat stance!) ---
   const gun = new THREE.Group();
-  const muzzleLocal = new THREE.Vector3(0.11, 1.13, 1.02);
+  const muzzleLocal = new THREE.Vector3(0.09, 1.07, 1.08);
 
   if (isDanCong) {
-    // Dan Cong Hoa Tuyen: bamboo shoulder pole + twin woven supply baskets (merged into 3 draw calls!)
+    // Dan Cong Hoa Tuyen: bamboo shoulder pole + twin woven supply baskets
     const poleParts = [
-      { geo: new THREE.CylinderGeometry(0.020, 0.022, 1.48, 7), mat: mats.gunWalnut, pos: [0.18, 1.34, 0.0], rot: [Math.PI / 2, 0, 0], castShadow: false },
+      { geo: new THREE.CylinderGeometry(0.020, 0.023, 1.52, 7), mat: mats.gunWalnut, pos: [0.20, 1.32, 0.08], rot: [Math.PI / 2 + 0.06, 0, 0], castShadow: false },
     ];
     for (const dirZ of [-0.62, 0.62]) {
       poleParts.push(
-        { geo: new THREE.CylinderGeometry(0.005, 0.005, 0.38, 4), mat: mats.sandbagMat, pos: [0.18, 1.15, dirZ - 0.08], rot: [0.22, 0, 0], castShadow: false },
-        { geo: new THREE.CylinderGeometry(0.005, 0.005, 0.38, 4), mat: mats.sandbagMat, pos: [0.18, 1.15, dirZ + 0.08], rot: [-0.22, 0, 0], castShadow: false },
-        { geo: new THREE.CylinderGeometry(0.175, 0.115, 0.24, 10), mat: mats.byTag.Wood_Timber, pos: [0.18, 0.90, dirZ], castShadow: false },
-        { geo: new THREE.SphereGeometry(0.145, 8, 6), mat: mats.sandbagMat, pos: [0.18, 1.01, dirZ], scale: [1.0, 0.68, 1.0], castShadow: false }
+        { geo: new THREE.CylinderGeometry(0.005, 0.005, 0.38, 4), mat: mats.sandbagMat, pos: [0.20, 1.12, 0.08 + dirZ - 0.08], rot: [0.22, 0, 0], castShadow: false },
+        { geo: new THREE.CylinderGeometry(0.005, 0.005, 0.38, 4), mat: mats.sandbagMat, pos: [0.20, 1.12, 0.08 + dirZ + 0.08], rot: [-0.22, 0, 0], castShadow: false },
+        { geo: new THREE.CylinderGeometry(0.175, 0.115, 0.24, 10), mat: mats.byTag.Wood_Timber, pos: [0.20, 0.88, 0.08 + dirZ], castShadow: false },
+        { geo: new THREE.SphereGeometry(0.145, 8, 6), mat: mats.sandbagMat, pos: [0.20, 0.99, 0.08 + dirZ], scale: [1.0, 0.68, 1.0], castShadow: false }
       );
     }
     addMergedMaterialParts(gun, poleParts);
     group.add(gun);
   } else {
-    // Detailed 3rd-person period carbine/SMG pointing along +Z (2 merged draw calls: walnut + steel!)
-    gun.position.set(0.11, 1.09, 0.26);
+    // Detailed 3rd-person period carbine/SMG pointing along +Z (cradled snugly across hunched arms!)
+    gun.position.set(0.09, 1.035, 0.32);
     const gunParts = [
-      { geo: new THREE.BoxGeometry(0.044, 0.068, 0.62), mat: mats.gunWalnut, pos: [0, -0.012, 0.12], castShadow: false },
-      { geo: new THREE.BoxGeometry(0.042, 0.095, 0.22), mat: mats.gunWalnut, pos: [0, -0.028, -0.22], rot: [0.14, 0, 0], castShadow: false },
-      { geo: new THREE.CylinderGeometry(0.013, 0.017, 0.72, 8), mat: mats.gunSteel, pos: [0, 0.025, 0.38], rot: [Math.PI / 2, 0, 0], castShadow: false },
-      { geo: new THREE.BoxGeometry(0.048, 0.052, 0.24), mat: mats.gunSteel, pos: [0, 0.022, 0.08], castShadow: false },
-      { geo: new THREE.BoxGeometry(0.008, 0.026, 0.014), mat: mats.gunSteel, pos: [0, 0.048, 0.70], castShadow: false },
+      { geo: new THREE.BoxGeometry(0.048, 0.072, 0.64), mat: mats.gunWalnut, pos: [0, -0.012, 0.12], castShadow: false },
+      { geo: new THREE.BoxGeometry(0.044, 0.098, 0.23), mat: mats.gunWalnut, pos: [0, -0.028, -0.22], rot: [0.14, 0, 0], castShadow: false },
+      { geo: new THREE.CylinderGeometry(0.014, 0.018, 0.74, 8), mat: mats.gunSteel, pos: [0, 0.026, 0.39], rot: [Math.PI / 2, 0, 0], castShadow: false },
+      { geo: new THREE.BoxGeometry(0.052, 0.056, 0.25), mat: mats.gunSteel, pos: [0, 0.022, 0.08], castShadow: false },
+      { geo: new THREE.BoxGeometry(0.008, 0.028, 0.014), mat: mats.gunSteel, pos: [0, 0.050, 0.72], castShadow: false },
     ];
     if (!isViet) {
-      gunParts.push({ geo: new THREE.BoxGeometry(0.026, 0.16, 0.036), mat: mats.gunSteel, pos: [0, -0.075, 0.22], castShadow: false });
+      gunParts.push({ geo: new THREE.BoxGeometry(0.028, 0.17, 0.038), mat: mats.gunSteel, pos: [0, -0.078, 0.22], castShadow: false });
     } else {
-      gunParts.push({ geo: new THREE.CylinderGeometry(0.022, 0.022, 0.028, 8), mat: mats.gunSteel, pos: [0, 0.018, 0.56], rot: [Math.PI / 2, 0, 0], castShadow: false });
+      gunParts.push({ geo: new THREE.CylinderGeometry(0.024, 0.024, 0.030, 8), mat: mats.gunSteel, pos: [0, 0.018, 0.57], rot: [Math.PI / 2, 0, 0], castShadow: false });
     }
     addMergedMaterialParts(gun, gunParts);
     group.add(gun);
@@ -872,48 +1151,48 @@ function buildFirstPersonHands(mats, leftHandPos, rightHandPos, leftGripRotZ = 0
   const lh = leftHandPos.clone();
   lh.y -= 0.020;
 
-  // Left Support Sleeve (sculpted folded cloth) + Seamless Rolled Cuff + Wrist + Articulated Hand
-  const lSleeve = new THREE.Mesh(createOrganicSleeveGeometry(0.043, 0.056, 0.34), clothMat);
+  // Left Support Sleeve (chunkier folded heavy cotton tunic framing bottom-left 16mm lens!) + Cuff + Hand
+  const lSleeve = new THREE.Mesh(createOrganicSleeveGeometry(0.047, 0.062, 0.35), clothMat);
   lSleeve.rotation.set(Math.PI * 0.44, 0.18, leftGripRotZ);
   lSleeve.position.set(lh.x - 0.088, lh.y - 0.078, lh.z + 0.205);
 
-  const lCuff = new THREE.Mesh(createRolledCuffGeometry(0.044, 0.052), cuffMat);
+  const lCuff = new THREE.Mesh(createRolledCuffGeometry(0.048, 0.056), cuffMat);
   lCuff.rotation.copy(lSleeve.rotation);
   lCuff.position.set(lh.x - 0.036, lh.y - 0.032, lh.z + 0.076);
 
-  const lWrist = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.035, 0.055, 10), mats.skinMat);
+  const lWrist = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.036, 0.055, 10), mats.skinMat);
   lWrist.rotation.copy(lSleeve.rotation);
   lWrist.position.set(lh.x - 0.018, lh.y - 0.015, lh.z + 0.038);
 
-  const lPalm = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.050, 5, 10), mats.skinMat);
-  lPalm.scale.set(1.06, 0.74, 1.16);
+  const lPalm = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.050, 5, 10), mats.skinMat);
+  lPalm.scale.set(1.08, 0.76, 1.16);
   lPalm.rotation.set(Math.PI * 0.42, 0.15, 0.28);
   lPalm.position.copy(lh);
 
   // Articulated 2-phalanx thumb wrapping naturally along forend left shoulder
-  const lThumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.026, 4, 8), mats.skinMat);
+  const lThumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.026, 4, 8), mats.skinMat);
   lThumbBase.position.set(lh.x - 0.024, lh.y + 0.020, lh.z - 0.004);
   lThumbBase.rotation.set(0.38, 0.18, -0.42);
 
-  const lThumbTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.022, 4, 8), mats.skinMat);
+  const lThumbTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.022, 4, 8), mats.skinMat);
   lThumbTip.position.set(lh.x - 0.030, lh.y + 0.034, lh.z - 0.026);
   lThumbTip.rotation.set(0.82, 0.25, -0.62);
 
   g.add(lSleeve, lCuff, lWrist, lPalm, lThumbBase, lThumbTip);
 
   for (let f = 0; f < 4; f++) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0092, 0.036, 4, 7), mats.skinMat);
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0095, 0.036, 4, 7), mats.skinMat);
     finger.position.set(lh.x + 0.029, lh.y + 0.016, lh.z - 0.030 + f * 0.0175);
     finger.rotation.set(0.08 * (f - 1.5), 0.0, 0.68);
     g.add(finger);
   }
 
-  // Right Trigger Sleeve + Rolled Cuff + Palm + Trigger Finger
-  const rSleeve = new THREE.Mesh(createOrganicSleeveGeometry(0.043, 0.055, 0.30), clothMat);
+  // Right Trigger Sleeve (chunkier rolled cuff) + Palm + Trigger Finger
+  const rSleeve = new THREE.Mesh(createOrganicSleeveGeometry(0.047, 0.060, 0.31), clothMat);
   rSleeve.rotation.set(Math.PI * 0.45, -0.14, -0.22);
   rSleeve.position.set(rightHandPos.x + 0.065, rightHandPos.y - 0.078, rightHandPos.z + 0.175);
 
-  const rCuff = new THREE.Mesh(createRolledCuffGeometry(0.043, 0.046), cuffMat);
+  const rCuff = new THREE.Mesh(createRolledCuffGeometry(0.047, 0.050), cuffMat);
   rCuff.rotation.copy(rSleeve.rotation);
   rCuff.position.set(rightHandPos.x + 0.026, rightHandPos.y - 0.034, rightHandPos.z + 0.062);
 
@@ -943,47 +1222,56 @@ export function buildDetailedWeapons(mats, weaponRig) {
   // --------------------------------------------------------------------------
   const mosin = new THREE.Group();
 
-  // Carved walnut main stock, buttstock comb, wrist, and upper handguard
-  const mButt = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.095, 0.26), walnut);
+  // Carved walnut main stock, buttstock comb, wrist, and chunkier upper handguard
+  const mButt = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.102, 0.26), walnut);
   mButt.position.set(0, -0.038, 0.12);
   mButt.rotation.x = 0.08;
-  const mWrist = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.027, 0.14, 8), walnut);
+  const mWrist = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.029, 0.14, 8), walnut);
   mWrist.rotation.x = Math.PI / 2 - 0.18;
   mWrist.position.set(0, -0.022, -0.02);
-  const mForend = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.056, 0.62), walnut);
+  const mForend = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.060, 0.62), walnut);
   mForend.position.set(0, -0.010, -0.36);
   const mHandguard = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.023, 0.026, 0.44, 10, 1, false, -Math.PI / 2, Math.PI),
+    new THREE.CylinderGeometry(0.025, 0.028, 0.44, 12, 1, false, -Math.PI / 2, Math.PI),
     walnut
   );
   mHandguard.rotation.x = -Math.PI / 2;
   mHandguard.position.set(0, 0.018, -0.44);
 
-  // Steel receiver, tapered barrel, dual barrel bands, nose cap & under-barrel cleaning rod
-  const mReceiver = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.023, 0.23, 10), steel);
+  // Steel receiver, fluted receiver bridge, tapered barrel, dual barrel bands + retainers, nose cap & sling swivels
+  const mReceiver = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.025, 0.24, 12), steel);
   mReceiver.rotation.x = Math.PI / 2;
   mReceiver.position.set(0, 0.020, -0.14);
-  const mBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.016, 0.66, 12), steel);
+  const mRecvBridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.022, 0.075), steel);
+  mRecvBridge.position.set(0, 0.030, -0.12);
+  const mBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.017, 0.66, 12), steel);
   mBarrel.rotation.x = Math.PI / 2;
   mBarrel.position.set(0, 0.023, -0.57);
-  const mCleanRod = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0038, 0.56, 6), steel);
+  const mCleanRod = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.56, 6), steel);
   mCleanRod.rotation.x = Math.PI / 2;
-  mCleanRod.position.set(0, -0.004, -0.56);
+  mCleanRod.position.set(0, -0.005, -0.56);
 
-  const mBandRear = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.022, 10), steel);
+  const mBandRear = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.026, 12), steel);
   mBandRear.rotation.x = Math.PI / 2;
   mBandRear.position.set(0, 0.010, -0.42);
-  const mBandFront = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.024, 10), steel);
+  const mBandFront = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.028, 12), steel);
   mBandFront.rotation.x = Math.PI / 2;
   mBandFront.position.set(0, 0.012, -0.64);
-  const mNoseCap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.026, 10), brass);
+  const mBandSpring = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.009, 0.065), steel);
+  mBandSpring.position.set(-0.027, 0.010, -0.39);
+  const mSlingEscutcheon = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.016, 0.044), steel);
+  mSlingEscutcheon.position.set(0, -0.012, -0.53);
+  const mSlingLoop = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.0032, 5, 10), mats.bootLeatherMat || steel);
+  mSlingLoop.position.set(-0.030, -0.020, -0.53);
+  mSlingLoop.rotation.y = Math.PI / 2;
+  const mNoseCap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.028, 10), brass);
   mNoseCap.rotation.x = Math.PI / 2;
   mNoseCap.position.set(0, 0.014, -0.68);
 
   // Internal magazine box + trigger guard + brass breech glimpse
-  const mMagBox = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.044, 0.12), steel);
+  const mMagBox = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.048, 0.12), steel);
   mMagBox.position.set(0, -0.044, -0.18);
-  const mTrigGuard = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0035, 5, 10, Math.PI), steel);
+  const mTrigGuard = new THREE.Mesh(new THREE.TorusGeometry(0.023, 0.0038, 5, 10, Math.PI), steel);
   mTrigGuard.rotation.y = Math.PI / 2;
   mTrigGuard.rotation.x = Math.PI;
   mTrigGuard.position.set(0, -0.035, -0.09);
@@ -991,43 +1279,45 @@ export function buildDetailedWeapons(mats, weaponRig) {
   mBrassClip.rotation.x = Math.PI / 2;
   mBrassClip.position.set(0, 0.022, -0.16);
 
-  // Tangent rear iron sight + hooded circular front sight globe (aligned at y = 0.045 for crisp ADS!)
-  const mRearBase = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.014, 0.068), steel);
+  // Tangent rear iron sight + elevation ladder ribs + hooded circular front sight globe (aligned at y = 0.045 for crisp ADS!)
+  const mRearBase = new THREE.Mesh(new THREE.BoxGeometry(0.027, 0.016, 0.074), steel);
   mRearBase.position.set(0, 0.036, -0.31);
-  const mRearEarL = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.012, 0.012), steel);
-  mRearEarL.position.set(-0.007, 0.045, -0.285);
+  const mRearSlide = new THREE.Mesh(new THREE.BoxGeometry(0.031, 0.010, 0.016), steel);
+  mRearSlide.position.set(0, 0.041, -0.32);
+  const mRearEarL = new THREE.Mesh(new THREE.BoxGeometry(0.0065, 0.013, 0.014), steel);
+  mRearEarL.position.set(-0.0075, 0.045, -0.285);
   const mRearEarR = mRearEarL.clone();
-  mRearEarR.position.x = 0.007;
-  const mFrontHood = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0024, 6, 14), steel);
+  mRearEarR.position.x = 0.0075;
+  const mFrontHood = new THREE.Mesh(new THREE.TorusGeometry(0.0135, 0.0026, 6, 14), steel);
   mFrontHood.position.set(0, 0.044, -0.84);
-  const mFrontPost = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.018, 0.006), steel);
+  const mFrontPost = new THREE.Mesh(new THREE.BoxGeometry(0.0032, 0.018, 0.006), steel);
   mFrontPost.position.set(0, 0.040, -0.84);
 
   // Iconic M44 Side-Folded Cruciform Bayonet on right side!
-  const mBayoLug = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.036, 8), steel);
+  const mBayoLug = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.038, 8), steel);
   mBayoLug.rotation.x = Math.PI / 2;
-  mBayoLug.position.set(0.014, 0.018, -0.81);
-  const mBayoBlade = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.008, 0.34, 6), steel);
+  mBayoLug.position.set(0.015, 0.018, -0.81);
+  const mBayoBlade = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0085, 0.34, 6), steel);
   mBayoBlade.rotation.x = Math.PI / 2;
-  mBayoBlade.position.set(0.032, 0.010, -0.62);
+  mBayoBlade.position.set(0.033, 0.010, -0.62);
 
   // Animated Bolt Handle Group (pivoted cleanly for cycle rotation & pullback!)
   const mosinBoltGroup = new THREE.Group();
   mosinBoltGroup.position.set(0.018, 0.022, -0.11);
-  const boltBody = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.085, 8), steel);
+  const boltBody = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.088, 8), steel);
   boltBody.rotation.x = Math.PI / 2;
   boltBody.position.set(-0.018, 0, -0.01);
-  const boltStem = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, 0.058, 8), steel);
+  const boltStem = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0058, 0.060, 8), steel);
   boltStem.rotation.z = -Math.PI / 2;
   boltStem.position.set(0.028, 0, 0);
-  const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 10, 8), steel);
+  const boltKnob = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), steel);
   boltKnob.position.set(0.058, 0, 0);
   mosinBoltGroup.add(boltBody, boltStem, boltKnob);
 
   mosin.add(
-    mButt, mWrist, mForend, mHandguard, mReceiver, mBarrel, mCleanRod,
-    mBandRear, mBandFront, mNoseCap, mMagBox, mTrigGuard, mBrassClip,
-    mRearBase, mRearEarL, mRearEarR, mFrontHood, mFrontPost,
+    mButt, mWrist, mForend, mHandguard, mReceiver, mRecvBridge, mBarrel, mCleanRod,
+    mBandRear, mBandFront, mBandSpring, mSlingEscutcheon, mSlingLoop, mNoseCap, mMagBox, mTrigGuard, mBrassClip,
+    mRearBase, mRearSlide, mRearEarL, mRearEarR, mFrontHood, mFrontPost,
     mBayoLug, mBayoBlade, mosinBoltGroup,
     buildFirstPersonHands(mats, new THREE.Vector3(-0.022, -0.044, -0.45), new THREE.Vector3(0.015, -0.050, 0.02))
   );
@@ -1038,59 +1328,66 @@ export function buildDetailedWeapons(mats, weaponRig) {
   // 2. WPN_MAT49 — French 9x19mm SMG (Perforated Shroud, Vertical Mag, Wire Stock)
   // --------------------------------------------------------------------------
   const mat49 = new THREE.Group();
-  const matRecv = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.072, 0.34), steel);
+  const matRecv = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.076, 0.34), steel);
   matRecv.position.set(0, 0.002, -0.16);
-  const matTopTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.34, 10), steel);
+  const matRecvRib = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.014, 0.24), steel);
+  matRecvRib.position.set(0, -0.014, -0.15);
+  const matTopTube = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.34, 12), steel);
   matTopTube.rotation.x = Math.PI / 2;
   matTopTube.position.set(0, 0.022, -0.16);
-  const matShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.020, 0.25, 12), steel);
+  const matShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.022, 0.25, 12), steel);
   matShroud.rotation.x = Math.PI / 2;
   matShroud.position.set(0, 0.018, -0.45);
-  const matBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.011, 0.32, 10), steel);
+  const matShroudCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.026, 12), steel);
+  matShroudCollar.rotation.x = Math.PI / 2;
+  matShroudCollar.position.set(0, 0.018, -0.335);
+  const matSlingSwivel = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.003, 5, 10), steel);
+  matSlingSwivel.position.set(-0.025, 0.002, -0.52);
+  const matBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.012, 0.32, 10), steel);
   matBarrel.rotation.x = Math.PI / 2;
   matBarrel.position.set(0, 0.018, -0.49);
 
   // Vent bands along shroud
   for (let i = 0; i < 4; i++) {
-    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.0205, 0.0205, 0.016, 10), mats.bootLeatherMat);
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.0222, 0.0222, 0.016, 10), mats.bootLeatherMat);
     vent.rotation.x = Math.PI / 2;
     vent.position.set(0, 0.018, -0.37 - i * 0.048);
     mat49.add(vent);
   }
 
   // Forward-angled vertical 32-rd magazine + magwell grip housing
-  const matMagWell = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.095, 0.054), steel);
+  const matMagWell = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.098, 0.058), steel);
   matMagWell.position.set(0, -0.055, -0.34);
   matMagWell.rotation.x = 0.08;
-  const matMag = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.22, 0.038), steel);
+  const matMag = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.22, 0.040), steel);
   matMag.position.set(0, -0.145, -0.35);
   matMag.rotation.x = 0.08;
 
   // Pistol grip & grip safety
-  const matGrip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.125, 0.048), walnut);
+  const matGrip = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.125, 0.050), walnut);
   matGrip.position.set(0, -0.075, -0.04);
   matGrip.rotation.x = -0.22;
 
   // Retractable twin wire stock rods
-  const matWireL = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.34, 6), steel);
+  const matWireL = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0048, 0.34, 6), steel);
   matWireL.rotation.x = Math.PI / 2;
-  matWireL.position.set(-0.026, -0.004, 0.14);
+  matWireL.position.set(-0.028, -0.004, 0.14);
   const matWireR = matWireL.clone();
-  matWireR.position.x = 0.026;
+  matWireR.position.x = 0.028;
 
   // Flip rear peep sight + hooded front post (aligned at y = 0.045!)
-  const matRearL = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.014, 0.012), steel);
+  const matRearL = new THREE.Mesh(new THREE.BoxGeometry(0.0065, 0.014, 0.014), steel);
   matRearL.position.set(-0.008, 0.045, -0.05);
   const matRearR = matRearL.clone();
   matRearR.position.x = 0.008;
-  const matFrontHood = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0024, 6, 12), steel);
+  const matFrontHood = new THREE.Mesh(new THREE.TorusGeometry(0.0135, 0.0026, 6, 12), steel);
   matFrontHood.position.set(0, 0.044, -0.57);
-  const matFrontPost = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.016, 0.006), steel);
+  const matFrontPost = new THREE.Mesh(new THREE.BoxGeometry(0.0032, 0.016, 0.006), steel);
   matFrontPost.position.set(0, 0.040, -0.57);
 
   mat49.add(
-    matRecv, matTopTube, matShroud, matBarrel, matMagWell, matMag, matGrip,
-    matWireL, matWireR, matRearL, matRearR, matFrontHood, matFrontPost,
+    matRecv, matRecvRib, matTopTube, matShroud, matShroudCollar, matSlingSwivel, matBarrel,
+    matMagWell, matMag, matGrip, matWireL, matWireR, matRearL, matRearR, matFrontHood, matFrontPost,
     buildFirstPersonHands(mats, new THREE.Vector3(-0.018, -0.085, -0.35), new THREE.Vector3(0.012, -0.075, -0.03))
   );
   mat49.visible = false;
@@ -1101,53 +1398,55 @@ export function buildDetailedWeapons(mats, weaponRig) {
   // 3. WPN_PPSh41 — 7.62x25mm SMG (Vented Shroud, Muzzle Brake & Ribbed 71-rd Drum!)
   // --------------------------------------------------------------------------
   const ppsh = new THREE.Group();
-  const pStock = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.078, 0.44), walnut);
+  const pStock = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.082, 0.44), walnut);
   pStock.position.set(0, -0.026, -0.04);
-  const pButt = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.105, 0.22), walnut);
+  const pButt = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.108, 0.22), walnut);
   pButt.position.set(0, -0.045, 0.18);
   pButt.rotation.x = 0.10;
 
-  const pRecv = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.024, 0.24, 10), steel);
+  const pRecv = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.026, 0.24, 12), steel);
   pRecv.rotation.x = Math.PI / 2;
   pRecv.position.set(0, 0.022, -0.14);
-  const pShroud = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.048, 0.44), steel);
+  const pShroud = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.44), steel);
   pShroud.position.set(0, 0.022, -0.46);
-  const pBrake = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.052, 0.055), steel);
+  const pBrake = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.056, 0.058), steel);
   pBrake.position.set(0, 0.024, -0.69);
   pBrake.rotation.x = 0.24;
 
-  // Cooling vent slots on PPSh shroud
+  // Deep machined cooling vent slots on PPSh shroud + front sling loop
   for (let i = 0; i < 5; i++) {
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.014, 0.032), mats.bootLeatherMat);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.016, 0.036), mats.bootLeatherMat);
     slot.position.set(0, 0.026, -0.32 - i * 0.072);
     ppsh.add(slot);
   }
+  const pSlingSwivel = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.003, 5, 10), steel);
+  pSlingSwivel.position.set(-0.028, 0.008, -0.58);
 
   // Iconic 71-Round Ribbed Steel Drum Magazine!
-  const pDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.086, 0.044, 20), steel);
+  const pDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.090, 0.090, 0.048, 20), steel);
   pDrum.rotation.x = Math.PI / 2;
   pDrum.position.set(0, -0.085, -0.32);
-  const pDrumRib1 = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.004, 6, 18), steel);
-  pDrumRib1.position.set(0, -0.085, -0.343);
-  const pDrumRib2 = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.004, 6, 16), steel);
-  pDrumRib2.position.set(0, -0.085, -0.344);
-  const pDrumHub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.052, 10), brass);
+  const pDrumRib1 = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.0045, 6, 18), steel);
+  pDrumRib1.position.set(0, -0.085, -0.345);
+  const pDrumRib2 = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0045, 6, 16), steel);
+  pDrumRib2.position.set(0, -0.085, -0.346);
+  const pDrumHub = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.056, 10), brass);
   pDrumHub.rotation.x = Math.PI / 2;
   pDrumHub.position.set(0, -0.085, -0.32);
 
   // Charging handle & sights (y = 0.045!)
-  const pCharge = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.042, 6), steel);
+  const pCharge = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.045, 6), steel);
   pCharge.rotation.z = Math.PI / 2;
-  pCharge.position.set(0.034, 0.024, -0.14);
-  const pRearSight = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.014, 0.030), steel);
+  pCharge.position.set(0.036, 0.024, -0.14);
+  const pRearSight = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.015, 0.032), steel);
   pRearSight.position.set(0, 0.044, -0.22);
-  const pFrontHood = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0024, 6, 12), steel);
+  const pFrontHood = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0026, 6, 12), steel);
   pFrontHood.position.set(0, 0.045, -0.66);
-  const pFrontPost = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.015, 0.006), steel);
+  const pFrontPost = new THREE.Mesh(new THREE.BoxGeometry(0.0032, 0.015, 0.006), steel);
   pFrontPost.position.set(0, 0.041, -0.66);
 
   ppsh.add(
-    pStock, pButt, pRecv, pShroud, pBrake, pDrum, pDrumRib1, pDrumRib2, pDrumHub,
+    pStock, pButt, pRecv, pShroud, pBrake, pSlingSwivel, pDrum, pDrumRib1, pDrumRib2, pDrumHub,
     pCharge, pRearSight, pFrontHood, pFrontPost,
     buildFirstPersonHands(mats, new THREE.Vector3(-0.026, -0.085, -0.42), new THREE.Vector3(0.015, -0.055, 0.04))
   );
@@ -1156,46 +1455,70 @@ export function buildDetailedWeapons(mats, weaponRig) {
   meshes.WPN_PPSh41 = ppsh;
 
   // --------------------------------------------------------------------------
-  // 4. WPN_StenMkII — 1946 Hanoi Tu Ve Thanh Side-Feed 9mm SMG!
+  // 4. WPN_StenMkII — 1946 Hanoi Tu Ve Thanh Side-Feed 9mm SMG (Chunky Welded Steel!)
   // --------------------------------------------------------------------------
   const sten = new THREE.Group();
-  const sTube = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.42, 12), steel);
+  const sTube = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.42, 14), steel);
   sTube.rotation.x = Math.PI / 2;
   sTube.position.set(0, 0.018, -0.18);
-  const sShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.020, 0.20, 10), steel);
+  const sShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.022, 0.21, 12), steel);
   sShroud.rotation.x = Math.PI / 2;
   sShroud.position.set(0, 0.018, -0.48);
-  const sBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.010, 0.28, 10), steel);
+  // Knurled barrel-nut locking collar & receiver end-cap ring
+  const sBarrelNut = new THREE.Mesh(new THREE.CylinderGeometry(0.0265, 0.0265, 0.032, 12), steel);
+  sBarrelNut.rotation.x = Math.PI / 2;
+  sBarrelNut.position.set(0, 0.018, -0.385);
+  const sEndCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0255, 0.0255, 0.028, 12), steel);
+  sEndCap.rotation.x = Math.PI / 2;
+  sEndCap.position.set(0, 0.018, 0.02);
+  // Dark recessed perforated cooling holes along Sten barrel shroud & right-side cocking track / ejection port
+  for (let i = 0; i < 4; i++) {
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.0222, 0.0222, 0.014, 10), mats.bootLeatherMat);
+    hole.rotation.x = Math.PI / 2;
+    hole.position.set(0, 0.018, -0.42 - i * 0.042);
+    sten.add(hole);
+  }
+  const sCockSlot = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.010, 0.145), mats.bootLeatherMat);
+  sCockSlot.position.set(0.021, 0.020, -0.15);
+  const sEjectPort = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.016, 0.056), mats.bootLeatherMat);
+  sEjectPort.position.set(0.020, 0.022, -0.32);
+
+  const sBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.011, 0.28, 10), steel);
   sBarrel.rotation.x = Math.PI / 2;
   sBarrel.position.set(0, 0.018, -0.54);
 
-  // Iconic Horizontal Left-Side 32-rd Box Magazine + Magwell Housing!
-  const sMagHousing = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.042, 0.052), steel);
-  sMagHousing.position.set(-0.042, 0.014, -0.34);
-  const sSideMag = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.026, 0.038), steel);
-  sSideMag.position.set(-0.155, 0.014, -0.34);
+  // Iconic Horizontal Left-Side 32-rd Box Magazine + Chunkier Welded Magwell Housing!
+  const sMagHousing = new THREE.Mesh(new THREE.BoxGeometry(0.080, 0.046, 0.058), steel);
+  sMagHousing.position.set(-0.044, 0.014, -0.34);
+  const sSideMag = new THREE.Mesh(new THREE.BoxGeometry(0.225, 0.028, 0.042), steel);
+  sSideMag.position.set(-0.156, 0.014, -0.34);
+  const sMagCatch = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.024), steel);
+  sMagCatch.position.set(-0.055, 0.040, -0.34);
   const sBrassTip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.018, 0.026), brass);
   sBrassTip.position.set(-0.025, 0.020, -0.34);
 
-  // Cocking handle right side + welded T-bar skeleton buttstock
-  const sCock = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.045, 6), steel);
+  // Cocking handle right side + welded T-bar skeleton buttstock + sling swivel ring
+  const sCock = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.048, 6), steel);
   sCock.rotation.z = Math.PI / 2;
-  sCock.position.set(0.032, 0.018, -0.16);
-  const sStockTube = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.30, 8), steel);
+  sCock.position.set(0.034, 0.018, -0.16);
+  const sStockTube = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.30, 8), steel);
   sStockTube.rotation.x = Math.PI / 2;
   sStockTube.position.set(0, -0.012, 0.14);
-  const sTrigBox = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.068, 0.14), steel);
+  const sTrigBox = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.072, 0.145), steel);
   sTrigBox.position.set(0, -0.032, -0.06);
+  const sSlingLoop = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.003, 5, 10), steel);
+  sSlingLoop.position.set(-0.024, 0.002, -0.54);
 
-  // Stamped rear peep & front triangular blade (aligned at y = 0.045!)
-  const sRearPeep = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.016, 0.008), steel);
+  // Stamped rear peep aperture housing & front triangular blade (aligned at y = 0.045!)
+  const sRearPeep = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.010), steel);
   sRearPeep.position.set(0, 0.045, -0.06);
-  const sFrontBlade = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.018, 3), steel);
+  const sFrontBlade = new THREE.Mesh(new THREE.ConeGeometry(0.0075, 0.019, 3), steel);
   sFrontBlade.position.set(0, 0.044, -0.57);
 
   sten.add(
-    sTube, sShroud, sBarrel, sMagHousing, sSideMag, sBrassTip, sCock,
-    sStockTube, sTrigBox, sRearPeep, sFrontBlade,
+    sTube, sShroud, sBarrelNut, sEndCap, sCockSlot, sEjectPort, sBarrel,
+    sMagHousing, sSideMag, sMagCatch, sBrassTip, sCock,
+    sStockTube, sTrigBox, sSlingLoop, sRearPeep, sFrontBlade,
     buildFirstPersonHands(mats, new THREE.Vector3(-0.020, -0.030, -0.45), new THREE.Vector3(0.014, -0.052, -0.02), 0.25, true)
   );
   sten.visible = false;
@@ -1687,6 +2010,9 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
   const puddleTransforms = [];
   const crateTransforms = [];
   const pilasterTransforms = [];
+  const rubbleTransforms = [];
+  const debrisPlankTransforms = [];
+  const grassTuftTransforms = [];
 
   // Static world geometry batcher (collapses ~155 static primitives + shutters + barricades into ~10-14 batched meshes!)
   const theaterCenterX = isHanoi ? 38 : 66;
@@ -2048,21 +2374,22 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       coalHalo.scale.set(1.35, 0.72, 1);
       emberGroup.add(coalHalo);
 
-      // 2 Layered vertically-stretched organic flame tongues (fireSpriteTex, AdditiveBlending)
+      // 2 Layered vertically-stretched organic flame tongues (HDR-boosted fireSpriteTex, AdditiveBlending -> Optical Halation!)
       const flameTex = mats.fireSpriteTex || mats.emberGlowTex;
       const flameSpecs = [
-        { ox: 0.0, oy: 0.62, oz: 0.0, sx: 0.90, sy: 1.48, col: 0xffe096, op: 0.82 },
-        { ox: -0.14, oy: 0.50, oz: 0.08, sx: 0.78, sy: 1.24, col: 0xff7620, op: 0.62 },
+        { ox: 0.0, oy: 0.62, oz: 0.0, sx: 0.90, sy: 1.48, rgb: [2.2, 1.55, 0.72], op: 0.86 },
+        { ox: -0.14, oy: 0.50, oz: 0.08, sx: 0.78, sy: 1.24, rgb: [1.95, 0.85, 0.24], op: 0.66 },
       ];
       for (const fs of flameSpecs) {
         const flame = new THREE.Sprite(
           new THREE.SpriteMaterial({
             map: flameTex,
-            color: fs.col,
+            color: new THREE.Color().setRGB(fs.rgb[0], fs.rgb[1], fs.rgb[2]),
             transparent: true,
             opacity: fs.op,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
+            toneMapped: false,
           })
         );
         flame.position.set(fs.ox, fs.oy, fs.oz);
@@ -2119,11 +2446,17 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       continue;
     }
 
-    // Colonial Green Louvered Wooden Shutters (Hanoi 1946 — batched by material -> 2 total draws!)
+    // Colonial Green Louvered Wooden Shutters (Hanoi 1946 — 30% crooked/broken off hinges for war-torn realism!)
     if (role === 'wooden_shutter') {
       const shutter = createColonialShutterGroup(mats, sx, sy, sz);
       shutter.position.copy(pos);
       shutter.rotation.y += rotY;
+      if (rnd() < 0.32) {
+        // War-damaged shutter hanging crooked off one iron strap hinge
+        shutter.rotation.z = (rnd() > 0.5 ? 1 : -1) * (0.14 + rnd() * 0.22);
+        shutter.rotation.x = (rnd() - 0.5) * 0.14;
+        shutter.position.y -= 0.05 + rnd() * 0.05;
+      }
       staticBatcher.addGroup(shutter, false);
       continue;
     }
@@ -2136,6 +2469,43 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       staticBatcher.addBoxTransform(coreGeo, mats.sandbagMat, pos.x, pos.y, pos.z, rotY, true, true);
 
       packSandbagsIntoBox(sandbagTransforms, pos.x, pos.y, pos.z, sx, sy, sz, rotY, rnd);
+
+      // Ground exterior sandbag bases with scattered dirt/rubble clods & sparse scrub tufts (eliminates floating look!)
+      const baseTopY = pos.y - sy * 0.5;
+      const span = Math.max(sx, sz);
+      const baseItems = Math.min(5, Math.max(2, Math.floor(span / 1.1)));
+      const rubblePalette = isHanoi ? [0x826554, 0x6f584a, 0x98826b, 0x5d4c42] : [0x684333, 0x563628, 0x7a5640, 0x4d3428];
+      for (let k = 0; k < baseItems; k++) {
+        const ang = rnd() * Math.PI * 2;
+        const rad = 0.28 + rnd() * (Math.min(sx, sz) * 0.48 + 0.35);
+        const rx = pos.x + Math.cos(ang) * (sx * 0.45 + 0.22 * rnd());
+        const rz = pos.z + Math.sin(ang) * (sz * 0.45 + 0.22 * rnd());
+        rubbleTransforms.push({
+          x: rx,
+          y: baseTopY,
+          z: rz,
+          rx: (rnd() - 0.5) * 0.6,
+          ry: rnd() * Math.PI * 2,
+          rz: (rnd() - 0.5) * 0.6,
+          sx: 0.75 + rnd() * 1.15,
+          sy: 0.55 + rnd() * 0.75,
+          sz: 0.75 + rnd() * 1.15,
+          tint: rubblePalette[Math.floor(rnd() * rubblePalette.length)],
+        });
+        if (!isHanoi && !id.includes('Bunker') && rnd() < 0.55) {
+          grassTuftTransforms.push({
+            x: pos.x + (rnd() - 0.5) * (sx + 0.65),
+            y: baseTopY - 0.02,
+            z: pos.z + (rnd() - 0.5) * (sz + 0.65),
+            ry: rnd() * Math.PI * 2,
+            sx: 0.85 + rnd() * 0.55,
+            sy: 0.75 + rnd() * 0.55,
+            sz: 0.85 + rnd() * 0.55,
+            tint: rnd() > 0.4 ? 0xd2cab4 : 0xa89f88,
+          });
+        }
+        void rad;
+      }
 
       const c = Math.abs(Math.cos(rotY));
       const s = Math.abs(Math.sin(rotY));
@@ -2157,7 +2527,7 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       barGroup.rotation.y = rotY;
       staticBatcher.addGroup(barGroup, true);
 
-      // Anchor barricade flanks with a small staggered cluster of sandbags
+      // Anchor barricade flanks with a small staggered cluster of sandbags + splintered wood/brick debris!
       packSandbagsIntoBox(
         sandbagTransforms,
         pos.x + Math.sin(rotY) * 0.35,
@@ -2169,6 +2539,34 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
         rotY,
         rnd
       );
+
+      const barBaseY = pos.y - sy * 0.5;
+      for (let k = 0; k < 5; k++) {
+        debrisPlankTransforms.push({
+          x: pos.x + (rnd() - 0.5) * (sx + 1.8),
+          y: barBaseY + 0.01,
+          z: pos.z + (rnd() - 0.5) * (sz + 1.6),
+          rx: (rnd() - 0.5) * 0.14,
+          ry: rnd() * Math.PI * 2,
+          rz: (rnd() - 0.5) * 0.12,
+          sx: 0.7 + rnd() * 1.1,
+          sy: 0.8 + rnd() * 0.6,
+          sz: 0.7 + rnd() * 0.9,
+          tint: k % 2 === 0 ? 0xc8b298 : 0x9b826a,
+        });
+        rubbleTransforms.push({
+          x: pos.x + (rnd() - 0.5) * (sx + 1.6),
+          y: barBaseY,
+          z: pos.z + (rnd() - 0.5) * (sz + 1.4),
+          rx: (rnd() - 0.5) * 0.5,
+          ry: rnd() * Math.PI * 2,
+          rz: (rnd() - 0.5) * 0.5,
+          sx: 0.8 + rnd() * 1.1,
+          sy: 0.6 + rnd() * 0.7,
+          sz: 0.8 + rnd() * 1.1,
+          tint: k % 2 === 0 ? 0x8e6b58 : 0x6c5346,
+        });
+      }
 
       const c = Math.abs(Math.cos(rotY));
       const s = Math.abs(Math.sin(rotY));
@@ -2261,7 +2659,7 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       geo = createOrganicMudMoundGeometry(sx, sy, sz, idx * 31 + 1954);
       mat = mats.clayWallMat;
     } else if (role === 'trench_wall_clay') {
-      geo = createOrganicTrenchWallGeometry(sx, sy, sz, idx * 17 + 5405);
+      geo = createOrganicTrenchWallGeometry(sx, sy, sz, idx * 17 + 5405, pos.x, pos.z);
       mat = mats.clayWallMat;
     } else if (p.shape === 'cylinder') {
       geo = new THREE.CylinderGeometry(sx * 0.46, sx * 0.54, sy, 12);
@@ -2299,7 +2697,8 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       placeZ -= sx * 0.28;
     }
 
-    const shouldCastShadow = !isFloor && role !== 'roof_colonial_tile' && role !== 'bunker_roof' && role !== 'prop_crate_80cm';
+    const isAct4BunkerRoof = role === 'bunker_roof' && String(id || '').startsWith('A4_');
+    const shouldCastShadow = isAct4BunkerRoof || (!isFloor && role !== 'roof_colonial_tile' && role !== 'bunker_roof' && role !== 'prop_crate_80cm');
     // Batch all static non-breachable world geometry by (material, castShadow) -> cuts ~155 draws down to ~10-14!
     staticBatcher.addBoxTransform(geo, mat, placeX, placeY, placeZ, placeRotY, shouldCastShadow, true);
 
@@ -2354,9 +2753,99 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
             sz: 0.55 + rnd() * 1.10,
           });
         }
+
+        // Scatter blasted mud clods, shrapnel planks & crater scrub across Hill A1 floors & open slopes!
+        const mudClodCount = isNarrowTrench ? Math.min(6, Math.max(2, Math.floor(Math.max(sx, sz) / 2.2))) : Math.min(6, Math.max(2, Math.floor((sx * sz) / 24)));
+        const mudTints = [0x684333, 0x563628, 0x7a513d, 0x4b2f23];
+        for (let k = 0; k < mudClodCount; k++) {
+          // Keep narrow trench mud clods hugging side drainage edges so duckboards remain clean & walkable
+          const latFrac = isNarrowTrench ? ((k % 2 === 0 ? 1 : -1) * (0.34 + rnd() * 0.14)) : (rnd() - 0.5) * 0.86;
+          const lonFrac = (rnd() - 0.5) * 0.88;
+          const cx = pos.x + (sx >= sz ? lonFrac * sx : latFrac * sx);
+          const cz = pos.z + (sx >= sz ? latFrac * sz : lonFrac * sz);
+          rubbleTransforms.push({
+            x: cx,
+            y: floorTopY,
+            z: cz,
+            rx: (rnd() - 0.5) * 0.6,
+            ry: rnd() * Math.PI * 2,
+            rz: (rnd() - 0.5) * 0.6,
+            sx: 0.72 + rnd() * 1.05,
+            sy: 0.50 + rnd() * 0.72,
+            sz: 0.72 + rnd() * 1.05,
+            tint: mudTints[Math.floor(rnd() * mudTints.length)],
+          });
+        }
+        if (rnd() < 0.72) {
+          const plankCount = isNarrowTrench ? 2 : Math.min(4, Math.max(1, Math.floor((sx * sz) / 48)));
+          for (let k = 0; k < plankCount; k++) {
+            debrisPlankTransforms.push({
+              x: pos.x + (rnd() - 0.5) * Math.max(0.4, sx - 0.8),
+              y: floorTopY + 0.008,
+              z: pos.z + (rnd() - 0.5) * Math.max(0.4, sz - 0.8),
+              rx: (rnd() - 0.5) * 0.12,
+              ry: rnd() * Math.PI * 2,
+              rz: (rnd() - 0.5) * 0.10,
+              sx: 0.65 + rnd() * 0.95,
+              sy: 0.85 + rnd() * 0.45,
+              sz: 0.72 + rnd() * 0.75,
+              tint: k % 2 === 0 ? 0xa48c74 : 0x7d6854,
+            });
+          }
+        }
+        if (!isNarrowTrench && sx * sz >= 16) {
+          // Sparse crater rim scrub grass along open slopes & Act 4 dawn crest!
+          const gCount = Math.min(5, Math.max(1, Math.floor((sx * sz) / 38)));
+          for (let k = 0; k < gCount; k++) {
+            grassTuftTransforms.push({
+              x: pos.x + (rnd() - 0.5) * Math.max(0.5, sx - 0.9),
+              y: floorTopY - 0.015,
+              z: pos.z + (rnd() - 0.5) * Math.max(0.5, sz - 0.9),
+              ry: rnd() * Math.PI * 2,
+              sx: 0.82 + rnd() * 0.62,
+              sy: 0.70 + rnd() * 0.58,
+              sz: 0.82 + rnd() * 0.62,
+              tint: rnd() > 0.45 ? 0xcac2ac : 0x9b927c,
+            });
+          }
+        }
       }
 
-      // Scatter Rain-Slicked Reflective Puddles along Hanoi 1946 Cobblestone Boulevard & Ambush Alley!
+      // Scatter Chipped Brick Rubble & Splintered Shoring Planks across Act 4 Ham Ngam Bunker Floor!
+      if (!isHanoi && id.startsWith('A4_Bunker_') && role === 'trench_floor') {
+        const bRubble = Math.min(12, Math.max(3, Math.floor((sx * sz) / 9)));
+        for (let k = 0; k < bRubble; k++) {
+          rubbleTransforms.push({
+            x: pos.x + (rnd() - 0.5) * Math.max(0.3, sx - 0.4),
+            y: floorTopY,
+            z: pos.z + (rnd() - 0.5) * Math.max(0.6, sz - 1.2),
+            rx: (rnd() - 0.5) * 0.35,
+            ry: rnd() * Math.PI * 2,
+            rz: (rnd() - 0.5) * 0.35,
+            sx: 0.44 + rnd() * 0.50,
+            sy: 0.28 + rnd() * 0.28,
+            sz: 0.44 + rnd() * 0.50,
+            tint: k % 2 === 0 ? 0x7c5c4c : 0x624a3e,
+          });
+        }
+        const bPlanks = Math.min(6, Math.max(1, Math.floor((sx * sz) / 22)));
+        for (let k = 0; k < bPlanks; k++) {
+          debrisPlankTransforms.push({
+            x: pos.x + (rnd() - 0.5) * Math.max(0.3, sx - 0.4),
+            y: floorTopY + 0.008,
+            z: pos.z + (rnd() - 0.5) * Math.max(0.6, sz - 1.4),
+            rx: (rnd() - 0.5) * 0.10,
+            ry: rnd() * Math.PI * 2,
+            rz: (rnd() - 0.5) * 0.10,
+            sx: 0.68 + rnd() * 0.90,
+            sy: 0.85 + rnd() * 0.40,
+            sz: 0.75 + rnd() * 0.70,
+            tint: 0x7b6552,
+          });
+        }
+      }
+
+      // Scatter Rain-Slicked Reflective Puddles, Broken Bricks, Shrapnel Planks & Curb Weeds on Hanoi 1946 Streets!
       if (isHanoi && role === 'street_floor' && tag === 'Cobble_Wet') {
         const pCount = id.includes('Roadway') ? 26 : 5;
         for (let k = 0; k < pCount; k++) {
@@ -2368,6 +2857,47 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
             sx: 0.9 + rnd() * 2.1,
             sy: 1.0,
             sz: 0.7 + rnd() * 1.6,
+          });
+        }
+        // Dense broken brick/plaster chunks & splintered shutter planks across rain-slicked cobblestones & gutters!
+        const rCount = id.includes('Roadway') ? 86 : 16;
+        const hRubbleTints = [0x8b6754, 0x745848, 0xa89274, 0x624d42, 0x957a62];
+        for (let k = 0; k < rCount; k++) {
+          // Cluster 65% of debris along street gutters/curbs & 35% scattered across road center
+          const nearCurb = rnd() < 0.65;
+          const gz = nearCurb
+            ? pos.z + (rnd() > 0.5 ? 1 : -1) * (sz * 0.42 + (rnd() - 0.5) * 1.5)
+            : pos.z + (rnd() - 0.5) * (sz - 1.0);
+          rubbleTransforms.push({
+            x: pos.x + (rnd() - 0.5) * Math.max(0.6, sx - 3.0),
+            y: floorTopY,
+            z: gz,
+            rx: (rnd() - 0.5) * 0.7,
+            ry: rnd() * Math.PI * 2,
+            rz: (rnd() - 0.5) * 0.7,
+            sx: 0.65 + rnd() * 1.25,
+            sy: 0.45 + rnd() * 0.78,
+            sz: 0.65 + rnd() * 1.25,
+            tint: hRubbleTints[Math.floor(rnd() * hRubbleTints.length)],
+          });
+        }
+        const dCount = id.includes('Roadway') ? 54 : 10;
+        for (let k = 0; k < dCount; k++) {
+          const nearCurb = rnd() < 0.70;
+          const gz = nearCurb
+            ? pos.z + (rnd() > 0.5 ? 1 : -1) * (sz * 0.40 + (rnd() - 0.5) * 1.8)
+            : pos.z + (rnd() - 0.5) * (sz - 1.2);
+          debrisPlankTransforms.push({
+            x: pos.x + (rnd() - 0.5) * Math.max(0.6, sx - 3.5),
+            y: floorTopY + 0.008,
+            z: gz,
+            rx: (rnd() - 0.5) * 0.14,
+            ry: rnd() * Math.PI * 2,
+            rz: (rnd() - 0.5) * 0.12,
+            sx: 0.60 + rnd() * 1.20,
+            sy: 0.85 + rnd() * 0.45,
+            sz: 0.68 + rnd() * 0.85,
+            tint: k % 3 === 0 ? 0x6d826e : (k % 2 === 0 ? 0xb59b80 : 0x8a725c),
           });
         }
       }
@@ -2424,6 +2954,61 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
         }
       }
 
+      // Scatter Organic Wet Grass/Fern Tufts, Exposed Mud-Bank Roots & Slumped Mud Clods along ALL Trench Lips!
+      const lipGrassCount = Math.min(20, Math.max(4, Math.floor(wallLen * 1.15)));
+      const lipMudTints = [0x6b4534, 0x563527, 0x7c533e, 0x4b2f23];
+      for (let k = 0; k < lipGrassCount; k++) {
+        const frac = -wallLen * 0.46 + (k / Math.max(1, lipGrassCount - 1)) * wallLen * 0.92 + (rnd() - 0.5) * 0.35;
+        const gx = pos.x + (alongX ? frac : (rnd() - 0.5) * 0.16);
+        const gz = pos.z + (alongX ? (rnd() - 0.5) * 0.16 : frac);
+        // Exact shared world-space crest wave so roots, grass & clods sit 100% embedded into the clay parapet (ZERO floating!)
+        const exactCrestY = topY + sampleTrenchCrestWave(gx, gz);
+        grassTuftTransforms.push({
+          x: gx,
+          y: exactCrestY - 0.09,
+          z: gz,
+          rx: (rnd() - 0.5) * 0.22,
+          ry: rnd() * Math.PI * 2,
+          rz: (rnd() - 0.5) * 0.22,
+          sx: 0.78 + rnd() * 0.56,
+          sy: 0.62 + rnd() * 0.52,
+          sz: 0.78 + rnd() * 0.56,
+          tint: k % 2 === 0 ? 0xd2cab0 : 0xa49b80,
+        });
+
+        // Scattered red-clay mud clods clinging to upper trench rim
+        if (k % 2 === 0) {
+          rubbleTransforms.push({
+            x: gx + (rnd() - 0.5) * 0.16,
+            y: exactCrestY - 0.08,
+            z: gz + (rnd() - 0.5) * 0.16,
+            rx: (rnd() - 0.5) * 0.7,
+            ry: rnd() * Math.PI * 2,
+            rz: (rnd() - 0.5) * 0.7,
+            sx: 0.75 + rnd() * 0.85,
+            sy: 0.52 + rnd() * 0.65,
+            sz: 0.75 + rnd() * 0.85,
+            tint: lipMudTints[Math.floor(rnd() * lipMudTints.length)],
+          });
+        }
+
+        // Exposed gnarly tree roots poking out of eroded red-clay trench lips (batched into logTransforms -> 0 extra draws!)
+        if (k % 3 === 0) {
+          logTransforms.push({
+            x: gx,
+            y: exactCrestY - 0.22 - rnd() * 0.18,
+            z: gz,
+            rx: (alongX ? 1.15 : 0.35) + (rnd() - 0.5) * 0.45,
+            ry: rnd() * Math.PI * 2,
+            rz: (alongX ? 0.35 : 1.15) + (rnd() - 0.5) * 0.45,
+            sx: 0.28 + rnd() * 0.16,
+            sy: 0.44 + rnd() * 0.32,
+            sz: 0.28 + rnd() * 0.16,
+            tint: 0x6b5342,
+          });
+        }
+      }
+
       // Crown long trench parapets with staggered instanced sandbags & barbed-wire X-stakes!
       if (wallLen >= 4.0) {
         const stakeCount = Math.min(5, Math.max(2, Math.floor(wallLen / 3.8)));
@@ -2453,32 +3038,31 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
           }
         }
 
-        // Low tightly-bedded parapet sandbag clusters sunk into mud lip (kept >= 3.2m clear of Act 1 spawns!)
-        const bagClusterCount = Math.min(8, Math.floor(wallLen / 1.9));
+        // Low mud-bedded parapet sandbag clusters breaking straight lips across ALL trench walls (removed spawn bare gap!)
+        const bagClusterCount = Math.min(9, Math.floor(wallLen / 1.8));
         for (let k = 0; k < bagClusterCount; k++) {
-          if (rnd() > 0.58) continue;
-          const frac = -wallLen * 0.40 + (k / Math.max(1, bagClusterCount - 1)) * wallLen * 0.80;
+          if (rnd() > 0.64) continue;
+          const frac = -wallLen * 0.42 + (k / Math.max(1, bagClusterCount - 1)) * wallLen * 0.84;
           const bx = pos.x + (alongX ? frac : 0);
           const bz = pos.z + (alongX ? 0 : frac);
-
-          // Exclusion zone around Act 1 player spawn & jump-off bay so zero blobs loom at fisheye rim
-          if (!isHanoi && (Math.hypot(bx - 10.5, bz + 41.0) < 3.4 || Math.hypot(bx - 6.0, bz + 42.0) < 3.2)) {
-            continue;
-          }
+          const nearAct1Spawn = !isHanoi && (Math.hypot(bx - 10.5, bz + 41.0) < 3.4 || Math.hypot(bx - 6.0, bz + 42.0) < 3.2);
 
           const parapetTints = [0xcab99b, 0xb59f7e, 0x9b8668, 0x866d54, 0x745d48, 0xa8967a];
           for (let b = 0; b < 2; b++) {
             const offset = (b - 0.5) * 0.42;
+            const sxPos = bx + (alongX ? offset : (rnd() - 0.5) * 0.05);
+            const szPos = bz + (alongX ? (rnd() - 0.5) * 0.05 : offset);
+            const bagCrestY = topY + sampleTrenchCrestWave(sxPos, szPos);
             sandbagTransforms.push({
-              x: bx + (alongX ? offset : (rnd() - 0.5) * 0.04),
-              y: topY + 0.01,
-              z: bz + (alongX ? (rnd() - 0.5) * 0.04 : offset),
-              rx: (rnd() - 0.5) * 0.16,
-              ry: (alongX ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.28,
-              rz: (rnd() - 0.5) * 0.16,
-              sx: 0.74 + rnd() * 0.14,
-              sy: 0.68 + rnd() * 0.12,
-              sz: 0.74 + rnd() * 0.14,
+              x: sxPos,
+              y: bagCrestY + (nearAct1Spawn ? -0.08 : -0.04),
+              z: szPos,
+              rx: (rnd() - 0.5) * 0.18,
+              ry: (alongX ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.30,
+              rz: (rnd() - 0.5) * 0.18,
+              sx: (nearAct1Spawn ? 0.68 : 0.76) + rnd() * 0.14,
+              sy: (nearAct1Spawn ? 0.58 : 0.68) + rnd() * 0.12,
+              sz: (nearAct1Spawn ? 0.68 : 0.76) + rnd() * 0.14,
               tint: parapetTints[Math.floor(rnd() * parapetTints.length)],
             });
           }
@@ -2555,7 +3139,8 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       });
     }
 
-    // Sloped terracotta colonial gable roof prisms atop North & South shophouses (batched into staticBatcher!)
+    // Individual 4.5-5.5m Hanoi 'nha ong' Shophouse Bay Roofs, Varied Parapet Heights (+/-0.35-0.65m),
+    // Weathered Wooden Awnings & Faded Shopfront Signs (ALL batched into staticBatcher -> 0 extra draws!)
     function addPitchedRoofToBatch(lengthX, ridgeH, depthZ, px, py, pz) {
       const shape = new THREE.Shape();
       const hd = depthZ * 0.5;
@@ -2570,13 +3155,163 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       staticBatcher.addBoxTransform(g, tileRoofMat, px, py, pz, 0, false, true);
     }
 
-    addPitchedRoofToBatch(54.8, 1.75, 12.6, 37.0, 5.80, -44.0);
-    addPitchedRoofToBatch(38.6, 1.75, 12.6, 29.0, 5.80, -14.0);
-    addPitchedRoofToBatch(13.8, 1.65, 12.6, 57.35, 5.80, -14.0);
+    const facadeMat = mats.colonialFacadeMat || mats.byTag.Colonial_Plaster_Brick_1946;
+    const awningMat = mats.byTag.Wood_Timber;
+    const signMat = mats.shutterGreenMat || mats.byTag.Wood_Thin;
+
+    function buildVariedShophouseRow(pilasterXs, facadeZ, roofCenterZ, faceSign) {
+      // faceSign: +1 for North row facing South (+Z into street), -1 for South row facing North (-Z)
+      for (let i = 0; i < pilasterXs.length - 1; i++) {
+        const x0 = pilasterXs[i];
+        const x1 = pilasterXs[i + 1];
+        const bayW = x1 - x0;
+        if (bayW < 2.5 || bayW > 8.5) continue;
+        const cx = (x0 + x1) * 0.5;
+
+        // Deterministic bay height variation (+/-0.35..0.65m breaks uniform flat rooftop corridor!)
+        const hStep = ((i * 7 + (faceSign > 0 ? 1 : 3)) % 5 - 2) * 0.24 + (rnd() - 0.5) * 0.16;
+        const parapetH = Math.max(0.24, 0.58 + hStep);
+        const ridgeH = 1.48 + ((i * 3) % 4) * 0.26 + rnd() * 0.18;
+        const roofBaseY = 5.64 + hStep * 0.65;
+
+        // Stepped colonial parapet wall rising organically above 2F cornice per bay
+        staticBatcher.addBoxTransform(
+          applyWorldScaleBoxUVs(new THREE.BoxGeometry(bayW - 0.08, parapetH, 0.34), bayW, parapetH, 0.34, 2.2),
+          facadeMat, cx, 5.56 + parapetH * 0.5, facadeZ, 0, false, true
+        );
+        // Stone coping cap crowning each varied bay parapet
+        staticBatcher.addBoxTransform(
+          applyWorldScaleBoxUVs(new THREE.BoxGeometry(bayW + 0.06, 0.14, 0.44), bayW, 0.14, 0.44, 2.0),
+          trimMat, cx, 5.56 + parapetH + 0.06, facadeZ, 0, false, true
+        );
+        // Individual bay pitched terracotta gable roof at varied eave & ridge height
+        addPitchedRoofToBatch(bayW + 0.06, ridgeH, 12.6, cx, roofBaseY, roofCenterZ);
+
+        // Weathered tilted shopfront awning canopy & wooden shop sign on alternating bays
+        if (i % 2 === 0) {
+          const awningGeo = applyWorldScaleBoxUVs(new THREE.BoxGeometry(bayW * 0.72, 0.08, 1.05), bayW * 0.72, 0.08, 1.05, 1.6);
+          awningGeo.rotateX(faceSign * 0.28);
+          staticBatcher.addBoxTransform(awningGeo, awningMat, cx, 2.52, facadeZ + faceSign * 0.58, 0, false, true);
+        }
+        if (i % 3 === 1) {
+          staticBatcher.addBoxTransform(
+            applyWorldScaleBoxUVs(new THREE.BoxGeometry(bayW * 0.56, 0.42, 0.08), bayW * 0.56, 0.42, 0.08, 1.4),
+            signMat, cx, 2.98, facadeZ + faceSign * 0.20, 0, false, true
+          );
+        }
+      }
+    }
+
+    buildVariedShophouseRow(northPilasterXs, -37.84, -44.0, 1);
+    buildVariedShophouseRow(southPilasterXs.slice(0, 8), -20.16, -14.0, -1);
+    buildVariedShophouseRow(southPilasterXs.slice(8), -20.16, -14.0, -1);
+
+    // 7 Sagging Overhead 1946 Telegraph / Power Cables crisscrossing Hanoi Boulevard + 1 Snapped Dangling Wire!
+    const cableSpans = [
+      [[15.2, 5.25, -37.7], [17.5, 5.15, -20.3], 0.85],
+      [[20.2, 5.38, -37.7], [22.5, 5.28, -20.3], 1.05],
+      [[25.2, 5.22, -37.7], [33.2, 5.32, -20.3], 1.25],
+      [[29.8, 5.45, -37.7], [27.8, 5.18, -20.3], 0.92],
+      [[34.8, 5.30, -37.7], [38.6, 5.40, -20.3], 1.12],
+      [[44.8, 5.42, -37.7], [43.6, 5.25, -20.3], 0.98],
+      [[52.8, 5.28, -37.7], [55.8, 5.35, -20.3], 1.18],
+    ];
+    for (const [pA, pB, sag] of cableSpans) {
+      const midX = (pA[0] + pB[0]) * 0.5;
+      const midY = (pA[1] + pB[1]) * 0.5 - sag;
+      const midZ = (pA[2] + pB[2]) * 0.5;
+      const q1 = new THREE.Vector3(
+        THREE.MathUtils.lerp(pA[0], pB[0], 0.25),
+        THREE.MathUtils.lerp(pA[1], pB[1], 0.25) - sag * 0.72,
+        THREE.MathUtils.lerp(pA[2], pB[2], 0.25)
+      );
+      const q3 = new THREE.Vector3(
+        THREE.MathUtils.lerp(pA[0], pB[0], 0.75),
+        THREE.MathUtils.lerp(pA[1], pB[1], 0.75) - sag * 0.72,
+        THREE.MathUtils.lerp(pA[2], pB[2], 0.75)
+      );
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(pA[0], pA[1], pA[2]),
+        q1,
+        new THREE.Vector3(midX, midY, midZ),
+        q3,
+        new THREE.Vector3(pB[0], pB[1], pB[2]),
+      ]);
+      const cableGeo = new THREE.TubeGeometry(curve, 14, 0.017, 4, false);
+      staticBatcher.addGeo(cableGeo, ironRailMat, null, false, false);
+      cableGeo.dispose();
+    }
+    // Snapped dangling telegraph cable hanging dramatically from North cornice down beside West Barricade!
+    const snappedCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(18.6, 5.30, -37.65),
+      new THREE.Vector3(18.2, 3.65, -35.80),
+      new THREE.Vector3(17.7, 2.05, -34.60),
+      new THREE.Vector3(17.4, 0.85, -34.15),
+    ]);
+    const snappedGeo = new THREE.TubeGeometry(snappedCurve, 12, 0.016, 4, false);
+    staticBatcher.addGeo(snappedGeo, ironRailMat, null, false, false);
+    snappedGeo.dispose();
 
     // Wrought-iron balcony railings on 2F overhangs (batched into staticBatcher!)
     staticBatcher.addBoxTransform(new THREE.BoxGeometry(42.0, 0.055, 0.055), ironRailMat, 43.0, 4.18, -36.35, 0, false, true);
     staticBatcher.addBoxTransform(new THREE.BoxGeometry(20.0, 0.055, 0.055), ironRailMat, 38.0, 4.18, -21.65, 0, false, true);
+
+    // Hanoi 1946 Barricade Storytelling Props: Overturned Broken Wooden Table + Leaning Splintered Shutter!
+    const tableGroup = new THREE.Group();
+    tableGroup.position.set(17.2, 0.42, -23.1);
+    tableGroup.rotation.set(0.55, 0.42, 0.88);
+    const tTop = new THREE.Mesh(applyWorldScaleBoxUVs(new THREE.BoxGeometry(1.18, 0.06, 0.76), 1.18, 0.06, 0.76, 1.2), mats.byTag.Barricade_Timber_Furniture);
+    tableGroup.add(tTop);
+    for (const [lx, lz] of [[-0.50, -0.30], [0.50, -0.30], [-0.50, 0.30]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.74, 0.06), mats.byTag.Barricade_Timber_Furniture);
+      leg.position.set(lx, -0.38, lz);
+      tableGroup.add(leg);
+    }
+    staticBatcher.addGroup(tableGroup, true);
+
+    // Leaning splintered green shutter propped against North colonial wall near sidewalk
+    const leanedShutter = createColonialShutterGroup(mats, 0.96, 1.38, 0.07);
+    leanedShutter.position.set(19.2, 0.66, -37.25);
+    leanedShutter.rotation.set(-0.26, 0.14, 0.12);
+    staticBatcher.addGroup(leanedShutter, true);
+
+    // Dark Damp Monsoon Grime Baseboard Strips along North & South Colonial Shophouse Wall Bases (1 merged transparent draw!)
+    if (mats.grimeDecalMat) {
+      const grimeGeos = [];
+      const addGrimeStrip = (lenX, h, px, py, pz, rotY) => {
+        const g = new THREE.PlaneGeometry(lenX, h);
+        const uv = g.attributes.uv;
+        const repX = Math.max(1, lenX / 3.2);
+        for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * repX);
+        g.rotateY(rotY);
+        g.translate(px, py, pz);
+        grimeGeos.push(g);
+      };
+      addGrimeStrip(53.8, 0.64, 37.0, 0.50, -37.81, 0);
+      addGrimeStrip(37.8, 0.64, 29.0, 0.50, -20.19, Math.PI);
+      addGrimeStrip(13.2, 0.64, 57.35, 0.50, -20.19, Math.PI);
+      const grimeMesh = new THREE.Mesh(mergeGeometriesSimple(grimeGeos), mats.grimeDecalMat);
+      grimeMesh.renderOrder = 1;
+      worldGroup.add(grimeMesh);
+      for (const g of grimeGeos) g.dispose();
+    }
+
+    // Sparse Muddy Curb Weeds & Grass Tufts sprouting along Hanoi Sidewalk Cracks!
+    for (let i = 0; i < 42; i++) {
+      const isNorth = i % 2 === 0;
+      const gx = 10.5 + rnd() * 54.0;
+      const gz = isNorth ? (-36.02 + (rnd() - 0.5) * 0.35) : (-21.98 + (rnd() - 0.5) * 0.35);
+      grassTuftTransforms.push({
+        x: gx,
+        y: 0.02,
+        z: gz,
+        ry: rnd() * Math.PI * 2,
+        sx: 0.65 + rnd() * 0.52,
+        sy: 0.55 + rnd() * 0.45,
+        sz: 0.65 + rnd() * 0.52,
+        tint: i % 3 === 0 ? 0xa6a088 : 0x8d8872,
+      });
+    }
 
     // Barbed-wire & ammo crates beside Hanoi barricades + Bom Ba Cang ambush alley
     const hanoiWirePos = [
@@ -2596,10 +3331,26 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       crateTransforms.push({ x, y, z, ry, sx: 1.0, sy: 1.0, sz: 1.0 });
     }
 
-    // Tu Ve Thanh Red Flag planted at West Barricade #1 (static pole batched!)
-    staticBatcher.addBoxTransform(new THREE.CylinderGeometry(0.028, 0.034, 3.2, 8), mats.gunWalnut, 13.9, 1.6, -28.8, 0, false, true);
+    // Extra foreground chipped brick/plaster chunks strewn across West Hanoi cobblestones (Shot 2!)
+    for (let k = 0; k < 28; k++) {
+      rubbleTransforms.push({
+        x: 12.2 + rnd() * 14.5,
+        y: 0.0,
+        z: -34.2 + rnd() * 10.6,
+        rx: (rnd() - 0.5) * 0.38,
+        ry: rnd() * Math.PI * 2,
+        rz: (rnd() - 0.5) * 0.38,
+        sx: 0.46 + rnd() * 0.62,
+        sy: 0.30 + rnd() * 0.34,
+        sz: 0.46 + rnd() * 0.62,
+        tint: k % 3 === 0 ? 0x9c8468 : (k % 2 === 0 ? 0x8a6452 : 0x6e5446),
+      });
+    }
+
+    // Tu Ve Thanh Red Flag relocated from dead-center z=-28.8 to z=-24.6 on South barricade flank (stops bisecting Shot 2!)
+    staticBatcher.addBoxTransform(new THREE.CylinderGeometry(0.028, 0.034, 3.2, 8), mats.gunWalnut, 14.1, 1.6, -24.6, 0, false, true);
     victoryFlagMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.92, 12, 5), mats.flagMat);
-    victoryFlagMesh.position.set(13.9 + 0.72, 2.72, -28.8);
+    victoryFlagMesh.position.set(14.1 + 0.72, 2.72, -24.6);
     worldGroup.add(victoryFlagMesh);
   } else {
     // HILL A1: Authentic crooked-bark trench shoring arches (posts + overhead crossbeams!)
@@ -2611,6 +3362,79 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
       logTransforms.push({ x: tx, y: baseY + 1.08, z: tzCenter + 0.82, sy: 2.25, ry: rnd() * 6 });
       // Overhead timber crossbeam spanning trench ceiling
       logTransforms.push({ x: tx, y: baseY + 2.15, z: tzCenter, rx: Math.PI / 2, sy: 1.95, ry: 0.04 });
+    }
+
+    // Act 4 Ham Ngam West Doorway Battle-Damage Framing (x=114.30, z=-43.60..-42.40, y=11.50..14.10)
+    // Destroys razor 90-deg box silhouette in Shot 3 with chipped masonry jamb blocks & visible cracked timber lintel!
+    const bunkerMat = mats.bunkerBrickMat || mats.byTag.Brick_Masonry;
+    const timberMat = mats.byTag.Wood_Thick;
+    // Cracked heavy sagging timber doorway lintel framing upper Shot 3 dawn sky (y=13.76 leaves > 2.20m clear headroom!)
+    const lintelBeam = applyWorldScaleBoxUVs(new THREE.BoxGeometry(0.50, 0.22, 1.94), 0.50, 0.22, 1.94, 1.4);
+    lintelBeam.rotateX(0.048);
+    lintelBeam.rotateZ(-0.025);
+    staticBatcher.addBoxTransform(lintelBeam, timberMat, 114.28, 13.76, -43.0, 0, true, true);
+    // Secondary splintered ceiling timber beam hanging diagonally at upper left header
+    const splinterHeader = applyWorldScaleBoxUVs(new THREE.BoxGeometry(0.32, 0.13, 0.88), 0.32, 0.13, 0.88, 1.2);
+    splinterHeader.rotateX(-0.14);
+    splinterHeader.rotateY(0.16);
+    staticBatcher.addBoxTransform(splinterHeader, timberMat, 114.20, 13.62, -43.34, 0, false, true);
+
+    // Chipped staggered masonry jamb blocks hugging BOTH sides of doorway (keeps >= 1.12m clear walkable width!)
+    const jambBlocks = [
+      // South jamb (z around -42.36)
+      [114.26, 11.78, -42.38, 0.44, 0.24, 0.18,  0.04],
+      [114.31, 12.26, -42.39, 0.46, 0.28, 0.16, -0.06],
+      [114.27, 12.82, -42.38, 0.48, 0.26, 0.18,  0.08],
+      [114.32, 13.38, -42.40, 0.45, 0.30, 0.16, -0.05],
+      // North jamb (z around -43.62)
+      [114.28, 11.88, -43.61, 0.45, 0.26, 0.18, -0.05],
+      [114.24, 12.44, -43.62, 0.48, 0.24, 0.16,  0.07],
+      [114.31, 13.02, -43.60, 0.46, 0.30, 0.18, -0.08],
+      [114.27, 13.54, -43.61, 0.44, 0.26, 0.16,  0.05],
+    ];
+    for (const [bx, by, bz, bw, bh, bd, rot] of jambBlocks) {
+      staticBatcher.addBoxTransform(
+        applyWorldScaleBoxUVs(new THREE.BoxGeometry(bw, bh, bd), bw, bh, bd, 1.2),
+        bunkerMat, bx, by, bz, rot, true, true
+      );
+    }
+
+    // Dark Damp Grime Baseboard Strips along Act 4 Bunker Interior Doorway Bulkhead Walls (1 draw!)
+    if (mats.grimeDecalMat) {
+      const bGrimeGeos = [];
+      const addBGrime = (len, h, px, py, pz, rotY) => {
+        const g = new THREE.PlaneGeometry(len, h);
+        const uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * Math.max(1, len / 2.6));
+        g.rotateY(rotY);
+        g.translate(px, py, pz);
+        bGrimeGeos.push(g);
+      };
+      addBGrime(12.2, 0.65, 114.08, 11.82, -36.2, -Math.PI / 2);
+      addBGrime(12.2, 0.65, 114.08, 11.82, -49.8, -Math.PI / 2);
+      const bGrimeMesh = new THREE.Mesh(mergeGeometriesSimple(bGrimeGeos), mats.grimeDecalMat);
+      bGrimeMesh.renderOrder = 1;
+      worldGroup.add(bGrimeMesh);
+      for (const g of bGrimeGeos) g.dispose();
+    }
+
+    // Authentic chipped brick halves & mortar debris strewn across Act 4 bunker doorway floor & exterior dawn apron!
+    for (let k = 0; k < 28; k++) {
+      const sideZ = k % 2 === 0 ? -42.52 - rnd() * 0.42 : -43.48 + rnd() * 0.42;
+      const rx = 112.6 + rnd() * 4.8;
+      const floorEstY = rx < 113.8 ? 11.15 : (rx < 114.6 ? 11.50 : 11.80);
+      rubbleTransforms.push({
+        x: rx,
+        y: floorEstY,
+        z: sideZ + (rnd() - 0.5) * 1.15,
+        rx: (rnd() - 0.5) * 0.35,
+        ry: rnd() * Math.PI * 2,
+        rz: (rnd() - 0.5) * 0.35,
+        sx: 0.42 + rnd() * 0.48,
+        sy: 0.28 + rnd() * 0.28,
+        sz: 0.42 + rnd() * 0.48,
+        tint: k % 2 === 0 ? 0x7c5c4c : 0x624a3e,
+      });
     }
 
     // Scatter supply crates at Act 1 staging bay, Act 2 MAT-49 pickup, Act 3 PPSh-41 cache, Act 4 Bunker!
@@ -2641,6 +3465,83 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
   }
 
   // --------------------------------------------------------------------------
+  // 3b. DRIFTING LOW-LYING VOLUMETRIC MIST / CORDITE SMOKE BILLBOARDS (18-22 Soft Sprites!)
+  //     Catches parachute flare, campfire & May 7 dawn light across humid Indochina air!
+  // --------------------------------------------------------------------------
+  const mistSpecs = isHanoi
+    ? [
+        [18.5, 1.35, -28.6, 6.2, 3.8, 0x56463a, 0.11],
+        [23.5, 1.65, -31.2, 7.2, 4.2, 0x3b4856, 0.10],
+        [28.5, 1.45, -26.5, 6.8, 4.0, 0x4b423c, 0.11],
+        [33.8, 1.80, -29.4, 7.8, 4.4, 0x384552, 0.10],
+        [38.5, 1.50, -31.5, 7.0, 4.2, 0x5c4636, 0.12],
+        [44.0, 1.95, -27.8, 8.2, 4.6, 0x3c4a58, 0.10],
+        [49.5, 1.60, -30.5, 7.5, 4.4, 0x424e5a, 0.11],
+        [55.0, 1.85, -28.2, 8.4, 4.8, 0x4c545c, 0.11],
+        [61.5, 2.05, -29.8, 8.8, 5.0, 0x3e4b58, 0.10],
+        [21.0, 3.20, -33.5, 8.5, 4.8, 0x33414f, 0.10],
+        [35.5, 3.40, -25.0, 8.5, 4.8, 0x344250, 0.10],
+        [50.5, 3.30, -32.0, 8.8, 5.0, 0x384654, 0.10],
+        [16.8, 1.25, -25.2, 5.4, 3.2, 0x5a4638, 0.11],
+        [26.2, 1.35, -33.8, 6.0, 3.6, 0x384452, 0.10],
+        [41.5, 1.40, -24.8, 6.6, 3.8, 0x3a4654, 0.10],
+        [49.4, 1.45, -16.5, 5.2, 3.4, 0x484440, 0.11],
+        [31.5, 2.25, -28.8, 7.6, 4.2, 0x444c54, 0.10],
+        [57.8, 1.75, -25.5, 7.4, 4.2, 0x544a40, 0.11],
+      ]
+    : [
+        // Act 1 Night Monsoon Trench Mist & Cordite Haze (kept >= 5m from spawn x=10.5!)
+        [16.2, 2.35, -41.0, 5.8, 3.4, 0x485460, 0.11],
+        [21.8, 2.65, -41.6, 6.6, 3.8, 0x4c5864, 0.11],
+        [28.5, 3.10, -45.2, 7.0, 4.0, 0x505a62, 0.11],
+        [35.0, 3.85, -46.8, 7.8, 4.4, 0x565c62, 0.11],
+        // Act 2 Crater Slope & Flare-Lit Cordite Drift
+        [42.0, 4.95, -44.5, 8.4, 4.8, 0x625c54, 0.11],
+        [48.5, 5.80, -47.2, 8.8, 5.0, 0x565a60, 0.10],
+        [54.2, 6.40, -41.5, 7.6, 4.4, 0x50565e, 0.10],
+        // Act 3 960kg TNT Crater & Banyan Stump Smoke Veil
+        [68.5, 7.40, -43.0, 8.2, 4.8, 0x52565c, 0.11],
+        [76.0, 8.30, -45.2, 9.0, 5.2, 0x5c544e, 0.12],
+        [83.5, 9.20, -48.5, 9.2, 5.4, 0x62564c, 0.12],
+        [88.0, 9.80, -54.0, 8.6, 5.0, 0x5c524a, 0.11],
+        [91.5, 10.60, -42.5, 7.8, 4.4, 0x4c545c, 0.10],
+        // Act 4 May 7 Dawn Summit Highland Mist (luminous cool silver-blue mist visible right outside doorway!)
+        [119.5, 13.20, -43.0, 8.4, 4.8, 0xcadce6, 0.12],
+        [123.5, 13.80, -40.2, 9.2, 5.2, 0xc6d8e4, 0.11],
+        [125.0, 14.10, -46.2, 9.4, 5.4, 0xc8dae6, 0.11],
+        [128.5, 14.60, -42.8, 9.6, 5.6, 0xcfe0ec, 0.12],
+        [132.0, 15.20, -44.0, 9.8, 5.8, 0xd4e4ee, 0.11],
+        [121.0, 14.80, -44.5, 8.8, 4.6, 0xc4d6e2, 0.10],
+        [126.8, 15.60, -39.0, 9.0, 5.0, 0xc8dae6, 0.10],
+      ];
+
+  for (let mIdx = 0; mIdx < mistSpecs.length; mIdx++) {
+    const [mx, my, mz, msx, msy, mCol, mOp] = mistSpecs[mIdx];
+    const mistSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: mats.smokeTex,
+        color: mCol,
+        transparent: true,
+        opacity: mOp,
+        depthWrite: false,
+      })
+    );
+    mistSprite.position.set(mx, my, mz);
+    mistSprite.scale.set(msx, msy, 1);
+    mistSprite.userData.type = 'smoke';
+    worldGroup.add(mistSprite);
+    fireSprites.push({
+      sprite: mistSprite,
+      type: 'smoke',
+      baseScaleX: msx,
+      baseScaleY: msy,
+      baseY: my,
+      baseOpacity: mOp,
+      phase: mIdx * 1.47 + 0.8,
+    });
+  }
+
+  // --------------------------------------------------------------------------
   // 4. COMMIT INSTANCED MESHES (Static World Batches committed right after lanterns!)
   // --------------------------------------------------------------------------
   // Inner core meshes cast crisp ground shadows while instanced sandbags receive lighting/shadows (4x faster shadow pass!)
@@ -2667,6 +3568,34 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
 
   const pilasterInst = createInstancedFromTransforms(createColonialPilasterGeometry(), mats.byTag.Colonial_Stone, pilasterTransforms, false, true);
   if (pilasterInst) worldGroup.add(pilasterInst);
+
+  // 3 New War-Torn Battlefield Clutter InstancedMesh Passes (ONLY 3 Draw Calls Total!)
+  const rubbleInst = createInstancedFromTransforms(
+    createRubbleChunkGeometry(),
+    mats.rubbleBrickMat || mats.byTag.Brick_Masonry,
+    rubbleTransforms,
+    false,
+    true
+  );
+  if (rubbleInst) worldGroup.add(rubbleInst);
+
+  const debrisPlankInst = createInstancedFromTransforms(
+    createSplinteredPlankGeometry(),
+    mats.byTag.Wood_Timber,
+    debrisPlankTransforms,
+    false,
+    true
+  );
+  if (debrisPlankInst) worldGroup.add(debrisPlankInst);
+
+  const grassTuftInst = createInstancedFromTransforms(
+    createCrossedGrassTuftGeometry(),
+    mats.grassTuftMat || mats.vietMinhPith,
+    grassTuftTransforms,
+    false,
+    true
+  );
+  if (grassTuftInst) worldGroup.add(grassTuftInst);
 
   // --------------------------------------------------------------------------
   // 5. CINEMATIC 60 FPS BODYCAM LIGHTING ARCHITECTURE (<= 5 Active PointLights!)
@@ -2710,10 +3639,10 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
   const flareBulb = new THREE.Group();
   flareBulb.userData.baseOrigin = flareOrigin.clone();
 
-  // Burning magnesium-phosphor flare core & dark steel parachute flare canister above it
+  // Burning HDR magnesium-phosphor flare core (> 1.0 linear triggers true Optical Halation!) & steel canister
   const bulbCore = new THREE.Mesh(
     new THREE.SphereGeometry(0.18, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xfff5d4 })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(2.8, 2.45, 1.75), toneMapped: false })
   );
   const flareCanister = new THREE.Mesh(
     new THREE.CylinderGeometry(0.062, 0.068, 0.38, 8),
@@ -2721,15 +3650,16 @@ export function buildTheaterWorld(scene, mats, theaterId, mapData) {
   );
   flareCanister.position.y = 0.25;
 
-  // Soft layered volumetric glow halo
+  // Soft layered HDR volumetric glow halo
   const flareHalo = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: mats.flareGlowTex,
-      color: 0xffd288,
+      color: new THREE.Color().setRGB(1.65, 1.32, 0.82),
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.76,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     })
   );
   flareHalo.scale.set(6.4, 6.4, 1.0);

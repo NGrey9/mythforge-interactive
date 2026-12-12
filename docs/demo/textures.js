@@ -749,6 +749,201 @@ function createFireFlameSpriteTexture() {
   return tex;
 }
 
+// Procedural 256x256 Battle-Worn Scratched & Oiled Blued Gunmetal Roughness + Bump Maps
+function createGunmetalWearTextures(maxAniso) {
+  const [rC, rCtx] = makeCanvas(256, 256);
+  const [bC, bCtx] = makeCanvas(256, 256);
+  const rnd = seededRand(195444);
+
+  // Mid-matte oiled steel baseline (roughness ~0.46..0.72 before scalar multiply)
+  rCtx.fillStyle = '#929292';
+  rCtx.fillRect(0, 0, 256, 256);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, 256, 256);
+
+  // Subtle horizontal lathe/machining grain along receiver & barrel tubes
+  for (let y = 0; y < 256; y += 2) {
+    const tone = 124 + Math.floor((rnd() - 0.5) * 34);
+    rCtx.fillStyle = `rgba(${tone},${tone},${tone},0.28)`;
+    rCtx.fillRect(0, y, 256, 1);
+    const bt = 122 + Math.floor((rnd() - 0.5) * 26);
+    bCtx.fillStyle = `rgba(${bt},${bt},${bt},0.35)`;
+    bCtx.fillRect(0, y, 256, 1);
+  }
+
+  // Oiled thumb-smudges & dull gunpowder-soot matte patches
+  for (let i = 0; i < 65; i++) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    const rad = 8 + rnd() * 26;
+    const isOiled = rnd() > 0.48;
+    const v = isOiled ? 74 + Math.floor(rnd() * 34) : 168 + Math.floor(rnd() * 44);
+    rCtx.fillStyle = `rgba(${v},${v},${v},${0.16 + rnd() * 0.22})`;
+    rCtx.beginPath();
+    rCtx.ellipse(x, y, rad, rad * (0.45 + rnd() * 0.65), rnd() * Math.PI, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+
+  // Fine metallic handling scratches & edge scuff marks
+  for (let i = 0; i < 85; i++) {
+    const x0 = rnd() * 256;
+    const y0 = rnd() * 256;
+    const ang = (rnd() - 0.5) * 0.75 + (rnd() > 0.75 ? Math.PI * 0.5 : 0);
+    const len = 10 + rnd() * 46;
+    const x1 = x0 + Math.cos(ang) * len;
+    const y1 = y0 + Math.sin(ang) * len;
+
+    // Scratches reveal slightly shinier raw steel (darker roughness) + indented bump line
+    rCtx.strokeStyle = `rgba(54, 54, 54, ${(0.22 + rnd() * 0.36).toFixed(2)})`;
+    rCtx.lineWidth = 0.8 + rnd() * 1.1;
+    rCtx.beginPath();
+    rCtx.moveTo(x0, y0);
+    rCtx.lineTo(x1, y1);
+    rCtx.stroke();
+
+    bCtx.strokeStyle = `rgba(42, 42, 42, ${(0.26 + rnd() * 0.34).toFixed(2)})`;
+    bCtx.lineWidth = 0.8 + rnd() * 1.0;
+    bCtx.beginPath();
+    bCtx.moveTo(x0, y0);
+    bCtx.lineTo(x1, y1);
+    bCtx.stroke();
+  }
+
+  return {
+    roughnessMap: finalizeCanvasTex(rC, 2, 2, false, maxAniso),
+    bumpMap: finalizeCanvasTex(bC, 2, 2, false, maxAniso),
+  };
+}
+
+// Procedural 256x256 Wet Weathered Dark Olive-Brown Dead Scrub Grass & Fern Tuft (Alpha-Tested)
+function createGrassTuftTexture(maxAniso) {
+  const [c, ctx] = makeCanvas(256, 256);
+  const rnd = seededRand(195406);
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Muddy root clump silhouette at bottom edge so tufts sit grounded into red clay & cobblestones
+  const baseGrad = ctx.createRadialGradient(128, 252, 12, 128, 252, 86);
+  baseGrad.addColorStop(0.0, 'rgba(38, 30, 18, 0.96)');
+  baseGrad.addColorStop(0.65, 'rgba(46, 39, 22, 0.78)');
+  baseGrad.addColorStop(1.0, 'rgba(46, 39, 22, 0.0)');
+  ctx.fillStyle = baseGrad;
+  ctx.beginPath();
+  ctx.ellipse(128, 250, 74, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 34 overlapping wet curving grass/scrub blades tapering to drooping natural tips
+  for (let i = 0; i < 34; i++) {
+    const frac = i / 33;
+    const baseX = 48 + frac * 160 + (rnd() - 0.5) * 18;
+    const height = 96 + rnd() * 142;
+    const lean = (frac - 0.5) * 115 + (rnd() - 0.5) * 48;
+    const tipX = Math.max(8, Math.min(248, baseX + lean));
+    const tipY = Math.max(10, 254 - height);
+    const ctrlX = baseX + lean * 0.42;
+    const ctrlY = 254 - height * 0.64;
+    const baseW = 5.0 + rnd() * 5.2;
+
+    const shade = 0.72 + rnd() * 0.44;
+    const isDryStraw = rnd() > 0.62;
+    const r0 = Math.floor((isDryStraw ? 66 : 44) * shade);
+    const g0 = Math.floor((isDryStraw ? 56 : 48) * shade);
+    const b0 = Math.floor((isDryStraw ? 32 : 24) * shade);
+    const r1 = Math.floor((isDryStraw ? 102 : 76) * shade);
+    const g1 = Math.floor((isDryStraw ? 88 : 80) * shade);
+    const b1 = Math.floor((isDryStraw ? 50 : 42) * shade);
+
+    const grad = ctx.createLinearGradient(baseX, 256, tipX, tipY);
+    grad.addColorStop(0.0, `rgba(${Math.floor(r0 * 0.75)}, ${Math.floor(g0 * 0.72)}, ${Math.floor(b0 * 0.68)}, 1.0)`);
+    grad.addColorStop(0.55, `rgba(${r0}, ${g0}, ${b0}, 1.0)`);
+    grad.addColorStop(1.0, `rgba(${r1}, ${g1}, ${b1}, 0.94)`);
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(baseX - baseW * 0.5, 256);
+    ctx.quadraticCurveTo(ctrlX - baseW * 0.25, ctrlY, tipX, tipY);
+    ctx.quadraticCurveTo(ctrlX + baseW * 0.28, ctrlY, baseX + baseW * 0.5, 256);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Procedural 256x256 Soft Dark Wet Mud/Soot/Moss Wall-Baseboard Grime Gradient
+function createGrimeDecalTexture(maxAniso) {
+  const [c, ctx] = makeCanvas(256, 256);
+  const rnd = seededRand(194699);
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Capillary rising damp & monsoon splash band anchored cleanly along bottom contact edge (y=256)
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0.00, 'rgba(18, 15, 11, 0.0)');
+  g.addColorStop(0.28, 'rgba(24, 19, 14, 0.10)');
+  g.addColorStop(0.62, 'rgba(22, 18, 12, 0.42)');
+  g.addColorStop(0.86, 'rgba(16, 13, 9, 0.76)');
+  g.addColorStop(1.00, 'rgba(10, 8, 6, 0.94)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Irregular wet mud splashes, damp moss tongues & soot streaks wrapping cleanly in X
+  for (let i = 0; i < 85; i++) {
+    const sx = rnd() * 256;
+    const sy = 110 + rnd() * 146;
+    const rx = 8 + rnd() * 28;
+    const ry = 10 + rnd() * 44;
+    const isMoss = rnd() > 0.70;
+    const col = isMoss ? 'rgba(26, 32, 18,' : 'rgba(18, 13, 9,';
+    const a = (0.14 + rnd() * 0.28).toFixed(3);
+    const rg = ctx.createRadialGradient(sx, sy, 2, sx, sy, Math.max(rx, ry));
+    rg.addColorStop(0.0, `${col} ${a})`);
+    rg.addColorStop(1.0, `${col} 0.0)`);
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (sx + rx > 256) {
+      ctx.beginPath();
+      ctx.ellipse(sx - 256, sy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (sx - rx < 0) {
+      ctx.beginPath();
+      ctx.ellipse(sx + 256, sy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Procedural 128x128 Soft Grounding Contact Shadow Disc for Articulated Soldiers
+function createContactShadowTexture() {
+  const [c, ctx] = makeCanvas(128, 128);
+  ctx.clearRect(0, 0, 128, 128);
+  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  g.addColorStop(0.00, 'rgba(6, 5, 4, 0.72)');
+  g.addColorStop(0.45, 'rgba(8, 7, 6, 0.42)');
+  g.addColorStop(0.78, 'rgba(10, 9, 8, 0.14)');
+  g.addColorStop(1.00, 'rgba(10, 9, 8, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createPhotorealMaterials(renderer) {
   const maxAniso = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   const loader = new THREE.TextureLoader();
@@ -806,11 +1001,15 @@ export function createPhotorealMaterials(renderer) {
     depthWrite: false,
   });
 
+  // HDR-boosted May 7 Dawn SkyDome (> 1.0 linear, toneMapped: false) so HalfFloat Optical Halation
+  // bleeds true creamy dawn glare physically across Act 4 Ham Ngam dark brick doorway jambs!
   const skyDomeDawnMat = new THREE.MeshBasicMaterial({
     map: skyDawnTex,
+    color: new THREE.Color().setRGB(1.42, 1.48, 1.54),
     side: THREE.BackSide,
     fog: false,
     depthWrite: false,
+    toneMapped: false,
   });
 
   // --------------------------------------------------------------------------
@@ -842,46 +1041,50 @@ export function createPhotorealMaterials(renderer) {
     envMapIntensity: 0.48,
   });
 
-  // 3. Oiled Walnut Rifle Stock (brown_planks_04 warm walnut tint + subtle oil sheen)
+  // 3. Battle-Worn Oiled Walnut Rifle Stock (deep dark walnut holds Reissad Bodycam silhouette contrast!)
   const gunWalnut = new THREE.MeshPhysicalMaterial({
     map: pbrPlanks.map,
     normalMap: pbrPlanks.normalMap,
-    normalScale: new THREE.Vector2(0.36, 0.36),
+    normalScale: new THREE.Vector2(0.42, 0.42),
     roughnessMap: pbrPlanks.roughnessMap,
-    color: new THREE.Color(0x9e5c35),
-    roughness: 0.62,
-    metalness: 0.04,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.36,
-    envMapIntensity: 0.48,
+    color: new THREE.Color(0x6b3b22),
+    roughness: 0.68,
+    metalness: 0.03,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.42,
+    envMapIntensity: 0.25,
   });
 
-  // 4. Blued Gunmetal Steel, Brass & Hammered Copper (1P Weapons & M8 Cannon)
+  // 4. Battle-Worn Scratched & Oiled Blued Gunmetal Steel, Brass & Hammered Copper (1P Weapons & M8 Cannon)
+  const gunmetalWear = createGunmetalWearTextures(maxAniso);
   const gunSteel = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x3f4750),
-    roughness: 0.32,
+    color: new THREE.Color(0x262c32),
+    roughness: 0.48,
+    roughnessMap: gunmetalWear.roughnessMap,
+    bumpMap: gunmetalWear.bumpMap,
+    bumpScale: 0.009,
     metalness: 0.84,
-    clearcoat: 0.20,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 1.05,
+    clearcoat: 0.04,
+    clearcoatRoughness: 0.44,
+    envMapIntensity: 0.46,
   });
 
   const gunBrass = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xcfa44c),
-    roughness: 0.28,
+    color: new THREE.Color(0xb88f3e),
+    roughness: 0.34,
     metalness: 0.86,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.22,
-    envMapIntensity: 1.05,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.70,
   });
 
   const gunCopper = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xc2683a),
-    roughness: 0.32,
+    color: new THREE.Color(0xae5b31),
+    roughness: 0.36,
     metalness: 0.84,
-    clearcoat: 0.20,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 1.02,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.68,
   });
 
   // 5. Rain-Wet French M1 Steel Helmet (Zero-HUD Historical IFF Contrast!)
@@ -925,27 +1128,68 @@ export function createPhotorealMaterials(renderer) {
   // MATTE PBR SURFACES (MeshStandardMaterial with Real Poly Haven 1K Scans!)
   // --------------------------------------------------------------------------
 
-  // 8. Vertical Dug Northwest Red-Laterite Clay Trench Wall (ultra-matte damp laterite #6b4433 — ZERO gold-foil hotspots!)
+  // 8. Vertical Dug Northwest Red-Laterite Clay Trench Wall (matte damp laterite #7d533f — tactile mud under moonlight!)
   const clayWallMat = new THREE.MeshStandardMaterial({
     map: pbrMud03.map,
     normalMap: pbrMud03.normalMap,
-    normalScale: new THREE.Vector2(0.36, 0.36),
-    color: new THREE.Color('#6b4433'),
-    roughness: 0.95,
+    normalScale: new THREE.Vector2(0.46, 0.46),
+    color: new THREE.Color('#8d604a'),
+    roughness: 0.93,
     metalness: 0.0,
-    envMapIntensity: 0.12,
+    envMapIntensity: 0.30,
   });
 
-  // 9. Tactile Weathered Burlap Sandbag (hessian_230 2x2 weave + deep normal grain, zero plastic loaf sheen!)
+  // 9. Tactile Weathered Burlap Sandbag (warm earthy khaki-clay burlap — eliminates dark charcoal blocks in Act 4 dawn!)
   const sandbagMat = new THREE.MeshStandardMaterial({
     map: pbrHessian.map,
     normalMap: pbrHessian.normalMap,
     normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: pbrHessian.roughnessMap,
-    color: new THREE.Color(0x968062),
-    roughness: 0.98,
+    color: new THREE.Color(0xb69c7c),
+    roughness: 0.95,
     metalness: 0.0,
-    envMapIntensity: 0.16,
+    envMapIntensity: 0.26,
+  });
+
+  // 9b. Battlefield Clutter PBR Materials: Wet Scrub Grass Tufts, Chipped Brick Rubble, Baseboard Grime & Soldier Grounding Shadow
+  const grassTuftMat = new THREE.MeshStandardMaterial({
+    map: createGrassTuftTexture(maxAniso),
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.20,
+  });
+
+  const rubbleBrickMat = new THREE.MeshStandardMaterial({
+    map: pbrBrick.map,
+    normalMap: pbrBrick.normalMap,
+    normalScale: new THREE.Vector2(0.66, 0.66),
+    roughnessMap: pbrBrick.roughnessMap,
+    color: new THREE.Color(0x8b6554),
+    roughness: 0.94,
+    metalness: 0.0,
+    envMapIntensity: 0.22,
+  });
+
+  const grimeDecalMat = new THREE.MeshStandardMaterial({
+    map: createGrimeDecalTexture(maxAniso),
+    transparent: true,
+    opacity: 0.80,
+    roughness: 0.95,
+    metalness: 0.0,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+  });
+
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    map: createContactShadowTexture(),
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
   });
 
   // 10. Weathered Indochina Brick Masonry, Dark Damp Bunker Brick & 1946 Colonial Ochre Plaster-Brick
@@ -1113,24 +1357,24 @@ export function createPhotorealMaterials(renderer) {
   const vietMinhCloth = new THREE.MeshStandardMaterial({
     map: vietClothTex.map,
     normalMap: hessianClothNormal,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.46, 0.46),
     roughnessMap: vietClothTex.roughnessMap,
-    color: new THREE.Color(0xb6ad98),
-    roughness: 0.95,
+    color: new THREE.Color(0xa29884),
+    roughness: 0.94,
     metalness: 0.0,
-    envMapIntensity: 0.20,
+    envMapIntensity: 0.16,
   });
 
   const vietCuffTex = createUniformClothTextures(maxAniso, '#444d32', 195402);
   const vietMinhCuffMat = new THREE.MeshStandardMaterial({
     map: vietCuffTex.map,
     normalMap: hessianClothNormal,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.46, 0.46),
     roughnessMap: vietCuffTex.roughnessMap,
-    color: new THREE.Color(0xaea48e),
-    roughness: 0.95,
+    color: new THREE.Color(0x988e7b),
+    roughness: 0.94,
     metalness: 0.0,
-    envMapIntensity: 0.18,
+    envMapIntensity: 0.14,
   });
 
   // Authentic 1946 Hanoi Tu Ve Thanh dark indigo-brown quilted cotton (Ao Tran Thu) for 1946 1P weapons
@@ -1138,24 +1382,24 @@ export function createPhotorealMaterials(renderer) {
   const tuVeCloth1946 = new THREE.MeshStandardMaterial({
     map: tuVeClothTex.map,
     normalMap: hessianClothNormal,
-    normalScale: new THREE.Vector2(0.44, 0.44),
+    normalScale: new THREE.Vector2(0.48, 0.48),
     roughnessMap: tuVeClothTex.roughnessMap,
-    color: new THREE.Color(0xb4a89a),
-    roughness: 0.95,
+    color: new THREE.Color(0x9e9183),
+    roughness: 0.94,
     metalness: 0.0,
-    envMapIntensity: 0.18,
+    envMapIntensity: 0.15,
   });
 
   const tuVeCuffTex = createUniformClothTextures(maxAniso, '#362c25', 194602);
   const tuVeCuff1946 = new THREE.MeshStandardMaterial({
     map: tuVeCuffTex.map,
     normalMap: hessianClothNormal,
-    normalScale: new THREE.Vector2(0.44, 0.44),
+    normalScale: new THREE.Vector2(0.48, 0.48),
     roughnessMap: tuVeCuffTex.roughnessMap,
-    color: new THREE.Color(0xaaa094),
-    roughness: 0.95,
+    color: new THREE.Color(0x92867a),
+    roughness: 0.94,
     metalness: 0.0,
-    envMapIntensity: 0.16,
+    envMapIntensity: 0.14,
   });
 
   const vietMinhPith = new THREE.MeshStandardMaterial({
@@ -1421,6 +1665,10 @@ export function createPhotorealMaterials(renderer) {
     clayWallMat,
     cobbleFloorMat,
     sandbagMat,
+    grassTuftMat,
+    rubbleBrickMat,
+    grimeDecalMat,
+    contactShadowMat,
     bunkerBrickMat,
     colonialFacadeMat,
     emberCoalMat,

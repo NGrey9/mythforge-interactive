@@ -1,6 +1,10 @@
 import * as THREE from './vendor/three.module.min.js';
 import { createPhotorealMaterials } from './textures.js';
-import { createBodycamPostMaterial } from './shaders.js';
+import {
+  createBodycamPostMaterial,
+  createBloomExtractMaterial,
+  createBloomBlurMaterial,
+} from './shaders.js';
 import { uePosToThree, buildDetailedWeapons, buildTheaterWorld } from './worldBuilder.js';
 import { Project54AudioEngine } from './audio.js';
 import { DualTheaterAIManager } from './aiCombat.js';
@@ -172,17 +176,93 @@ scene.fog = new THREE.FogExp2(0x1e222a, 0.016);
 const camera = new THREE.PerspectiveCamera(comfort.fov, window.innerWidth / window.innerHeight, 0.04, 450);
 scene.add(camera);
 
-let rt = new THREE.WebGLRenderTarget(
-  Math.max(1, Math.floor(window.innerWidth * renderer.getPixelRatio())),
-  Math.max(1, Math.floor(window.innerHeight * renderer.getPixelRatio())),
-  { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat }
+const supportsHalfFloatRT = Boolean(
+  renderer.capabilities.isWebGL2 &&
+  (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'))
 );
-const postScene = new THREE.Scene();
+const sceneColorType = supportsHalfFloatRT ? THREE.HalfFloatType : THREE.UnsignedByteType;
+
+function makeSceneRT(w, h) {
+  const safeW = Math.max(1, Math.floor(w));
+  const safeH = Math.max(1, Math.floor(h));
+  const depthTex = new THREE.DepthTexture(safeW, safeH);
+  depthTex.format = THREE.DepthFormat;
+  depthTex.type = THREE.UnsignedIntType;
+  depthTex.minFilter = THREE.NearestFilter;
+  depthTex.magFilter = THREE.NearestFilter;
+  return new THREE.WebGLRenderTarget(safeW, safeH, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+    type: sceneColorType,
+    depthTexture: depthTex,
+    depthBuffer: true,
+  });
+}
+
+function makeBloomRT(w, h) {
+  return new THREE.WebGLRenderTarget(
+    Math.max(1, Math.floor(w * 0.5)),
+    Math.max(1, Math.floor(h * 0.5)),
+    {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: sceneColorType,
+      depthBuffer: false,
+      stencilBuffer: false,
+    }
+  );
+}
+
+const initRTW = Math.max(1, Math.floor(window.innerWidth * renderer.getPixelRatio()));
+const initRTH = Math.max(1, Math.floor(window.innerHeight * renderer.getPixelRatio()));
+const initBloomW = Math.max(1, Math.floor(initRTW * 0.5));
+const initBloomH = Math.max(1, Math.floor(initRTH * 0.5));
+
+let rt = makeSceneRT(initRTW, initRTH);
+const bloomRT_A = makeBloomRT(initRTW, initRTH);
+const bloomRT_B = makeBloomRT(initRTW, initRTH);
+
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const fullscreenQuadGeo = new THREE.PlaneGeometry(2, 2);
 
 const mats = createPhotorealMaterials(renderer);
-const postMat = createBodycamPostMaterial(rt.texture, mats.lensMaskTex);
-postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+// Half-Resolution (0.5x) Optical Bloom / Halation Extract + Separable 9-Tap Gaussian Blur Pipeline
+const bloomExtractMat = createBloomExtractMaterial(rt.texture);
+if (bloomExtractMat.uniforms?.uTexelSize?.value?.set) {
+  bloomExtractMat.uniforms.uTexelSize.value.set(1.0 / initRTW, 1.0 / initRTH);
+}
+const bloomExtractScene = new THREE.Scene();
+bloomExtractScene.add(new THREE.Mesh(fullscreenQuadGeo, bloomExtractMat));
+
+const bloomBlurHMat = createBloomBlurMaterial(bloomRT_A.texture, new THREE.Vector2(1.0, 0.0));
+if (bloomBlurHMat.uniforms?.uTexelSize?.value?.set) {
+  bloomBlurHMat.uniforms.uTexelSize.value.set(1.0 / initBloomW, 1.0 / initBloomH);
+}
+const bloomBlurHScene = new THREE.Scene();
+bloomBlurHScene.add(new THREE.Mesh(fullscreenQuadGeo, bloomBlurHMat));
+
+const bloomBlurVMat = createBloomBlurMaterial(bloomRT_B.texture, new THREE.Vector2(0.0, 1.0));
+if (bloomBlurVMat.uniforms?.uTexelSize?.value?.set) {
+  bloomBlurVMat.uniforms.uTexelSize.value.set(1.0 / initBloomW, 1.0 / initBloomH);
+}
+const bloomBlurVScene = new THREE.Scene();
+bloomBlurVScene.add(new THREE.Mesh(fullscreenQuadGeo, bloomBlurVMat));
+
+// Final TRUE-BODYCAM Composite Pass (tScene + WebGL2 tDepth SSAO/DOF/Mist + 0.5x tBloom Halation)
+const postScene = new THREE.Scene();
+const postMat = createBodycamPostMaterial(rt.texture, mats.lensMaskTex, rt.depthTexture, bloomRT_A.texture);
+if (postMat.uniforms.uResolution?.value?.set) {
+  postMat.uniforms.uResolution.value.set(initRTW, initRTH);
+}
+if (postMat.uniforms.uCameraNear) postMat.uniforms.uCameraNear.value = camera.near;
+if (postMat.uniforms.uCameraFar) postMat.uniforms.uCameraFar.value = camera.far;
+if (postMat.uniforms.uDistortionStrength) {
+  postMat.uniforms.uDistortionStrength.value = comfort.fisheyeStrength;
+}
+postScene.add(new THREE.Mesh(fullscreenQuadGeo, postMat));
 
 const audio = new Project54AudioEngine();
 
@@ -224,7 +304,7 @@ const weaponRig = new THREE.Group();
 camera.add(weaponRig);
 
 // Tight chest-range fill light keeps oiled walnut, blued steel & hands crisp without glaring nearby trench/bunker walls
-const weaponFillLight = new THREE.PointLight(0xc2b8a8, 0.36, 1.2, 2.0);
+const weaponFillLight = new THREE.PointLight(0xc2b8a8, 0.24, 1.2, 2.0);
 weaponFillLight.position.set(-0.18, 0.22, -0.08);
 camera.add(weaponFillLight);
 
@@ -307,9 +387,15 @@ function spawnBulletDecal(point, normal, scale = 1.0) {
 }
 
 // Shared transient FX geometries/materials (zero runtime allocations in hot loop!)
-const tracerGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.92, 5);
-const tracerMatPlayer = new THREE.MeshBasicMaterial({ color: 0xffe6a0 });
-const tracerMatEnemy = new THREE.MeshBasicMaterial({ color: 0xff702b });
+const tracerGeo = new THREE.CylinderGeometry(0.0055, 0.011, 1.02, 5);
+const tracerMatPlayer = new THREE.MeshBasicMaterial({
+  color: new THREE.Color().setRGB(2.6, 2.05, 1.05),
+  toneMapped: false,
+});
+const tracerMatEnemy = new THREE.MeshBasicMaterial({
+  color: new THREE.Color().setRGB(3.1, 1.15, 0.28),
+  toneMapped: false,
+});
 const casingGeo = new THREE.CylinderGeometry(0.0052, 0.0052, 0.024, 6);
 const casingMat = mats.gunBrass || new THREE.MeshStandardMaterial({ color: 0xd4a948, roughness: 0.25, metalness: 0.9 });
 const debrisGeo = new THREE.DodecahedronGeometry(0.16, 0);
@@ -546,6 +632,9 @@ const player = {
   blastShake: 0.0,
   suppression: 0.0,
   velocityVignette: 0.0,
+  bloomStrength: 0.54,
+  mistDensity: 0.015,
+  interiorFactor: 0.0,
 
   // Progression & Modes
   currentAct: 1,
@@ -588,6 +677,8 @@ const _tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _tmpRaycaster = new THREE.Raycaster();
 const _tmpColorA = new THREE.Color();
 const _tmpColorB = new THREE.Color();
+const _targetMistColor = new THREE.Color(0x283642);
+const _currentMistColor = new THREE.Color(0x283642);
 const _pickedAnchorIdx = [];
 
 // ============================================================================
@@ -1685,7 +1776,8 @@ function applyHillA1DawnLighting(dawnBlend) {
     _tmpColorA.setHex(0x4a3424);
     _tmpColorB.setHex(0x584a3c);
     lights.hemiLight.groundColor.copy(_tmpColorA).lerp(_tmpColorB, blend);
-    lights.hemiLight.intensity = THREE.MathUtils.lerp(1.12, 1.35, blend);
+    const outdoorHemi = THREE.MathUtils.lerp(1.12, 1.35, blend);
+    lights.hemiLight.intensity = THREE.MathUtils.lerp(outdoorHemi, 0.28, player.interiorFactor * blend);
   }
   if (lights.flareLight) {
     lights.flareLight.intensity = THREE.MathUtils.lerp(48, 2, blend);
@@ -1761,6 +1853,10 @@ function jumpToAct(actNum, triggerDemoEffect = false) {
     player.aimPitchDeg = 0;
     player.checkpointPos.copy(player.pos);
     player.checkpointYaw = player.yaw;
+    player.interiorFactor = idx === 2 ? 0.85 : 0.0;
+    player.bloomStrength = 0.54;
+    player.mistDensity = 0.016;
+    _currentMistColor.setHex(0x232b36);
     applyTheaterAtmosphere('hanoi_1946', idx);
     selectWeapon(v.weapon);
     if (v.callout) showCallout(v.callout, 4.0);
@@ -1784,6 +1880,10 @@ function jumpToAct(actNum, triggerDemoEffect = false) {
   player.checkpointYaw = player.yaw;
 
   selectWeapon(act.weapon);
+  player.interiorFactor = idx === 4 ? 1.0 : 0.0;
+  player.bloomStrength = idx === 4 ? 0.72 : 0.54;
+  player.mistDensity = idx === 4 ? 0.014 : 0.018;
+  _currentMistColor.setHex(idx === 4 ? 0xb8cbd6 : 0x243342);
   applyTheaterAtmosphere('hill_a1', idx);
   applyHillA1DawnLighting(idx === 4 ? 1.0 : 0.0);
 
@@ -1870,6 +1970,12 @@ async function loadTheater(theaterId) {
     player.mudSplashBoost = 0;
     player.blastShake = 0;
     player.suppression = 0;
+    player.bloomStrength = 0.54;
+    player.interiorFactor = 0.0;
+    player.mistDensity = theaterId === 'hill_a1' ? 0.018 : 0.016;
+    _currentMistColor.setHex(theaterId === 'hill_a1' ? 0x243342 : 0x232b36);
+    scene.environmentIntensity = 1.0;
+    weaponFillLight.intensity = 0.24;
     player.grenadesLeft = 4;
     player.recoilX = player.recoilY = player.recoilZ = 0;
     player.recoilXVel = player.recoilYVel = player.recoilZVel = 0;
@@ -2364,6 +2470,13 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 document.addEventListener('keydown', (e) => {
   const isFormControl = Boolean(e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName));
+  if (e.code === 'F9') {
+    e.preventDefault();
+    const isHidden = dom.showcaseBar?.classList.toggle('hidden');
+    if (dom.perfReadout) dom.perfReadout.classList.toggle('hidden', isHidden);
+    if (dom.diegeticHint && isHidden) dom.diegeticHint.classList.add('hidden');
+    return;
+  }
   if (e.code === 'Escape' && dom.settingsModal && !dom.settingsModal.classList.contains('hidden')) {
     dom.settingsModal.classList.add('hidden');
     return;
@@ -2451,16 +2564,55 @@ document.addEventListener('keyup', (e) => {
 
 window.addEventListener('resize', () => {
   renderer.setPixelRatio(1.0);
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  rt.setSize(
-    Math.max(1, Math.floor(window.innerWidth * renderer.getPixelRatio())),
-    Math.max(1, Math.floor(window.innerHeight * renderer.getPixelRatio()))
-  );
-  if (postMat.uniforms.uAspect) {
-    postMat.uniforms.uAspect.value = window.innerWidth / window.innerHeight;
+  renderer.setSize(w, h);
+
+  const rtW = Math.max(1, Math.floor(w * renderer.getPixelRatio()));
+  const rtH = Math.max(1, Math.floor(h * renderer.getPixelRatio()));
+  const bloomW = Math.max(1, Math.floor(rtW * 0.5));
+  const bloomH = Math.max(1, Math.floor(rtH * 0.5));
+
+  // Safely rebuild primary scene RT + WebGL2 DepthTexture (Three.js r170 setSize does not resize DepthTexture!)
+  if (rt.width !== rtW || rt.height !== rtH) {
+    const oldRT = rt;
+    rt = makeSceneRT(rtW, rtH);
+    oldRT.depthTexture?.dispose?.();
+    oldRT.dispose();
   }
+
+  // Resize lightweight half-resolution (0.5x) Bloom ping-pong RenderTargets
+  if (bloomRT_A.width !== bloomW || bloomRT_A.height !== bloomH) {
+    bloomRT_A.setSize(bloomW, bloomH);
+  }
+  if (bloomRT_B.width !== bloomW || bloomRT_B.height !== bloomH) {
+    bloomRT_B.setSize(bloomW, bloomH);
+  }
+
+  // Rebind textures & update texel sizes / resolution across all multi-pass shaders
+  if (bloomExtractMat.uniforms?.tScene) bloomExtractMat.uniforms.tScene.value = rt.texture;
+  if (bloomExtractMat.uniforms?.uTexelSize?.value?.set) {
+    bloomExtractMat.uniforms.uTexelSize.value.set(1.0 / rtW, 1.0 / rtH);
+  }
+  if (bloomBlurHMat.uniforms?.tInput) bloomBlurHMat.uniforms.tInput.value = bloomRT_A.texture;
+  if (bloomBlurHMat.uniforms?.uTexelSize?.value?.set) {
+    bloomBlurHMat.uniforms.uTexelSize.value.set(1.0 / bloomW, 1.0 / bloomH);
+  }
+  if (bloomBlurVMat.uniforms?.tInput) bloomBlurVMat.uniforms.tInput.value = bloomRT_B.texture;
+  if (bloomBlurVMat.uniforms?.uTexelSize?.value?.set) {
+    bloomBlurVMat.uniforms.uTexelSize.value.set(1.0 / bloomW, 1.0 / bloomH);
+  }
+
+  const u = postMat.uniforms;
+  if (u.tScene) u.tScene.value = rt.texture;
+  if (u.tDepth) u.tDepth.value = rt.depthTexture;
+  if (u.tBloom) u.tBloom.value = bloomRT_A.texture;
+  if (u.uAspect) u.uAspect.value = w / h;
+  if (u.uResolution?.value?.set) u.uResolution.value.set(rtW, rtH);
+  if (u.uCameraNear) u.uCameraNear.value = camera.near;
+  if (u.uCameraFar) u.uCameraFar.value = camera.far;
 });
 
 // ============================================================================
@@ -2946,6 +3098,14 @@ function animate(now) {
   }
   updateAcousticProfile(zoneType);
 
+  // Dark-Interior Silhouette Contrast (prevents outdoor sky IBL & fill lamp from washing out 1P weapons in bunkers!)
+  const targetInterior = zoneType === 'dark_interior'
+    ? 1.0
+    : (zoneType === 'transition_threshold' ? 0.55 : 0.0);
+  player.interiorFactor += (targetInterior - player.interiorFactor) * Math.min(1, rawDt * 6.0);
+  scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.14, player.interiorFactor);
+  weaponFillLight.intensity = THREE.MathUtils.lerp(0.24, 0.05, player.interiorFactor);
+
   // Continuous Hill A1 Bunker -> Dawn lighting blend (Act 4 is full May 7 Dawn — never reset to night at doorway x=113.5!)
   if (currentTheaterId === 'hill_a1') {
     if (player.currentAct === 4 || player.pos.x >= 111.0) {
@@ -3131,6 +3291,49 @@ function animate(now) {
       }
     }
   }
+  if (Array.isArray(worldInfo?.mistSprites)) {
+    for (let i = 0; i < worldInfo.mistSprites.length; i++) {
+      const entry = worldInfo.mistSprites[i];
+      if (!entry) continue;
+      const sprite = entry.isObject3D ? entry : (entry.sprite || entry.mesh);
+      if (!sprite || !sprite.position) continue;
+
+      const ud = sprite.userData || (sprite.userData = {});
+      if (typeof ud.p54MistBaseX !== 'number') {
+        ud.p54MistBaseX = entry.baseX ?? entry.originX ?? sprite.position.x;
+        ud.p54MistBaseY = entry.baseY ?? entry.originY ?? sprite.position.y;
+        ud.p54MistBaseZ = entry.baseZ ?? entry.originZ ?? sprite.position.z;
+        ud.p54MistScaleX = entry.baseScaleX ?? entry.baseScale ?? sprite.scale.x;
+        ud.p54MistScaleY = entry.baseScaleY ?? entry.baseScale ?? sprite.scale.y;
+        ud.p54MistBaseOpacity = entry.baseOpacity ?? sprite.material?.opacity ?? 0.22;
+        ud.p54MistPhase = entry.phase ?? ud.phase ?? (i * 1.37);
+        ud.p54MistSpeed = entry.driftSpeed ?? entry.speed ?? ud.driftSpeed ?? (0.18 + (i % 5) * 0.045);
+        ud.p54MistAmp = entry.driftAmp ?? entry.amp ?? ud.driftAmp ?? (0.55 + (i % 4) * 0.18);
+      }
+
+      const phase = ud.p54MistPhase;
+      const speed = ud.p54MistSpeed;
+      const amp = ud.p54MistAmp;
+      sprite.position.set(
+        ud.p54MistBaseX + Math.sin(t * speed + phase) * amp,
+        ud.p54MistBaseY + Math.sin(t * speed * 0.62 + phase * 0.8) * 0.12,
+        ud.p54MistBaseZ + Math.cos(t * speed * 0.78 + phase * 1.3) * amp * 0.65
+      );
+      const breathe = 0.94 + 0.08 * Math.sin(t * speed * 0.85 + phase);
+      sprite.scale.set(
+        ud.p54MistScaleX * breathe,
+        ud.p54MistScaleY * (0.96 + 0.05 * Math.cos(t * speed + phase)),
+        1
+      );
+      if (sprite.material && typeof sprite.material.opacity === 'number') {
+        sprite.material.opacity = THREE.MathUtils.clamp(
+          ud.p54MistBaseOpacity * (0.86 + 0.14 * Math.sin(t * speed * 0.9 + phase)),
+          0.03,
+          0.65
+        );
+      }
+    }
+  }
   if (worldInfo?.victoryFlagMesh?.geometry?.attributes?.position) {
     const attr = worldInfo.victoryFlagMesh.geometry.attributes.position;
     for (let i = 0; i < attr.count; i++) {
@@ -3140,17 +3343,21 @@ function animate(now) {
     attr.needsUpdate = true;
   }
   if (worldInfo?.rainLines?.geometry?.attributes?.position) {
-    worldInfo.rainLines.position.set(player.pos.x, player.pos.y, player.pos.z);
-    const posArr = worldInfo.rainLines.geometry.attributes.position.array;
-    for (let i = 0; i < posArr.length; i += 6) {
-      posArr[i + 1] -= rawDt * 18.0;
-      posArr[i + 4] -= rawDt * 18.0;
-      if (posArr[i + 1] < -1.0) {
-        posArr[i + 1] += 18.0;
-        posArr[i + 4] += 18.0;
+    const showRain = zoneType !== 'dark_interior' && !(currentTheaterId === 'hill_a1' && (player.currentAct === 4 || player.pos.x >= 111.0));
+    worldInfo.rainLines.visible = showRain;
+    if (showRain) {
+      worldInfo.rainLines.position.set(player.pos.x, player.pos.y, player.pos.z);
+      const posArr = worldInfo.rainLines.geometry.attributes.position.array;
+      for (let i = 0; i < posArr.length; i += 6) {
+        posArr[i + 1] -= rawDt * 18.0;
+        posArr[i + 4] -= rawDt * 18.0;
+        if (posArr[i + 1] < -1.0) {
+          posArr[i + 1] += 18.0;
+          posArr[i + 4] += 18.0;
+        }
       }
+      worldInfo.rainLines.geometry.attributes.position.needsUpdate = true;
     }
-    worldInfo.rainLines.geometry.attributes.position.needsUpdate = true;
   }
 
   // Persistent dark smoke rising from destroyed M8 Armored Car
@@ -3251,18 +3458,46 @@ function animate(now) {
     if (hintTimer <= 0) dom.diegeticHint?.classList.add('hidden');
   }
 
-  // Push GLSL Bodycam Post-Process Uniforms (null-safe for all locked shader uniforms!)
-  const u = postMat.uniforms;
-  if (u.uTime) u.uTime.value = t;
-  if (u.uExposureGain) u.uExposureGain.value = player.exposureGain;
-  if (u.uFlashWhiteout) u.uFlashWhiteout.value = player.flashWhiteout;
-  if (u.uMudSplashBoost) u.uMudSplashBoost.value = player.mudSplashBoost;
-  if (u.uSuppressionBlur) u.uSuppressionBlur.value = player.suppression;
-  if (u.uWoundDesat) u.uWoundDesat.value = player.woundDesat;
-  if (u.uImpactPulse) u.uImpactPulse.value = player.impactPulse;
-  if (u.uVelocityVignette) u.uVelocityVignette.value = player.velocityVignette;
+  // Smoothly update dynamic Bloom Halation Strength & World-Space Ground Mist parameters
+  const dawnDoorwayFactor = currentTheaterId === 'hill_a1'
+    ? (player.currentAct === 4 || player.pos.x >= 111.0
+        ? 1.0
+        : (player.pos.x > 102.0 ? THREE.MathUtils.clamp((player.pos.x - 102.0) / 9.0, 0.0, 1.0) : 0.0))
+    : 0.0;
+  const explosionBloomFactor = THREE.MathUtils.clamp(
+    Math.max(
+      explosionFlashLight.intensity / 45.0,
+      player.flashWhiteout * 1.35,
+      player.blastShake * 0.85
+    ),
+    0.0,
+    1.0
+  );
+  const targetBloomStrength = THREE.MathUtils.lerp(0.54, 0.72, Math.max(dawnDoorwayFactor, explosionBloomFactor));
+  player.bloomStrength += (targetBloomStrength - player.bloomStrength) * Math.min(1, rawDt * 6.0);
 
-  // Two-pass Render: 3D World -> Offscreen Target -> Bodycam Raw Lens GLSL
+  if (currentTheaterId === 'hanoi_1946') {
+    _targetMistColor.setHex(0x232b36);
+  } else {
+    _tmpColorA.setHex(0x243342);
+    _tmpColorB.setHex(0xb8cbd6);
+    _targetMistColor.copy(_tmpColorA).lerp(_tmpColorB, dawnDoorwayFactor);
+  }
+  _currentMistColor.lerp(_targetMistColor, Math.min(1, rawDt * 4.0));
+
+  const targetMistDensity = currentTheaterId === 'hanoi_1946'
+    ? (zoneType === 'dark_interior' ? 0.011 : 0.016)
+    : THREE.MathUtils.lerp(
+        zoneType === 'dark_interior' ? 0.011 : 0.019,
+        zoneType === 'dark_interior' ? 0.013 : 0.017,
+        dawnDoorwayFactor
+      );
+  player.mistDensity += (targetMistDensity - player.mistDensity) * Math.min(1, rawDt * 4.0);
+
+  // ============================================================================
+  // 5-PASS TRUE-BODYCAM MULTI-PASS RENDER PIPELINE (WebGL2 Depth + 0.5x Bloom)
+  // ============================================================================
+  // Pass 1: Render 3D Scene -> Offscreen Color + WebGL2 DepthTexture RT
   if (worldInfo?.skyDomeMesh) {
     worldInfo.skyDomeMesh.position.copy(camera.position);
   }
@@ -3272,6 +3507,44 @@ function animate(now) {
   const sceneTriangles = renderer.info.render.triangles;
   lastSceneDraws = sceneDraws;
   lastSceneTriangles = sceneTriangles;
+
+  // Pass 2: Extract Bright Highlights (rt.texture) -> bloomRT_A (0.5x Half-Res)
+  if (bloomExtractMat.uniforms?.uExposureGain) {
+    bloomExtractMat.uniforms.uExposureGain.value = player.exposureGain;
+  }
+  renderer.setRenderTarget(bloomRT_A);
+  renderer.render(bloomExtractScene, postCam);
+
+  // Pass 3: Horizontal 9-Tap Gaussian Blur (bloomRT_A) -> bloomRT_B (0.5x Half-Res)
+  renderer.setRenderTarget(bloomRT_B);
+  renderer.render(bloomBlurHScene, postCam);
+
+  // Pass 4: Vertical 9-Tap Gaussian Blur (bloomRT_B) -> bloomRT_A (0.5x Half-Res)
+  renderer.setRenderTarget(bloomRT_A);
+  renderer.render(bloomBlurVScene, postCam);
+
+  // Push GLSL Bodycam Post-Process Uniforms (null-safe for all locked + new depth/bloom uniforms!)
+  const u = postMat.uniforms;
+  if (u.uTime) u.uTime.value = t;
+  if (u.uExposureGain) u.uExposureGain.value = player.exposureGain;
+  if (u.uFlashWhiteout) u.uFlashWhiteout.value = player.flashWhiteout;
+  if (u.uMudSplashBoost) u.uMudSplashBoost.value = player.mudSplashBoost;
+  if (u.uSuppressionBlur) u.uSuppressionBlur.value = player.suppression;
+  if (u.uWoundDesat) u.uWoundDesat.value = player.woundDesat;
+  if (u.uImpactPulse) u.uImpactPulse.value = player.impactPulse;
+  if (u.uVelocityVignette) u.uVelocityVignette.value = player.velocityVignette;
+  if (u.uResolution?.value?.set) u.uResolution.value.set(rt.width, rt.height);
+  if (u.uCameraNear) u.uCameraNear.value = camera.near;
+  if (u.uCameraFar) u.uCameraFar.value = camera.far;
+  if (u.uBloomStrength) u.uBloomStrength.value = player.bloomStrength;
+  if (u.uAdsAlpha) u.uAdsAlpha.value = player.adsAlpha;
+  if (u.uMistColor?.value?.copy) u.uMistColor.value.copy(_currentMistColor);
+  if (u.uMistDensity) u.uMistDensity.value = player.mistDensity;
+  if (u.uInvProjection?.value?.copy) u.uInvProjection.value.copy(camera.projectionMatrixInverse);
+  if (u.uCameraMatrixWorld?.value?.copy) u.uCameraMatrixWorld.value.copy(camera.matrixWorld);
+  if (u.uUseWorldMist) u.uUseWorldMist.value = 1.0;
+
+  // Pass 5: Final Bodycam Composite (tScene + tDepth SSAO/16mm DOF/Mist + tBloom Halation + Fisheye + CA + ACES) -> Screen
   renderer.setRenderTarget(null);
   renderer.render(postScene, postCam);
 
