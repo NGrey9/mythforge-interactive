@@ -1,0 +1,17 @@
+{
+  "name": "mythforge-aaa-studio",
+  "displayName": "MythForge AAA Game Studio",
+  "description": "10-specialist AAA Action RPG game development team (Creative, Combat, Narrative, Level, Gameplay C++, AI Boss, Tech Art/Cloud 3D, Audio/UI, QA/Perf, and Zero-Cost Cloud Producer) tailored for Project: Iron Staff.",
+  "version": "1.0.0",
+  "author": {
+    "name": "MythForge Interactive",
+    "url": "https://ngrey9.github.io/mythforge-interactive/"
+  },
+  "homepage": "https://ngrey9.github.io/mythforge-interactive/",
+  "repository": "https://github.com/NGrey9/mythforge-interactive",
+  "suggestedPrompts": [
+    "Khởi động Giai đoạn 1: Họp Game Director, Combat Designer và Narrative Designer để viết Master GDD cho Project: Iron Staff",
+    "Phân công Combat Designer và AI Boss Programmer thiết kế trận Boss Fight 2 giai đoạn đầu tiên kèm bảng Frame Data",
+    "Yêu cầu Technical Artist viết script Blender Python chạy trên Kaggle GPU T4 x2 để dựng và render khối đấu trường Shrine"
+  ]
+}
