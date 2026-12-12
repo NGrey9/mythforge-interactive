@@ -75,9 +75,10 @@ const WORLD_CATALOG := {
 	"hanoi_1946": {
 		"glb_candidates": ["hanoi_1946_v2.glb", "hanoi_1946.glb", "hanoi"],
 		"hdri_candidates": [
-			"night_bridge_2k.exr", "night_bridge_4k.exr",
-			"qwantani_night_puresky_2k.exr", "overcast_soil_puresky_2k.exr",
-			"night_bridge", "hanoi"
+			"dikhololo_night_2k.exr", "dikhololo_night_4k.exr",
+			"moonless_golf_2k.exr", "moonless_golf_4k.exr",
+			"overcast_soil_puresky_2k.exr",
+			"dikhololo", "hanoi"
 		],
 		"theater_id": "hanoi_1946",
 		"act": 1,

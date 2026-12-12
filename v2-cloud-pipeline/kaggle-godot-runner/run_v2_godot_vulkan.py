@@ -95,8 +95,8 @@ VULKAN_PATH = os.environ.get("P54_VULKAN_PATH", "auto")
 
 CORE_HDRI_IDS = [
     "fouriesburg_mountain_cloudy",  # Hill A1 Act 4B Dawn Summit
-    "dikhololo_night",              # Hill A1 Act 1-2 Wet Monsoon Night Trench
-    "night_bridge",                 # Hanoi Dec 19 20:03 Blackout Rain Street
+    "dikhololo_night",              # Hill A1 Act 1-2 Wet Monsoon Night Trench & Hanoi Dec 19 20:03 Blackout (zero modern skyscrapers)
+    "overcast_soil_puresky",        # Alternate overcast dawn/dusk fallback
 ]
 POLYHAVEN_API_BASE = "https://api.polyhaven.com/files"
 USER_AGENT = "Project54-v2-GodotVulkanRunner/2.0"
