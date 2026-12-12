@@ -213,7 +213,7 @@ def main():
     parser.add_argument("--width", type=int, default=960)
     parser.add_argument("--height", type=int, default=540)
     parser.add_argument("--fps", type=int, default=35)
-    parser.add_argument("--quality", type=int, default=84)
+    parser.add_argument("--quality", type=int, default=78)
     parser.add_argument("--cloud-2k", action="store_true", help="Enable 2K Poly Haven + 4096 Shadow Map (for NVIDIA T4/RTX Cloud)")
     args = parser.parse_args()
 

@@ -132,64 +132,92 @@ def _generate_colonial_plaster(size: int = 512) -> Tuple[np.ndarray, np.ndarray,
     return diff_u8, nor_rgba, orm_u8
 
 
+def _height_to_normal_rgba(height_01: np.ndarray, strength: float = 4.5) -> np.ndarray:
+    gx = np.roll(height_01, -1, axis=1) - np.roll(height_01, 1, axis=1)
+    gy = np.roll(height_01, -1, axis=0) - np.roll(height_01, 1, axis=0)
+    nx = -gx * strength
+    ny = -gy * strength
+    nz = np.ones_like(nx)
+    nlen = np.sqrt(nx * nx + ny * ny + nz * nz)
+    return np.stack([
+        ((nx / nlen) * 0.5 + 0.5) * 255.0,
+        ((ny / nlen) * 0.5 + 0.5) * 255.0,
+        ((nz / nlen) * 0.5 + 0.5) * 255.0,
+        np.clip(height_01, 0.0, 1.0) * 255.0,
+    ], axis=-1).astype(np.uint8)
+
+
 def _generate_gunmetal_and_walnut(size: int = 256) -> Dict[str, Tuple[np.ndarray, np.ndarray, np.ndarray]]:
     rng = np.random.default_rng(19540507)
     y = np.linspace(0.0, 1.0, size, dtype=np.float32)[:, None]
     x = np.linspace(0.0, 1.0, size, dtype=np.float32)[None, :]
 
-    # Parkerized weathered 1946/1954 gunmetal steel (authentic matte dark steel, never chrome!)
-    brush = rng.normal(0.0, 0.06, (size, size)).astype(np.float32)
-    brush = np.asarray(Image.fromarray(((np.clip(brush + 0.5, 0, 1)) * 255).astype(np.uint8)).resize((size, size // 4)).resize((size, size)), dtype=np.float32) / 255.0
-    m_diff = np.stack([0.075 + 0.035 * brush, 0.082 + 0.035 * brush, 0.095 + 0.04 * brush], axis=-1)
-    m_nor = np.full((size, size, 4), [128, 128, 255, 140], dtype=np.uint8)
+    # Authentic dark parkerized blued WWII gunmetal steel with subtle brushed normal map!
+    brush = rng.normal(0.0, 0.07, (size, size)).astype(np.float32)
+    brush_s = np.asarray(Image.fromarray(((np.clip(brush + 0.5, 0, 1)) * 255).astype(np.uint8)).resize((size, size // 5)).resize((size, size)), dtype=np.float32) / 255.0
+    scratches = np.clip((rng.uniform(0.0, 1.0, (size, size)).astype(np.float32) - 0.985) * 28.0, 0.0, 1.0)
+    m_h = np.clip(0.5 + (brush_s - 0.5) * 0.35 - scratches * 0.16, 0.12, 0.90)
+    m_diff = np.stack([
+        0.048 + 0.024 * brush_s + 0.036 * scratches,
+        0.052 + 0.024 * brush_s + 0.036 * scratches,
+        0.062 + 0.028 * brush_s + 0.040 * scratches,
+    ], axis=-1)
+    m_nor = _height_to_normal_rgba(m_h, strength=1.65)
     m_orm = np.stack([
-        np.full((size, size), 230, dtype=np.uint8),
-        (np.clip(0.42 + 0.22 * brush, 0.34, 0.68) * 255).astype(np.uint8),
-        np.full((size, size), 195, dtype=np.uint8),
-        np.full((size, size), 55, dtype=np.uint8),
-    ], axis=-1)
-
-    # Dark oiled walnut rifle stock
-    grain = np.sin((y * 28.0 + np.sin(x * 7.0) * 0.7) * math.pi) * 0.5 + 0.5
-    grain = 0.65 * grain + 0.35 * brush
-    w_diff = np.stack([0.22 + 0.14 * grain, 0.12 + 0.08 * grain, 0.065 + 0.04 * grain], axis=-1)
-    w_nor = np.full((size, size, 4), [128, 128, 255, 130], dtype=np.uint8)
-    w_orm = np.stack([
         np.full((size, size), 225, dtype=np.uint8),
-        (np.clip(0.56 + 0.18 * (1.0 - grain), 0.42, 0.78) * 255).astype(np.uint8),
-        np.zeros((size, size), dtype=np.uint8),
-        np.full((size, size), 50, dtype=np.uint8),
+        (np.clip(0.48 + 0.18 * (1.0 - brush_s) - 0.18 * scratches, 0.34, 0.68) * 255).astype(np.uint8),
+        np.full((size, size), 185, dtype=np.uint8),
+        np.full((size, size), 35, dtype=np.uint8),
     ], axis=-1)
 
-    # Khaki / olive weathered cloth uniform
-    weave = ((np.sin(x * size * 1.4) * np.sin(y * size * 1.4)) * 0.5 + 0.5) * 0.14 + brush * 0.18
-    c_diff = np.stack([0.24 + weave * 0.5, 0.25 + weave * 0.5, 0.17 + weave * 0.4], axis=-1)
-    c_nor = np.full((size, size, 4), [128, 128, 255, 128], dtype=np.uint8)
+    # Dark battle-scarred oiled WWII walnut stock (longitudinal grain along barrel axis, ZERO zebra rings!)
+    grain = np.sin((x * 16.0 + np.sin(y * 4.0 + x * 2.5) * 0.75) * math.pi) * 0.5 + 0.5
+    grain = 0.48 * grain + 0.52 * brush_s
+    w_h = np.clip(0.5 + (grain - 0.5) * 0.28 - scratches * 0.14, 0.15, 0.90)
+    w_diff = np.stack([0.20 + 0.085 * grain, 0.105 + 0.048 * grain, 0.055 + 0.026 * grain], axis=-1)
+    w_nor = _height_to_normal_rgba(w_h, strength=1.15)
+    w_orm = np.stack([
+        np.full((size, size), 232, dtype=np.uint8),
+        (np.clip(0.54 + 0.16 * (1.0 - grain), 0.44, 0.74) * 255).astype(np.uint8),
+        np.zeros((size, size), dtype=np.uint8),
+        np.full((size, size), 20, dtype=np.uint8),
+    ], axis=-1)
+
+    # Weathered olive-khaki Viet Minh cotton twill uniform cloth (fine natural weave, zero chunky ribs!)
+    folds = np.sin(x * 5.0 + np.sin(y * 4.0) * 1.1) * 0.5 + 0.5
+    weave = ((np.sin(x * size * 2.2) * np.sin(y * size * 2.2)) * 0.5 + 0.5) * 0.10
+    c_h = np.clip(0.48 + 0.18 * folds + weave + (brush_s - 0.5) * 0.14, 0.15, 0.90)
+    c_diff = np.stack([0.24 + 0.07 * c_h, 0.26 + 0.07 * c_h, 0.17 + 0.05 * c_h], axis=-1)
+    c_nor = _height_to_normal_rgba(c_h, strength=1.25)
     c_orm = np.stack([
-        np.full((size, size), 220, dtype=np.uint8),
-        np.full((size, size), 228, dtype=np.uint8),
+        (np.clip(0.84 + 0.16 * folds, 0.72, 1.0) * 255).astype(np.uint8),
+        np.full((size, size), 236, dtype=np.uint8),
         np.zeros((size, size), dtype=np.uint8),
-        np.full((size, size), 45, dtype=np.uint8),
+        np.full((size, size), 25, dtype=np.uint8),
     ], axis=-1)
 
-    # Weathered 1946 Hanoi Vietnamese/French wooden shophouse shutter/sign
-    s_img = Image.new("RGB", (512, 256), (48, 62, 52))
+    # Weathered 1946 Hanoi accented Vietnamese wooden shophouse sign
+    s_img = Image.new("RGB", (512, 256), (42, 54, 46))
     dr = ImageDraw.Draw(s_img)
     for slat in range(0, 256, 16):
-        dr.rectangle([0, slat, 512, slat + 12], fill=(38 + (slat % 12), 58 + (slat % 10), 46))
-        dr.line([0, slat + 13, 512, slat + 13], fill=(18, 26, 21), width=2)
-    dr.rectangle([20, 26, 492, 230], outline=(165, 148, 108), width=4)
+        dr.rectangle([0, slat, 512, slat + 12], fill=(34 + (slat % 10), 50 + (slat % 9), 40))
+        dr.line([0, slat + 13, 512, slat + 13], fill=(16, 22, 18), width=2)
+    dr.rectangle([20, 24, 492, 232], outline=(158, 140, 102), width=4)
     try:
-        font_lg = ImageFont.truetype("arial.ttf", 40)
-        font_sm = ImageFont.truetype("arial.ttf", 22)
+        font_lg = ImageFont.truetype("segoeui.ttf", 38)
+        font_sm = ImageFont.truetype("segoeui.ttf", 22)
     except Exception:
-        font_lg = ImageFont.load_default()
-        font_sm = ImageFont.load_default()
-    dr.text((54, 72), "HANG DAO - TO LUA", fill=(195, 178, 134), font=font_lg)
-    dr.text((112, 136), "HIEU THUOC BAC - 1946", fill=(168, 152, 114), font=font_sm)
+        try:
+            font_lg = ImageFont.truetype("arial.ttf", 38)
+            font_sm = ImageFont.truetype("arial.ttf", 22)
+        except Exception:
+            font_lg = ImageFont.load_default()
+            font_sm = ImageFont.load_default()
+    dr.text((54, 70), "HÀNG ĐÀO · TƠ LỤA", fill=(198, 180, 132), font=font_lg)
+    dr.text((104, 138), "HIỆU THUỐC BẮC · 1946", fill=(166, 150, 110), font=font_sm)
     s_arr = np.asarray(s_img, dtype=np.uint8)
     s_nor = np.full((256, 512, 4), [128, 128, 255, 135], dtype=np.uint8)
-    s_orm = np.full((256, 512, 4), [220, 212, 0, 50], dtype=np.uint8)
+    s_orm = np.full((256, 512, 4), [220, 215, 0, 40], dtype=np.uint8)
 
     return {
         "gunmetal": ((np.clip(m_diff, 0, 1) * 255).astype(np.uint8), m_nor, m_orm),
@@ -246,12 +274,15 @@ def load_material_library(allow_cloud_2k: bool = False, max_dim: int = 1024) -> 
     # Material aliases for semantic scene roles
     if "brown_mud_03" in lib:
         d, n, o = lib["brown_mud_03"]
-        # Authentic wet Dien Bien Phu dark brown-red laterite mud (zero oversaturated orange!)
+        # Authentic dark wet earthy Dien Bien Phu mud (zero raw-meat orange saturation!)
         clay = d.astype(np.float32)
-        clay[:, :, 0] = np.clip(clay[:, :, 0] * 0.88 + 4.0, 0, 255)
-        clay[:, :, 1] = np.clip(clay[:, :, 1] * 0.72, 0, 255)
-        clay[:, :, 2] = np.clip(clay[:, :, 2] * 0.60, 0, 255)
-        lib["red_clay_trench"] = (clay.astype(np.uint8), n, o)
+        clay[:, :, 0] = np.clip(clay[:, :, 0] * 0.66, 0, 255)
+        clay[:, :, 1] = np.clip(clay[:, :, 1] * 0.56, 0, 255)
+        clay[:, :, 2] = np.clip(clay[:, :, 2] * 0.48, 0, 255)
+        # Keep mud matte-damp (roughness >= 0.42) so it never looks like glossy lava!
+        o_mud = o.copy()
+        o_mud[:, :, 1] = np.maximum(o_mud[:, :, 1], 115)
+        lib["red_clay_trench"] = (clay.astype(np.uint8), n, o_mud)
     if "brick_wall_04" in lib:
         d, n, o = lib["brick_wall_04"]
         # Soot-darkened humid underground bunker brick

@@ -21,6 +21,7 @@ from pbr_assets import load_material_library
 from scene_builder import (
     MeshBatch,
     TheaterScene,
+    build_combat_fx_meshes,
     build_first_person_weapon_batches,
     build_soldier_mesh,
 )
@@ -187,7 +188,9 @@ vec2 parallaxOcclusionMap(vec2 uv, vec3 view_ts, float scale) {
 
 void main() {
     vec3 N = normalize(v_world_nor);
-    vec3 T = normalize(v_world_tan - dot(v_world_tan, N) * N);
+    vec3 T_raw = v_world_tan - dot(v_world_tan, N) * N;
+    float T_len = length(T_raw);
+    vec3 T = (T_len > 1e-4) ? (T_raw / T_len) : normalize(cross(N, abs(N.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     vec3 B = cross(N, T);
     mat3 TBN = mat3(T, B, N);
 
@@ -203,7 +206,7 @@ void main() {
 
     vec4 nor_h = texture(u_tex_nor_h, uv);
     vec3 n_ts = nor_h.rgb * 2.0 - 1.0;
-    n_ts.xy *= 1.25;
+    n_ts.xy *= 0.85;
     vec3 world_n = normalize(TBN * normalize(n_ts));
 
     vec4 orm = texture(u_tex_orm_w, uv);
@@ -212,12 +215,17 @@ void main() {
     float metal = orm.b;
     float wet_mask = clamp(orm.a * (0.45 + 0.75 * u_rain_wetness), 0.0, 1.0);
 
-    // Rain / mud puddle physics: horizontal upward troughs pool mirror-smooth wet mud!
+    // Rain / mud puddle physics: ZERO sparkling when dry (u_rain_wetness < 0.05) + Toksvig distance roughness AA!
     float up_facing = smoothstep(0.55, 0.92, N.y);
-    float puddle = wet_mask * up_facing * (0.35 + 0.65 * u_rain_wetness);
-    alb *= mix(1.0, 0.62, puddle); // Wet darkening (physical water porosity)
-    rough = mix(rough, 0.14, puddle);
-    world_n = normalize(mix(world_n, N, puddle * 0.72)); // Calm puddle water flattens micro-normals
+    float puddle_dist_fade = clamp(1.0 - dist / 14.5, 0.0, 1.0);
+    float puddle = (u_rain_wetness > 0.05) ? (wet_mask * up_facing * (0.25 + 0.75 * u_rain_wetness) * puddle_dist_fade) : 0.0;
+    alb *= mix(1.0, 0.66, puddle);
+    rough = mix(rough, 0.32, puddle);
+    // Distance specular anti-aliasing eliminates 100% of sub-pixel fireflies on distant hillsides & bricks!
+    if (u_is_viewmodel < 0.5) {
+        rough = mix(rough, max(rough, 0.76), smoothstep(4.5, 13.5, dist));
+    }
+    world_n = normalize(mix(world_n, N, puddle * 0.88));
 
     // Viewmodel depth encoded negative or tagged via emissive alpha if needed
     float lin_depth = max(0.05, -v_view_pos.z);
@@ -289,7 +297,7 @@ const vec2 POISSON16[16] = vec2[16](
 );
 
 float samplePCSSShadow(vec3 world_pos, vec3 N, vec2 frag_px) {
-    vec4 ls = u_light_vp * vec4(world_pos + N * 0.055, 1.0);
+    vec4 ls = u_light_vp * vec4(world_pos + N * 0.012, 1.0);
     vec3 proj = ls.xyz / ls.w * 0.5 + 0.5;
     if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.998)
         return 1.0;
@@ -305,7 +313,7 @@ float samplePCSSShadow(vec3 world_pos, vec3 N, vec2 frag_px) {
     for (int i = 0; i < 8; ++i) {
         vec2 off = rot * POISSON16[i * 2] * texel * 5.0;
         float sd = texture(u_shadow_map, proj.xy + off).r;
-        if (sd < proj.z - 0.0012) {
+        if (sd < proj.z - 0.0010) {
             blocker_sum += sd;
             blocker_cnt += 1.0;
         }
@@ -315,7 +323,7 @@ float samplePCSSShadow(vec3 world_pos, vec3 N, vec2 frag_px) {
     float penumbra = clamp((proj.z - avg_blocker) * 42.0, 1.2, 8.5);
 
     float lit = 0.0;
-    float bias = max(0.0008, 0.0022 * (1.0 - dot(N, u_sun_dir)));
+    float bias = max(0.0006, 0.0018 * (1.0 - max(dot(N, u_sun_dir), 0.0)));
     for (int i = 0; i < 16; ++i) {
         vec2 off = rot * POISSON16[i] * texel * penumbra;
         float sd = texture(u_shadow_map, proj.xy + off).r;
@@ -349,27 +357,31 @@ float computeGTAO(vec2 uv, vec3 world_pos, vec3 world_n, float depth, vec2 frag_
     return clamp(1.0 - (occ / 12.0) * 1.95, 0.14, 1.0);
 }
 
-// Cook-Torrance GGX BRDF
+// Cook-Torrance GGX BRDF (NaN-safe for backlit grazing sun angles!)
 vec3 evalPBR(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 alb, float rough, float metal) {
     float NdotL = max(dot(N, L), 0.0);
     if (NdotL <= 0.0) return vec3(0.0);
-    vec3 H = normalize(V + L);
-    float NdotV = max(dot(N, V), 0.001);
+    vec3 H_raw = V + L;
+    float H_len = length(H_raw);
+    vec3 H = (H_len > 1e-4) ? (H_raw / H_len) : N;
+    float NdotV = max(dot(N, V), 0.02);
     float NdotH = max(dot(N, H), 0.0);
     float HdotV = max(dot(H, V), 0.0);
 
     vec3 F0 = mix(vec3(0.04), alb, metal);
     vec3 F = F0 + (1.0 - F0) * pow(clamp(1.0 - HdotV, 0.0, 1.0), 5.0);
-    float a = rough * rough;
+    float a = max(rough * rough, 0.04);
     float a2 = a * a;
     float denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
-    float D = a2 / max(PI * denom * denom, 1e-5);
+    float D = a2 / max(PI * denom * denom, 1e-4);
     float k = (rough + 1.0) * (rough + 1.0) / 8.0;
     float G = (NdotV / (NdotV * (1.0 - k) + k)) * (NdotL / (NdotL * (1.0 - k) + k));
 
-    vec3 spec = min((D * G * F) / max(4.0 * NdotV * NdotL, 1e-4), vec3(2.6));
+    vec3 spec = min((D * G * F) / max(4.0 * NdotV * NdotL, 0.04), vec3(1.8));
     vec3 kD = (vec3(1.0) - F) * (1.0 - metal);
-    return (kD * alb / PI + spec) * radiance * NdotL;
+    float term_fade = smoothstep(0.0, 0.16, NdotL);
+    vec3 spec_lit = min(spec * radiance * term_fade, vec3(1.4));
+    return (kD * alb / PI * radiance + spec_lit) * NdotL;
 }
 
 // Periodic 2D fBm clouds for realistic overcast 1946/1954 sky
@@ -402,9 +414,9 @@ vec3 evalSky(vec3 dir) {
     vec2 cuv = dir.xz / max(dir.y + 0.22, 0.22) * 0.9 + vec2(u_time * 0.008, 0.0);
     float cl = fbm(cuv);
     base *= mix(0.84, 1.18, smoothstep(0.28, 0.78, cl));
-    // Soft misty atmospheric scattering halo (silky documentary glow, zero hard white sun blob!)
+    // Soft overcast misty dawn scattering (silky documentary glow, zero clipped white sun disc!)
     float sdot = max(dot(normalize(dir), normalize(u_sun_dir)), 0.0);
-    base += u_sun_color * (0.24 * pow(sdot, 4.0) + 0.42 * pow(sdot, 14.0));
+    base += u_sun_color * (0.10 * pow(sdot, 2.5) + 0.08 * pow(sdot, 6.0));
     return base;
 }
 
@@ -467,11 +479,11 @@ void main() {
     float indoor_att = mix(0.28, 1.0, shadow);
     vec3 ambient = amb_sky * alb * gtao * indoor_att;
 
-    // Subtle rim specular & warm fill on blued steel/walnut weapon so stock & sleeve show crisp texture even in bunker
+    // Subtle rim specular & warm fill on blued steel/walnut weapon so stock & sleeve read crisply even in night blackout
     if (is_vm) {
-        float fres = pow(1.0 - max(dot(N, V), 0.0), 3.5);
-        ambient += alb * 0.24 * (0.5 + 0.5 * max(N.y, 0.0));
-        ambient += u_sky_horizon * fres * (0.06 + 0.24 * metal) * mix(0.32, 1.0, shadow);
+        float fres = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+        ambient += alb * 0.36 * (0.45 + 0.55 * max(N.y, 0.0));
+        ambient += (u_sky_horizon + vec3(0.18, 0.16, 0.14)) * fres * (0.08 + 0.28 * metal) * mix(0.45, 1.0, shadow);
     }
 
     frag_hdr = vec4(ambient + Lo + emissive, gtao);
@@ -838,6 +850,32 @@ void main() {
     col = mix(col, vec3(luma), desat);
     col *= vec3(0.985, 0.995, 1.005);
 
+    // Clean Anti-Aliased Slanted Screen-Space Monsoon Rain Streaks (APPLIED AFTER CA — ZERO RGB RAINBOW STRIPES!)
+    if (u_rain > 0.08) {
+        float streak_total = 0.0;
+        for (int layer = 0; layer < 2; ++layer) {
+            float fl = float(layer);
+            float scale_x = mix(42.0, 74.0, fl) * u_aspect;
+            float scale_y = mix(6.5, 11.0, fl);
+            float speed = mix(7.5, 11.5, fl);
+            vec2 sp = vec2(wuv.x + wuv.y * 0.14, wuv.y);
+            vec2 grid = vec2(sp.x * scale_x, sp.y * scale_y + u_time * speed);
+            vec2 cell = floor(grid);
+            vec2 f = fract(grid);
+            float h = hash12(cell + vec2(fl * 41.3, 19.7));
+            if (h > mix(0.84, 0.88, fl)) {
+                float cx = 0.25 + 0.50 * fract(h * 37.1);
+                float dx = abs(f.x - cx);
+                float line = smoothstep(0.065, 0.010, dx);
+                float vfade = smoothstep(0.0, 0.28, f.y) * smoothstep(1.0, 0.22, f.y);
+                streak_total += line * vfade * mix(0.11, 0.065, fl);
+            }
+        }
+        // Keep central sightline cleaner while framing rain streaks naturally across atmospheric scene
+        float center_relief = mix(0.45, 1.0, smoothstep(0.12, 0.65, r));
+        col += vec3(0.76, 0.81, 0.88) * streak_total * u_rain * center_relief;
+    }
+
     // Dynamic red-clay mud splatter on outer lens rim after blasts
     if (u_mud_splash > 0.02 && r > 0.42) {
         float mh = hash12(floor(wuv * 28.0));
@@ -900,9 +938,12 @@ class CloudBodycamRenderer:
         self._upload_materials(allow_cloud_2k=cloud_high_res, max_dim=2048 if cloud_high_res else 1024)
 
         self._scene_vaos: List[Tuple[MeshBatch, moderngl.VertexArray, moderngl.VertexArray]] = []
+        self._breach_vao = None
+        self._flag_vao = None
+        self._m8_vao = None
         self._soldier_vaos: Dict[str, Tuple[MeshBatch, moderngl.VertexArray, moderngl.VertexArray]] = {}
         self._weapon_vaos: Dict[str, List[Tuple[MeshBatch, moderngl.VertexArray]]] = {}
-        self._muzzle_vao = None
+        self._fx_vaos: Dict[str, Tuple[MeshBatch, moderngl.VertexArray]] = {}
         self._build_shared_dynamic_meshes()
 
         # Sluggish Auto-Exposure persistent camera state
@@ -1026,19 +1067,39 @@ class CloudBodycamRenderer:
             batches = build_first_person_weapon_batches(wid)
             self._weapon_vaos[wid] = [(b, self._make_vaos(b)[0]) for b in batches]
 
+        for fx_name, b_fx in build_combat_fx_meshes().items():
+            self._fx_vaos[fx_name] = (b_fx, self._make_vaos(b_fx)[0])
+
     def load_scene(self, scene: TheaterScene):
         for _, vg, vs in self._scene_vaos:
             vg.release()
             vs.release()
         self._scene_vaos.clear()
+        for attr in ("_breach_vao", "_flag_vao", "_m8_vao"):
+            old = getattr(self, attr, None)
+            if old:
+                old[1].release()
+                old[2].release()
+                setattr(self, attr, None)
 
         for batch in scene.batches.values():
             vg, vs = self._make_vaos(batch)
             self._scene_vaos.append((batch, vg, vs))
 
-        # Initialize exposure near theater target EV so first frame isn't blank
+        if scene.breach_wall_batch is not None:
+            vg, vs = self._make_vaos(scene.breach_wall_batch)
+            self._breach_vao = (scene.breach_wall_batch, vg, vs)
+        if scene.flag_batch is not None:
+            vg, vs = self._make_vaos(scene.flag_batch)
+            self._flag_vao = (scene.flag_batch, vg, vs)
+        if scene.m8_batch is not None:
+            vg, vs = self._make_vaos(scene.m8_batch)
+            self._m8_vao = (scene.m8_batch, vg, vs)
+
+        # Initialize exposure near theater target EV, strictly respecting scene.max_exposure!
         self.current_ev = scene.target_ev100
-        self.current_exposure = max(0.35, min(2.6, 2.0 ** (-0.35 * scene.target_ev100)))
+        max_exp = float(getattr(scene, "max_exposure", 2.15))
+        self.current_exposure = max(0.35, min(max_exp, 2.0 ** (-0.35 * scene.target_ev100)))
 
     def _bind_material(self, mat_name: str):
         t_d, t_n, t_o = self.materials.get(mat_name, self._fallback_mat)
@@ -1063,6 +1124,7 @@ class CloudBodycamRenderer:
         sim_time: float,
         muzzle_flash_alpha: float = 0.0,
         tracer_lights: Optional[List[Tuple[np.ndarray, np.ndarray, float]]] = None,
+        dynamic_state: Optional[dict] = None,
     ) -> np.ndarray:
         """Executes the full 6-Pass Server-Side OpenGL Deferred SSGI + Volumetric Bodycam pipeline."""
         self.frame_index += 1
@@ -1139,17 +1201,83 @@ class CloudBodycamRenderer:
             self.prog_gbuf["u_emissive"].value = batch.emissive
             vao_g.render()
 
-        # Render Dynamic Soldiers into G-Buffer
+        # Render Dynamic Scene Props (Breachable Brick Wall, Victory Flag, M8 Armored Car)
+        dstate = dynamic_state or {}
+        if self._breach_vao is not None and not dstate.get("wall_breached", False):
+            b_bw, vg_bw, _ = self._breach_vao
+            self._bind_material(b_bw.material)
+            self.prog_gbuf["u_pom_scale"].value = float(b_bw.pom_scale)
+            self.prog_gbuf["u_emissive"].value = (0.0, 0.0, 0.0)
+            self.prog_gbuf["u_model"].write(ident.T.tobytes())
+            vg_bw.render()
+
+        if self._flag_vao is not None and scene.flag_pos is not None:
+            b_fl, vg_fl, _ = self._flag_vao
+            self._bind_material(b_fl.material)
+            self.prog_gbuf["u_pom_scale"].value = 0.01
+            self.prog_gbuf["u_emissive"].value = b_fl.emissive
+            flag_y = float(scene.flag_pos[1]) + float(dstate.get("flag_raise_alpha", 0.0)) * 2.95
+            wave_yaw = math.sin(sim_time * 3.8) * 0.14
+            fm = _mat4_trs(np.array([scene.flag_pos[0], flag_y, scene.flag_pos[2]], dtype=np.float32), yaw=wave_yaw)
+            self.prog_gbuf["u_model"].write(fm.T.tobytes())
+            vg_fl.render()
+
+        if self._m8_vao is not None and scene.m8_pos is not None:
+            b_m8, vg_m8, _ = self._m8_vao
+            self._bind_material(b_m8.material)
+            self.prog_gbuf["u_pom_scale"].value = 0.015
+            m8_dead = bool(dstate.get("m8_destroyed", False))
+            self.prog_gbuf["u_emissive"].value = (1.8, 0.45, 0.08) if m8_dead else (0.0, 0.0, 0.0)
+            m8_m = _mat4_trs(scene.m8_pos, roll=0.06 if m8_dead else 0.0)
+            self.prog_gbuf["u_model"].write(m8_m.T.tobytes())
+            vg_m8.render()
+
+        # Render Dynamic Soldiers into G-Buffer (with tactical crouch/suppression duck & ragdoll collapse!)
         for s in scene.soldiers:
             b_sol, vao_g, _ = self._soldier_vaos[s.faction]
             self._bind_material(b_sol.material)
             self.prog_gbuf["u_pom_scale"].value = 0.015
-            self.prog_gbuf["u_emissive"].value = (1.2, 0.85, 0.35) if s.muzzle_flash > 0.1 else (0.0, 0.0, 0.0)
-            pitch_fall = -1.48 if not s.alive else s.hit_flinch * 0.25
-            y_off = 0.14 if not s.alive else 0.0
-            sm = _mat4_trs(s.pos + np.array([0.0, y_off, 0.0], dtype=np.float32), yaw=s.yaw, pitch=pitch_fall)
+            self.prog_gbuf["u_emissive"].value = (1.6, 1.0, 0.35) if s.muzzle_flash > 0.1 else (0.0, 0.0, 0.0)
+            pitch_fall = -1.48 if not s.alive else (s.hit_flinch * 0.25 + (0.22 if s.suppression > 45.0 else 0.0))
+            duck_drop = -0.34 if (s.alive and s.suppression > 45.0) else (-0.16 * s.crouch if s.alive else 0.14)
+            sm = _mat4_trs(s.pos + np.array([0.0, duck_drop, 0.0], dtype=np.float32), yaw=s.yaw, pitch=pitch_fall)
             self.prog_gbuf["u_model"].write(sm.T.tobytes())
             vao_g.render()
+            if s.alive and s.muzzle_flash > 0.15 and "muzzle_flash" in self._fx_vaos:
+                b_mf, vg_mf = self._fx_vaos["muzzle_flash"]
+                self._bind_material(b_mf.material)
+                self.prog_gbuf["u_pom_scale"].value = 0.0
+                self.prog_gbuf["u_emissive"].value = tuple(c * s.muzzle_flash for c in b_mf.emissive)
+                mpos = s.pos + np.array([math.sin(s.yaw) * 0.85, 1.15 + duck_drop, math.cos(s.yaw) * 0.85], dtype=np.float32)
+                self.prog_gbuf["u_model"].write(_mat4_trs(mpos, yaw=s.yaw, scale=0.85).T.tobytes())
+                vg_mf.render()
+
+        # Render Dynamic 3D Combat VFX (Tracers, Thrown Grenades, Explosion Fireballs, Smoke Plumes, 3D Rain!)
+        for tr in dstate.get("tracers", []):
+            b_t, vg_t = self._fx_vaos["tracer"]
+            self._bind_material(b_t.material)
+            self.prog_gbuf["u_pom_scale"].value = 0.0
+            self.prog_gbuf["u_emissive"].value = b_t.emissive
+            self.prog_gbuf["u_model"].write(_mat4_trs(tr["pos"], yaw=tr["yaw"], pitch=tr["pitch"], scale=tr.get("scale", 1.0)).T.tobytes())
+            vg_t.render()
+
+        for gr in dstate.get("grenades", []):
+            b_g, vg_g = self._fx_vaos["grenade"]
+            self._bind_material(b_g.material)
+            self.prog_gbuf["u_pom_scale"].value = 0.0
+            self.prog_gbuf["u_emissive"].value = (1.8, 0.35, 0.10) if gr.get("enemy", False) else (0.1, 0.1, 0.1)
+            self.prog_gbuf["u_model"].write(_mat4_trs(gr["pos"], yaw=sim_time * 6.0, pitch=sim_time * 5.0).T.tobytes())
+            vg_g.render()
+
+        for bl in dstate.get("blasts", []):
+            key = "fireball" if bl.get("is_fire", True) else "smoke"
+            b_b, vg_b = self._fx_vaos[key]
+            self._bind_material(b_b.material)
+            self.prog_gbuf["u_pom_scale"].value = 0.0
+            a = float(bl.get("alpha", 1.0))
+            self.prog_gbuf["u_emissive"].value = tuple(c * a for c in b_b.emissive) if key == "fireball" else (0.0, 0.0, 0.0)
+            self.prog_gbuf["u_model"].write(_mat4_trs(bl["pos"], yaw=bl.get("rot", 0.0), scale=float(bl.get("scale", 1.0))).T.tobytes())
+            vg_b.render()
 
         # Render 1P Weapon + Cuffed Forearm cleanly via NDC depth packing (ZERO second clear!)
         self.prog_gbuf["u_is_viewmodel"].value = 1.0
@@ -1157,11 +1285,9 @@ class CloudBodycamRenderer:
         vm_proj = _mat4_perspective(math.radians(64.0 - ads_alpha * 14.0), aspect, 0.04, 8.0)
         self.prog_gbuf["u_proj"].write(vm_proj.T.tobytes())
 
-        # Hipfire right-chest mount blends cleanly to centered iron-sight ADS!
         hip_x = 0.17 * (1.0 - ads_alpha)
-        hip_y = -0.145 * (1.0 - ads_alpha) - 0.048 * ads_alpha
-        hip_z = -0.34 + ads_alpha * 0.08
-        # Inject native C++20 6-DOF Spring Recoil & Free-Aim Deadzone offsets!
+        hip_y = -0.145 * (1.0 - ads_alpha) - 0.036 * ads_alpha
+        hip_z = -0.38 + ads_alpha * 0.08
         rx_cm, ry_cm, rz_cm = weapon_offset_cm
         rp_deg, ry_deg, rr_deg = weapon_rot_deg
         fa_yaw, fa_pitch = free_aim_deg
@@ -1183,6 +1309,16 @@ class CloudBodycamRenderer:
             self.prog_gbuf["u_pom_scale"].value = 0.008
             self.prog_gbuf["u_emissive"].value = (0.0, 0.0, 0.0)
             vao_w.render()
+
+        # 1P Muzzle Flash Starburst at barrel tip when firing!
+        if muzzle_flash_alpha > 0.12 and weapon_id != "bom_ba_cang" and "muzzle_flash" in self._fx_vaos:
+            b_mf, vg_mf = self._fx_vaos["muzzle_flash"]
+            self._bind_material(b_mf.material)
+            self.prog_gbuf["u_pom_scale"].value = 0.0
+            self.prog_gbuf["u_emissive"].value = tuple(c * muzzle_flash_alpha for c in b_mf.emissive)
+            mf_local = vm_local @ _mat4_trs(np.array([0.0, 0.015, -0.82], dtype=np.float32), roll=sim_time * 31.0, scale=0.75 + 0.55 * muzzle_flash_alpha)
+            self.prog_gbuf["u_model"].write((inv_view @ mf_local).astype(np.float32).T.tobytes())
+            vg_mf.render()
 
         # =====================================================================
         # PASS 3A: DEFERRED DIRECT PBR + 16-TAP PCSS SHADOWS + GTAO + SKY
@@ -1316,7 +1452,8 @@ class CloudBodycamRenderer:
             # Center-weighted documentary metering
             lum = np.clip(0.2126 * raw_exp[3:13, 3:13, 0] + 0.7152 * raw_exp[3:13, 3:13, 1] + 0.0722 * raw_exp[3:13, 3:13, 2], 0.02, 16.0)
             avg_lum = float(np.exp(np.mean(np.log(lum.astype(np.float32)))))
-            target_exp = float(np.clip(0.42 / max(avg_lum, 0.06), 0.32, 2.85))
+            max_exp = float(getattr(scene, "max_exposure", 2.15))
+            target_exp = float(np.clip(0.40 / max(avg_lum, 0.06), 0.32, max_exp))
             speed = 1.8 if target_exp < self.current_exposure else 0.9
             alpha = 1.0 - math.exp(-speed * max(dt_sec * 3.0, 0.016))
             self.current_exposure += (target_exp - self.current_exposure) * alpha

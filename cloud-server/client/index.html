@@ -3,14 +3,15 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Project: 54 — Cloud GPU Streamed Bodycam FPS (Zero-WebGL Thin Client)</title>
+<title>Project: 54 — 1946–1954 Bodycam Tactical FPS (Cloud GPU Stream · Zero-WebGL)</title>
 <style>
   :root {
     --bg: #070809;
-    --panel: rgba(12, 14, 16, 0.72);
+    --panel: rgba(10, 12, 14, 0.76);
     --border: rgba(255, 255, 255, 0.14);
     --amber: #e2b857;
     --danger: #d94c3d;
+    --ok: #78e0a3;
     --text: #ece9df;
     --muted: #a9a79d;
   }
@@ -20,144 +21,316 @@
     background: var(--bg); color: var(--text);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   }
-  #stage {
-    position: fixed; inset: 0; width: 100vw; height: 100vh;
-    display: flex; align-items: center; justify-content: center;
-    background: #050607;
+  #stage { position: fixed; inset: 0; background: #050607; }
+  #video-canvas { width: 100%; height: 100%; object-fit: cover; cursor: crosshair; display: block; }
+
+  /* Subtle diegetic damage border flash (no arcade red splatter!) */
+  #damage-rim {
+    position: fixed; inset: 0; pointer-events: none; z-index: 8;
+    box-shadow: inset 0 0 110px rgba(175, 24, 18, 0);
+    transition: box-shadow 0.08s linear;
   }
-  #video-canvas {
-    width: 100%; height: 100%; object-fit: cover;
-    cursor: crosshair; display: block;
+
+  /* Minimal tactical hit confirm micro-tick (subtle, off in F9) */
+  #hit-tick {
+    position: fixed; left: 50%; top: 50%; width: 18px; height: 18px;
+    transform: translate(-50%, -50%); pointer-events: none; z-index: 12;
+    opacity: 0; transition: opacity 0.09s ease-out;
   }
-  /* Single-row floating thin-client control bar (press F9 for 100% Zero-HUD!) */
+  #hit-tick::before, #hit-tick::after {
+    content: ""; position: absolute; left: 8px; top: 0; width: 2px; height: 18px;
+    background: rgba(255, 244, 210, 0.9);
+  }
+  #hit-tick::before { transform: rotate(45deg); }
+  #hit-tick::after { transform: rotate(-45deg); }
+  #hit-tick.lethal::before, #hit-tick.lethal::after { background: #ff5844; }
+
+  /* Top Control Bar (Compact single row — zero clipping at 1280px!) */
   .top-bar {
-    position: fixed; top: 8px; left: 10px; right: 10px; z-index: 20;
+    position: fixed; top: 8px; left: 8px; right: 8px; z-index: 20;
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     pointer-events: none;
   }
   .bar-group {
-    display: flex; align-items: center; gap: 5px; flex-wrap: nowrap;
+    display: flex; align-items: center; gap: 4px; flex-wrap: nowrap;
     background: var(--panel); border: 1px solid var(--border);
-    border-radius: 999px; padding: 4px 8px; pointer-events: auto;
+    border-radius: 999px; padding: 3px 7px; pointer-events: auto;
   }
   .brand {
     font-weight: 800; font-size: 11px; letter-spacing: 0.06em;
     color: #111; background: var(--amber); padding: 3px 8px; border-radius: 999px; white-space: nowrap;
   }
   .badge-cloud {
-    font-size: 10.5px; font-weight: 700; color: #8ef2b1;
-    border: 1px solid rgba(142,242,177,0.35); background: rgba(16,44,28,0.65);
+    font-size: 10px; font-weight: 700; color: var(--ok);
+    border: 1px solid rgba(120,224,163,0.35); background: rgba(14,38,24,0.72);
     padding: 2px 7px; border-radius: 999px; white-space: nowrap;
   }
   button.pill {
     background: rgba(255,255,255,0.06); color: var(--text);
     border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
-    padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+    padding: 3px 8px; font-size: 10.5px; font-weight: 600; cursor: pointer;
     white-space: nowrap; transition: background 0.14s, border-color 0.14s;
   }
-  button.pill:hover { background: rgba(255,255,255,0.16); }
-  button.pill.active { background: rgba(226,184,87,0.28); border-color: var(--amber); color: #fff4d1; }
+  button.pill:hover { background: rgba(255,255,255,0.18); }
+  button.pill.active { background: rgba(226,184,87,0.30); border-color: var(--amber); color: #fff4d1; }
   button.pill.primary { background: var(--amber); color: #111; border-color: var(--amber); font-weight: 800; }
-  button.pill.danger { background: rgba(217,76,61,0.82); color: #fff; border-color: rgba(255,140,120,0.45); }
+  button.pill.danger { background: rgba(217,76,61,0.85); color: #fff; border-color: rgba(255,140,120,0.45); }
 
-  /* Subtle bottom diegetic telemetry & historical callout subtitle (strictly above bottom bars!) */
+  /* Objective Tracker Pill (top-right under toolbar) */
+  .obj-box {
+    position: fixed; top: 44px; right: 10px; z-index: 16; max-width: 390px;
+    background: rgba(8, 10, 12, 0.78); border-left: 3px solid var(--amber);
+    border-radius: 6px; padding: 6px 11px; pointer-events: none;
+  }
+  .obj-title { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--amber); }
+  .obj-desc { font-size: 12px; color: #f4f1e8; margin-top: 2px; line-height: 1.3; }
+
+  /* Center Contextual Interact Prompt ([F] Breach / Plant Flag / [B] TNT) */
+  #interact-prompt {
+    position: fixed; bottom: 118px; left: 50%; transform: translateX(-50%); z-index: 18;
+    background: rgba(14, 16, 18, 0.90); border: 1px solid var(--amber);
+    color: #fff3cb; padding: 7px 16px; border-radius: 8px;
+    font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em;
+    display: none; cursor: pointer; white-space: nowrap;
+  }
+
+  /* Incoming Enemy Grenade Danger Banner */
+  #grenade-warn {
+    position: fixed; top: 96px; left: 50%; transform: translateX(-50%); z-index: 22;
+    background: rgba(175, 28, 20, 0.90); border: 1px solid #ffb3a7;
+    color: #fff; padding: 6px 15px; border-radius: 999px;
+    font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+    display: none; pointer-events: none;
+    animation: pulseWarn 0.45s ease-in-out infinite alternate;
+  }
+  @keyframes pulseWarn {
+    from { opacity: 0.72; transform: translateX(-50%) scale(0.98); }
+    to   { opacity: 1.00; transform: translateX(-50%) scale(1.03); }
+  }
+
+  /* Compact Weapon Slot Strip (bottom-right, right above diegetic status) */
+  .weapon-slots {
+    position: fixed; bottom: 36px; right: 10px; z-index: 16;
+    display: flex; gap: 4px; pointer-events: auto;
+  }
+  .wslot {
+    background: rgba(10, 12, 14, 0.74); border: 1px solid rgba(255,255,255,0.14);
+    color: #c8c5ba; border-radius: 6px; padding: 2px 7px;
+    font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .wslot:hover { background: rgba(255,255,255,0.15); }
+  .wslot.active { background: rgba(226,184,87,0.32); border-color: var(--amber); color: #fff4d1; }
+
+  /* Bottom Callout Subtitle (strictly above bottom status/telemetry bars!) */
   .callout-box {
-    position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%); z-index: 15;
-    background: rgba(8, 10, 11, 0.78); border: 1px solid rgba(226,184,87,0.38);
-    border-radius: 10px; padding: 6px 15px; text-align: center; max-width: 600px;
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 15;
+    background: rgba(8, 10, 11, 0.80); border: 1px solid rgba(226,184,87,0.35);
+    border-radius: 8px; padding: 5px 14px; text-align: center; max-width: min(560px, 76vw);
     pointer-events: none;
   }
-  .callout-speaker { font-size: 10.5px; font-weight: 800; letter-spacing: 0.09em; color: var(--amber); }
-  .callout-text { font-size: 13.5px; font-weight: 500; margin-top: 2px; color: #f6f4ec; }
+  .callout-speaker { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--amber); }
+  .callout-text { font-size: 12px; font-weight: 500; margin-top: 1px; color: #f6f4ec; }
 
   .telemetry-bar {
     position: fixed; bottom: 8px; left: 10px; z-index: 15;
-    background: rgba(8,10,12,0.72); border: 1px solid var(--border);
-    border-radius: 8px; padding: 4px 9px; font-family: Consolas, monospace;
-    font-size: 11px; color: #c7c9c2; pointer-events: none;
+    background: rgba(8,10,12,0.74); border: 1px solid var(--border);
+    border-radius: 7px; padding: 4px 8px; font-family: Consolas, monospace;
+    font-size: 10px; color: #c7c9c2; pointer-events: none; white-space: nowrap;
   }
   .diegetic-status {
     position: fixed; bottom: 8px; right: 10px; z-index: 15;
-    background: rgba(8,10,12,0.72); border: 1px solid var(--border);
-    border-radius: 8px; padding: 5px 11px; font-size: 11.5px; color: #e5e3da;
-    pointer-events: none;
+    background: rgba(8,10,12,0.74); border: 1px solid var(--border);
+    border-radius: 7px; padding: 4px 9px; font-size: 10.5px; color: #e8e6dd;
+    pointer-events: none; white-space: nowrap;
   }
-  .bleed-warn { color: #ff8c7a; font-weight: 700; }
+  .bleed-warn { color: #ff7f6e; font-weight: 800; }
+  .action-tag { color: var(--amber); font-weight: 800; }
 
+  /* Responsive layout for Google Colab sandboxed iframes (860px - 1240px) — ZERO HUD overlap! */
+  @media (max-width: 1240px) {
+    .top-bar { flex-wrap: wrap; gap: 4px; }
+    .badge-cloud { display: none; }
+    button.pill { padding: 2px 6px; font-size: 10px; }
+    .telemetry-bar { font-size: 9.5px; max-width: 44vw; overflow: hidden; text-overflow: ellipsis; }
+    .diegetic-status { font-size: 10px; max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
+    .callout-box { bottom: 68px; max-width: 72vw; }
+  }
+  @media (max-width: 960px) {
+    .telemetry-bar { bottom: 34px; left: 8px; font-size: 9px; max-width: 90vw; }
+    .weapon-slots { bottom: 34px; right: 8px; }
+    .callout-box { bottom: 66px; }
+  }
+
+  /* Settings Comfort Drawer */
   .comfort-panel {
-    position: fixed; top: 48px; right: 12px; z-index: 30; width: 270px;
-    background: rgba(12,14,17,0.92); border: 1px solid var(--border);
-    border-radius: 12px; padding: 12px; display: none;
+    position: fixed; top: 44px; right: 10px; z-index: 30; width: 278px;
+    background: rgba(11,13,16,0.94); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px; display: none;
   }
   .comfort-panel.open { display: block; }
-  .comfort-panel h4 { font-size: 12.5px; color: var(--amber); margin-bottom: 8px; }
-  .slider-row { margin-bottom: 8px; font-size: 11.5px; }
-  .slider-row label { display: flex; justify-content: space-between; margin-bottom: 3px; color: var(--muted); }
+  .comfort-panel h4 { font-size: 12px; color: var(--amber); margin-bottom: 8px; }
+  .slider-row { margin-bottom: 7px; font-size: 11px; }
+  .slider-row label { display: flex; justify-content: space-between; margin-bottom: 2px; color: var(--muted); }
   .slider-row input { width: 100%; accent-color: var(--amber); }
 
+  /* Cinematic Start / Victory / Defeated Overlay Modal */
+  .overlay-modal {
+    position: fixed; inset: 0; z-index: 40;
+    background: radial-gradient(circle at center, rgba(10,12,14,0.68), rgba(4,5,6,0.92));
+    display: flex; align-items: center; justify-content: center;
+  }
+  .overlay-modal.hidden { display: none; }
+  .modal-card {
+    width: min(640px, 92vw); background: rgba(13, 15, 18, 0.94);
+    border: 1px solid rgba(226,184,87,0.42); border-radius: 14px;
+    padding: 22px 26px; box-shadow: 0 24px 70px rgba(0,0,0,0.75);
+  }
+  .modal-kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: var(--amber); }
+  .modal-title { font-size: 24px; font-weight: 800; margin-top: 4px; color: #fbf9f2; }
+  .modal-desc { font-size: 13px; color: #cbc8bc; margin-top: 8px; line-height: 1.5; }
+  .modal-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px;
+  }
+  .theater-btn {
+    text-align: left; padding: 12px 14px; border-radius: 10px; cursor: pointer;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.16);
+    color: var(--text); transition: border-color 0.15s, background 0.15s;
+  }
+  .theater-btn:hover { background: rgba(226,184,87,0.15); border-color: var(--amber); }
+  .theater-btn .t-name { font-size: 13.5px; font-weight: 800; color: #fff4d1; }
+  .theater-btn .t-sub { font-size: 11.5px; color: #b9b7ac; margin-top: 3px; line-height: 1.35; }
+  .controls-strip {
+    margin-top: 14px; padding: 9px 12px; border-radius: 8px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    font-size: 11px; color: #bbb9af; line-height: 1.5;
+  }
+  .stats-row {
+    display: flex; gap: 14px; margin-top: 14px; font-family: Consolas, monospace; font-size: 12.5px;
+    color: var(--ok);
+  }
+
   .clean-hud .top-bar,
+  .clean-hud .obj-box,
+  .clean-hud .callout-box,
+  .clean-hud .weapon-slots,
   .clean-hud .telemetry-bar,
   .clean-hud .diegetic-status,
-  .clean-hud .comfort-panel { display: none !important; }
+  .clean-hud .comfort-panel,
+  .clean-hud #interact-prompt,
+  .clean-hud #grenade-warn,
+  .clean-hud #hit-tick { display: none !important; }
 </style>
 </head>
 <body>
-<div id="stage">
-  <canvas id="video-canvas"></canvas>
-</div>
+<div id="stage"><canvas id="video-canvas"></canvas></div>
+<div id="damage-rim"></div>
+<div id="hit-tick"></div>
 
 <div class="top-bar">
   <div class="bar-group">
     <span class="brand">PROJECT: 54</span>
-    <span class="badge-cloud" id="cloud-badge">CLOUD GPU STREAM · 0% WebGL</span>
+    <span class="badge-cloud" id="cloud-badge">CLOUD GPU LIVE · 0% WebGL</span>
     <button class="pill" data-theater="hanoi_1946" data-act="1">1946 · Hà Nội CQB</button>
-    <button class="pill" data-theater="hill_a1" data-act="1">A1 Hồi 1 · Hào Đêm</button>
-    <button class="pill" data-theater="hill_a1" data-act="2">Hồi 2 · Lô Cốt</button>
-    <button class="pill" data-theater="hill_a1" data-act="3">Hồi 3 · Hố 960kg</button>
-    <button class="pill active" data-theater="hill_a1" data-act="4">Hồi 4 · Hầm Ngầm → Bình Minh</button>
+    <button class="pill" data-theater="hill_a1" data-act="1">A1 H1 · Hào Đêm</button>
+    <button class="pill" data-theater="hill_a1" data-act="2">H2 · Lô Cốt</button>
+    <button class="pill" data-theater="hill_a1" data-act="3">H3 · 960kg TNT</button>
+    <button class="pill active" data-theater="hill_a1" data-act="4">H4 · Đỉnh A1</button>
   </div>
   <div class="bar-group">
     <button class="pill primary" id="btn-play">▶ Chơi FPS</button>
-    <button class="pill danger" id="btn-tnt">✦ 960kg [B]</button>
+    <button class="pill danger" id="btn-tnt">✦ Nổ 960kg [B]</button>
     <button class="pill" id="btn-clean">F9 · Ẩn UI</button>
     <button class="pill" id="btn-settings">⚙ Comfort</button>
   </div>
 </div>
 
+<div class="obj-box" id="obj-box">
+  <div class="obj-title" id="obj-title">MỤC TIÊU CHIẾN DỊCH</div>
+  <div class="obj-desc" id="obj-desc">Đang kết nối máy chủ Cloud GPU C++20...</div>
+</div>
+
+<div id="grenade-warn">⚠ LỰU ĐẠN ĐỊCH GẦN — TRÁNH RA NGAY!</div>
+<button id="interact-prompt"></button>
+
 <div class="comfort-panel" id="comfort-panel">
   <h4>Cài Đặt Quang Học & Chống Chóng Mặt</h4>
   <div class="slider-row">
-    <label><span>Ống Kính Fisheye</span><span id="val-dist">0.50</span></label>
-    <input type="range" id="sl-dist" min="0" max="1" step="0.05" value="0.50" />
+    <label><span>Ống Kính Fisheye 16mm</span><span id="val-dist">0.44</span></label>
+    <input type="range" id="sl-dist" min="0" max="1" step="0.02" value="0.44" />
   </div>
   <div class="slider-row">
-    <label><span>Chromatic Aberration</span><span id="val-ca">0.80</span></label>
-    <input type="range" id="sl-ca" min="0" max="1" step="0.05" value="0.80" />
+    <label><span>Chromatic Aberration</span><span id="val-ca">0.62</span></label>
+    <input type="range" id="sl-ca" min="0" max="1" step="0.04" value="0.62" />
   </div>
   <div class="slider-row">
     <label><span>Độ Ổn Định Camera (Comfort)</span><span id="val-stab">1.00</span></label>
     <input type="range" id="sl-stab" min="0.15" max="1" step="0.05" value="1.00" />
   </div>
   <div class="slider-row">
-    <label><span>Nhiễu Phim 1954 (Grain)</span><span id="val-grain">0.085</span></label>
-    <input type="range" id="sl-grain" min="0" max="0.20" step="0.005" value="0.085" />
-  </div>
-  <div style="font-size:10.5px; color:#9da099; margin-top:6px; line-height:1.45;">
-    <b>Phím:</b> WASD Di chuyển · Q/E Nghiêng · C Ngồi · Z Bò 360° · Chuột Trái Bắn · Chuột Phải Ngắm · R Thay đạn (Giữ R kiểm tra) · H Băng bó · 1-4 Đổi súng · F9 Zero-HUD
+    <label><span>Hạt Phim 1954 (Grain)</span><span id="val-grain">0.026</span></label>
+    <input type="range" id="sl-grain" min="0" max="0.18" step="0.004" value="0.026" />
   </div>
 </div>
 
 <div class="callout-box" id="callout-box">
   <div class="callout-speaker" id="callout-speaker">PROJECT: 54 · CLOUD GPU SERVER</div>
-  <div class="callout-text" id="callout-text">Đang kết nối luồng hình ảnh từ máy chủ C++20 + OpenGL Deferred SSGI...</div>
+  <div class="callout-text" id="callout-text">Đang tải luồng hình ảnh Deferred SSGI + Volumetric từ GPU máy chủ...</div>
 </div>
 
-<div class="telemetry-bar" id="telemetry-bar">
-  Connecting to Native Cloud GPU Server...
+<div class="weapon-slots" id="weapon-slots">
+  <button class="wslot active" data-wpn="mosin_m44">[1] Mosin</button>
+  <button class="wslot" data-wpn="ppsh41">[2] PPSh-41</button>
+  <button class="wslot" data-wpn="sten_mk2">[3] Sten</button>
+  <button class="wslot" id="slot4-btn" data-wpn="mat49">[4] MAT-49</button>
+</div>
+<div class="telemetry-bar" id="telemetry-bar">Connecting to Native Cloud GPU Server...</div>
+<div class="diegetic-status" id="diegetic-status">Mosin-Nagant M44 · 5/5 · [F9] Zero-HUD</div>
+
+<!-- 1-Click Start Mission Overlay (Unlocks WebAudio & Chooses Campaign!) -->
+<div class="overlay-modal" id="start-modal">
+  <div class="modal-card">
+    <div class="modal-kicker">MYTHFORGE INTERACTIVE · KHÁNG CHIẾN CHỐNG PHÁP 1946–1954</div>
+    <div class="modal-title">PROJECT: 54 — BODYCAM TACTICAL FPS</div>
+    <div class="modal-desc">
+      Chạy 100% trên <b>GPU Máy Chủ Cloud (Native C++20 + OpenGL Deferred SSGI + Volumetric God-Rays + 12-Step POM)</b> và truyền phát trực tiếp tới trình duyệt của bạn (<code>WebGL: 0%</code>). Chọn chiến trường để bắt đầu:
+    </div>
+    <div class="modal-grid">
+      <button class="theater-btn" id="start-a1-act4">
+        <div class="t-name">★ Đồi A1 — Hầm Ngầm → Bình Minh (1954)</div>
+        <div class="t-sub">Vượt cửa hầm gạch vỡ ra bình minh chói lòa, hạ lính gác Pháp & cắm cờ đỏ sao vàng lên đỉnh Đồi A1!</div>
+      </button>
+      <button class="theater-btn" id="start-hanoi">
+        <div class="t-name">★ Hà Nội Toàn Quốc Kháng Chiến (19/12/1946)</div>
+        <div class="t-sub">Phố cổ Hàng Đào mưa lạnh: đục tường gạch 14cm [F], dùng Sten Mk II & ôm Bom Ba Càng [4] đánh xe thiết giáp M8!</div>
+      </button>
+      <button class="theater-btn" id="start-a1-full">
+        <div class="t-name">★ Chiến Dịch Đồi A1 Đủ 4 Hồi (Từ Hào Đêm)</div>
+        <div class="t-sub">Bắt đầu từ Hồi 1 chiến hào bùn đỏ dưới pháo sáng → Lô cốt → Kích nổ 960kg TNT [B] → Cắm cờ Đỉnh A1!</div>
+      </button>
+      <button class="theater-btn" id="start-a1-tnt">
+        <div class="t-name">★ Hồi 3 — Đêm Kích Nổ 960 kg TNT</div>
+        <div class="t-sub">Bò thấp [Z] trú ẩn trong chiến hào & trực tiếp bấm [B] kích nổ khối bộc phá lịch sử rung chuyển Điện Biên Phủ!</div>
+      </button>
+    </div>
+    <div class="controls-strip">
+      <b>Điều khiển (Hỗ trợ cả Pointer Lock lẫn Google Colab iframe):</b><br/>
+      <b>WASD</b> Di chuyển · <b>Chuột (hoặc kéo chuột / Phím mũi tên / J-K-I-L)</b> Xoay góc nhìn · <b>Chuột Trái / Space</b> Bắn · <b>Chuột Phải</b> Ngắm ADS · <b>1–4</b> Đổi súng (Mosin / PPSh-41 / Sten / Bom Ba Càng) · <b>G</b> Ném lựu đạn · <b>F</b> Tương tác (Đục tường / Cắm cờ) · <b>Q/E</b> Nghiêng · <b>C/Z</b> Ngồi/Bò 360° · <b>R</b> Thay đạn · <b>Giữ H</b> Quấn băng · <b>F9</b> Ẩn UI.
+    </div>
+  </div>
 </div>
 
-<div class="diegetic-status" id="diegetic-status">
-  Mosin-Nagant M44 · Đạn: 5/5 · Nhấn [F9] ẩn giao diện
+<!-- Victory / Defeated End Modal -->
+<div class="overlay-modal hidden" id="end-modal">
+  <div class="modal-card">
+    <div class="modal-kicker" id="end-kicker">KẾT THÚC NHIỆM VỤ</div>
+    <div class="modal-title" id="end-title">CHIẾN THẮNG!</div>
+    <div class="modal-desc" id="end-summary"></div>
+    <div class="stats-row" id="end-stats"></div>
+    <div class="modal-grid" style="margin-top:16px;">
+      <button class="theater-btn" id="btn-replay"><div class="t-name">↻ Chơi Lại Màn Này</div><div class="t-sub">Khởi động lại đầy đủ đạn, băng bó và mục tiêu</div></button>
+      <button class="theater-btn" id="btn-other-theater"><div class="t-name">→ Chuyển Chiến Trường Khác</div><div class="t-sub">Đổi qua lại giữa Hà Nội 1946 và Đồi A1 1954</div></button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -169,108 +342,221 @@
   const spkEl = document.getElementById('callout-speaker');
   const txtEl = document.getElementById('callout-text');
   const statEl = document.getElementById('diegetic-status');
+  const objDescEl = document.getElementById('obj-desc');
+  const objTitleEl = document.getElementById('obj-title');
+  const interactEl = document.getElementById('interact-prompt');
+  const grenadeWarnEl = document.getElementById('grenade-warn');
+  const slot4Btn = document.getElementById('slot4-btn');
+  const dmgRim = document.getElementById('damage-rim');
+  const hitTick = document.getElementById('hit-tick');
+  const startModal = document.getElementById('start-modal');
+  const endModal = document.getElementById('end-modal');
 
-  // Support ?clean=1 URL mode immediately
-  if (new URLSearchParams(window.location.search).get('clean') === '1') {
+  const qs = new URLSearchParams(window.location.search);
+  if (qs.get('clean') === '1') {
     document.body.classList.add('clean-hud');
+    startModal.classList.add('hidden');
   }
 
-  // Lightweight procedural WebAudio Chest-Mic SFX triggered by Server Combat Events (0% 3D load!)
+  // =========================================================================
+  // 5-Layer Procedural Chest-Mic WebAudio Combat Synthesizer (0% 3D GPU load!)
+  // =========================================================================
   let audioCtx = null;
+  let rainGain = null;
   function ensureAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtx = new AC();
+      if (!AC) return;
+      audioCtx = new AC();
+      // Subtle ambient monsoon rain / wind bed
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * 0.25;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = 'bandpass'; filt.frequency.value = 950; filt.Q.value = 0.7;
+      rainGain = audioCtx.createGain(); rainGain.gain.value = 0.0;
+      src.connect(filt).connect(rainGain).connect(audioCtx.destination);
+      src.start();
     }
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   }
 
-  function playCombatSFX(ev) {
+  function playNoiseBurst(dur, freq, q, vol, decayRate, type = 'bandpass') {
     if (!audioCtx || audioCtx.state !== 'running') return;
     const now = audioCtx.currentTime;
-    if (ev.type === 'gunshot' || ev.type === 'enemy_shot' || ev.type === 'tnt960') {
-      const dur = ev.type === 'tnt960' ? 1.4 : (ev.indoor ? 0.42 : 0.24);
-      const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * dur), audioCtx.sampleRate);
-      const ch = buf.getChannelData(0);
-      for (let i = 0; i < ch.length; i++) {
-        const t = i / audioCtx.sampleRate;
-        const decay = Math.exp(-t * (ev.type === 'tnt960' ? 2.6 : (ev.indoor ? 9.0 : 16.0)));
-        ch[i] = (Math.random() * 2 - 1) * decay;
-      }
-      const src = audioCtx.createBufferSource();
-      src.buffer = buf;
-      const filt = audioCtx.createBiquadFilter();
-      filt.type = ev.type === 'tnt960' ? 'lowpass' : 'bandpass';
-      filt.frequency.value = ev.type === 'tnt960' ? 160 : (ev.type === 'enemy_shot' ? 680 : 1100);
-      const gain = audioCtx.createGain();
-      const distAtt = ev.dist ? Math.max(0.12, 1.0 - ev.dist / 32.0) : 1.0;
-      gain.gain.setValueAtTime((ev.type === 'tnt960' ? 0.85 : 0.52) * distAtt, now);
-      src.connect(filt).connect(gain).connect(audioCtx.destination);
-      src.start(now);
+    const buf = audioCtx.createBuffer(1, Math.max(256, Math.floor(audioCtx.sampleRate * dur)), audioCtx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / audioCtx.sampleRate;
+      ch[i] = (Math.random() * 2 - 1) * Math.exp(-t * decayRate);
+    }
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const f = audioCtx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = audioCtx.createGain(); g.gain.setValueAtTime(vol, now);
+    src.connect(f).connect(g).connect(audioCtx.destination);
+    src.start(now);
+  }
+
+  function playTone(f0, f1, dur, vol, wave = 'triangle') {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator(); osc.type = wave;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + dur + 0.01);
+  }
+
+  function playCombatSFX(ev) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    if (ev.type === 'gunshot') {
+      const isRifle = ev.weapon === 'mosin_m44';
+      // Layer 1: Mechanical punch + Layer 2: Supersonic crack + Layer 3: Indoor slapback reverb tail
+      playTone(isRifle ? 145 : 210, 38, isRifle ? 0.14 : 0.07, isRifle ? 0.55 : 0.36, 'sawtooth');
+      playNoiseBurst(ev.indoor ? 0.48 : 0.24, isRifle ? 880 : 1450, 0.8, isRifle ? 0.62 : 0.45, ev.indoor ? 7.5 : 15.0);
+    } else if (ev.type === 'enemy_shot') {
+      const att = Math.max(0.10, 1.0 - (ev.dist || 12) / 30.0);
+      playNoiseBurst(0.18, 1200, 1.0, 0.34 * att, 18.0);
+      // Supersonic bullet whiz snap passing overhead!
+      if ((ev.dist || 20) < 20) setTimeout(() => playTone(2200, 620, 0.06, 0.12 * att, 'sine'), 45);
+    } else if (ev.type === 'tnt960' || ev.type === 'grenade_blast') {
+      const big = ev.type === 'tnt960';
+      playTone(big ? 95 : 130, 24, big ? 1.1 : 0.55, big ? 0.85 : 0.65, 'sawtooth');
+      playNoiseBurst(big ? 1.8 : 0.95, big ? 140 : 240, 0.6, big ? 0.9 : 0.72, big ? 2.1 : 4.2, 'lowpass');
+      if (big) playTone(3850, 3600, 2.6, 0.065, 'sine'); // Authentic brief post-blast ear tinnitus!
     } else if (ev.type === 'bolt_cycle' || ev.type === 'reload' || ev.type === 'dry_fire') {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(ev.type === 'dry_fire' ? 1400 : 520, now);
-      osc.frequency.exponentialRampToValueAtTime(180, now + 0.08);
-      gain.gain.setValueAtTime(0.16, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-      osc.connect(gain).connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.095);
+      playTone(ev.type === 'dry_fire' ? 1600 : 540, 190, 0.075, 0.16);
+    } else if (ev.type === 'hit_confirm') {
+      if (ev.headshot) {
+        playTone(1350, 920, 0.12, 0.26, 'triangle'); // crisp metallic helmet headshot ping!
+      } else {
+        playTone(ev.lethal ? 310 : 480, 110, 0.09, 0.22, 'sine');
+      }
+    } else if (ev.type === 'victory') {
+      // Subtle heroic historical brass cadence on mission victory
+      playTone(392, 392, 0.22, 0.16, 'triangle');
+      setTimeout(() => playTone(523.25, 523.25, 0.42, 0.18, 'triangle'), 210);
+    } else if (ev.type === 'player_hit') {
+      playTone(120, 48, 0.18, 0.42, 'sine');
+    } else if (ev.type === 'grenade_throw') {
+      playTone(420, 240, 0.11, 0.14, 'sine');
     }
   }
 
-  // Binary WebSocket Connection to Native Cloud GPU Server
+  // =========================================================================
+  // Binary WebSocket Cloud Streaming Client (Zero-WebGL!)
+  // =========================================================================
   const wsProto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
-  const wsPath = window.location.pathname.endsWith('/') ? window.location.pathname + 'ws' : window.location.pathname + '/ws';
-  const wsUrl = wsProto + window.location.host + (wsPath.replace('//ws', '/ws'));
+  const basePath = window.location.pathname.endsWith('/') ? window.location.pathname : window.location.pathname + '/';
+  const wsUrl = wsProto + window.location.host + (basePath + 'ws').replace('//ws', '/ws');
+
   let ws = null;
   let decoding = false;
   let clientFrames = 0;
   let lastFpsTick = performance.now();
   let streamFps = 0;
   let lastKb = 0;
+  let currentTheater = 'hill_a1';
+  let lastStatus = 'playing';
 
   function sendMsg(obj) {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(obj));
-    }
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+  }
+
+  function setActiveBtn(theater, act) {
+    document.querySelectorAll('button[data-theater]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.theater === theater && Number(b.dataset.act) === Number(act));
+    });
   }
 
   function connect() {
     ws = new WebSocket(wsUrl);
     ws.binaryType = 'blob';
-    ws.onopen = () => {
-      badgeEl.textContent = 'SERVER GPU LIVE · 0% WebGL';
-    };
-    ws.onclose = () => {
-      badgeEl.textContent = 'RECONNECTING CLOUD SERVER...';
-      setTimeout(connect, 1200);
-    };
+    ws.onopen = () => { badgeEl.textContent = 'SERVER GPU LIVE · 0% WebGL'; };
+    ws.onclose = () => { badgeEl.textContent = 'RECONNECTING CLOUD GPU...'; setTimeout(connect, 1200); };
     ws.onmessage = async (ev) => {
       if (typeof ev.data === 'string') {
         const tel = JSON.parse(ev.data);
+        currentTheater = tel.theater || 'hill_a1';
+        setActiveBtn(currentTheater, tel.act);
+
         spkEl.textContent = tel.speaker || 'PROJECT: 54';
         txtEl.textContent = tel.callout || '';
-        const stanceNames = ['Đứng (142cm)', 'Ngồi (105cm)', 'Bò 360° (38cm)'];
-        const bleedHtml = tel.bleeding ? ' · <span class="bleed-warn">CHẢY MÁU — Giữ [H] băng bó!</span>' : '';
-        statEl.innerHTML = `${tel.weapon.toUpperCase()} · Đạn: <b>${tel.ammo}/${tel.mag_cap}</b> (${tel.reserve}) · ${stanceNames[tel.stance] || ''} · Nhịp tim: ${tel.bpm} BPM${bleedHtml}`;
-        telEl.textContent = `SERVER GPU: ${tel.gpu} | Native C++20 Core | Render: ${tel.render_ms}ms | Server: ${tel.server_fps} FPS | Stream: ${streamFps} FPS (${lastKb} KB/f) | EV100: ${tel.ev100} | WebGL: 0%`;
+        objTitleEl.textContent = `MỤC TIÊU${tel.obj_dist > 0 ? ' · ' + tel.obj_dist + 'm' : ''}`;
+        objDescEl.textContent = tel.objective || '';
+
+        if (tel.interact_prompt) {
+          interactEl.textContent = tel.interact_prompt;
+          interactEl.style.display = 'block';
+        } else {
+          interactEl.style.display = 'none';
+        }
+
+        if (tel.grenade_danger) {
+          grenadeWarnEl.textContent = `⚠ LỰU ĐẠN ĐỊCH GẦN (${tel.grenade_dist}m) — TRÁNH RA NGAY!`;
+          grenadeWarnEl.style.display = 'block';
+        } else {
+          grenadeWarnEl.style.display = 'none';
+        }
+
+        // Update dynamic Weapon Slot bar & hide Hill A1 960kg TNT button during Hanoi 1946!
+        const isHanoi = currentTheater === 'hanoi_1946';
+        document.getElementById('btn-tnt').style.display = isHanoi ? 'none' : '';
+        slot4Btn.dataset.wpn = isHanoi ? 'bom_ba_cang' : 'mat49';
+        slot4Btn.textContent = isHanoi ? '[4] Bom Ba Càng' : '[4] MAT-49';
+        document.querySelectorAll('.wslot').forEach((b) => {
+          b.classList.toggle('active', b.dataset.wpn === tel.weapon);
+        });
+
+        const stanceNames = ['Đứng', 'Ngồi', 'Bò 360°'];
+        const actionTag = tel.bandaging
+          ? ' · <span class="action-tag">ĐANG QUẤN BĂNG...</span>'
+          : (tel.reloading ? ' · <span class="action-tag">THAY ĐẠN...</span>' : '');
+        const bleedHtml = tel.bleeding ? ' · <span class="bleed-warn">CHẢY MÁU [H]</span>' : '';
+        statEl.innerHTML = `<b>${tel.weapon_name}</b> · <b>${tel.ammo}/${tel.mag_cap}</b> (${tel.reserve}) · [G] ${tel.grenades} · [H] ${tel.bandages} · HP ${Math.round(tel.health)} · ${stanceNames[tel.stance] || ''} · ${tel.bpm} BPM${actionTag}${bleedHtml}`;
+        const shortGpu = String(tel.gpu || 'Cloud GPU').replace(/\(TM\)|Graphics|PCIe\/SSE2/gi, '').trim().slice(0, 22);
+        telEl.textContent = `GPU: ${shortGpu} · ${tel.server_fps}/${streamFps} FPS (${lastKb}KB) · EV ${tel.ev100} · Hạ ${tel.kills} · 0% WebGL`;
+
+        // Damage rim flash + hit confirm micro-tick
+        dmgRim.style.boxShadow = `inset 0 0 120px rgba(175, 24, 18, ${(tel.damage_flash || 0) * 0.65})`;
+        hitTick.style.opacity = tel.hit_marker ? '1' : '0';
+        hitTick.classList.toggle('lethal', !!(tel.hit_lethal || tel.hit_headshot));
+
+        if (rainGain && audioCtx) {
+          rainGain.gain.setTargetAtTime((tel.rain || 0) * 0.08, audioCtx.currentTime, 0.25);
+        }
+
+        if (tel.status !== lastStatus) {
+          lastStatus = tel.status;
+          if (tel.status === 'victory' || tel.status === 'defeated') {
+            if (document.pointerLockElement) document.exitPointerLock();
+            document.getElementById('end-kicker').textContent = tel.status === 'victory' ? 'NHIỆM VỤ HOÀN THÀNH' : 'TRẬN ĐỊA THẤT THỦ';
+            document.getElementById('end-title').textContent = tel.status === 'victory' ? tel.victory_title : 'BẠN ĐÃ HY SINH';
+            document.getElementById('end-summary').textContent = tel.status === 'victory' ? tel.victory_summary : 'Lực lượng địch đã áp đảo — hãy tận dụng chỗ nấp [C]/[Z] và quấn băng cầm máu [Giữ H] kịp thời!';
+            document.getElementById('end-stats').textContent = `Hạ địch: ${tel.kills} | Chính xác: ${tel.accuracy}% | Thời gian: ${tel.elapsed}s`;
+            endModal.classList.remove('hidden');
+          } else {
+            endModal.classList.add('hidden');
+          }
+        }
+
         if (Array.isArray(tel.audio)) {
           for (const a of tel.audio) playCombatSFX(a);
         }
         return;
       }
-      // Binary JPEG frame rendered 100% on Cloud Server GPU -> blit cleanly to 2D canvas
       lastKb = Math.round(ev.data.size / 1024);
       if (decoding) return;
       decoding = true;
       try {
         const bmp = await createImageBitmap(ev.data);
         if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
-          canvas.width = bmp.width;
-          canvas.height = bmp.height;
+          canvas.width = bmp.width; canvas.height = bmp.height;
         }
         ctx2d.drawImage(bmp, 0, 0);
         bmp.close();
@@ -278,19 +564,25 @@
         const now = performance.now();
         if (now - lastFpsTick >= 1000) {
           streamFps = Math.round((clientFrames * 1000) / (now - lastFpsTick));
-          clientFrames = 0;
-          lastFpsTick = now;
+          clientFrames = 0; lastFpsTick = now;
         }
-      } catch (_) {} finally {
-        decoding = false;
-      }
+      } catch (_) {} finally { decoding = false; }
     };
   }
   connect();
 
-  // Safe Pointer Lock + Real-Time Input Relay to Server C++20 Engine
+  // =========================================================================
+  // Dual Controls: Pointer Lock + Clean Colab-Iframe Drag-vs-Click Separation!
+  // =========================================================================
+  let dragging = false;
+  let dragMoved = false;
+  let dragStartX = 0, dragStartY = 0;
+  let lastMouseX = 0, lastMouseY = 0;
+
   function lockPointer() {
     ensureAudio();
+    startModal.classList.add('hidden');
+    sendMsg({ type: 'start' });
     try {
       const p = canvas.requestPointerLock && canvas.requestPointerLock();
       if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -298,43 +590,107 @@
   }
 
   document.getElementById('btn-play').addEventListener('click', lockPointer);
-  canvas.addEventListener('click', lockPointer);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  window.addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement === canvas || e.buttons & 1) {
-      sendMsg({ type: 'mouse_move', dx: e.movementX || 0, dy: e.movementY || 0 });
-    }
-  });
   canvas.addEventListener('mousedown', (e) => {
     ensureAudio();
-    sendMsg({ type: 'mouse_btn', btn: e.button, down: true });
-  });
-  window.addEventListener('mouseup', (e) => {
-    sendMsg({ type: 'mouse_btn', btn: e.button, down: false });
-  });
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'F9') {
-      e.preventDefault();
-      document.body.classList.toggle('clean-hud');
+    if (document.pointerLockElement === canvas) {
+      sendMsg({ type: 'mouse_btn', btn: e.button, down: true });
       return;
     }
+    // Non-Pointer-Lock mode (Google Colab iframe): separate Drag (>5px = look only) from Click (<5px = fire)!
+    if (e.button === 0) {
+      dragging = true;
+      dragMoved = false;
+      dragStartX = lastMouseX = e.clientX;
+      dragStartY = lastMouseY = e.clientY;
+    } else if (e.button === 2) {
+      sendMsg({ type: 'mouse_btn', btn: 2, down: true });
+    }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (document.pointerLockElement === canvas) {
+      sendMsg({ type: 'mouse_btn', btn: e.button, down: false });
+      return;
+    }
+    if (e.button === 0 && dragging) {
+      const wasClick = !dragMoved;
+      dragging = false;
+      if (wasClick) {
+        // Quick click in Colab iframe -> clean single shot (or lock pointer if allowed) without wasting ammo on drag!
+        sendMsg({ type: 'start' });
+        sendMsg({ type: 'mouse_btn', btn: 0, down: true });
+        setTimeout(() => sendMsg({ type: 'mouse_btn', btn: 0, down: false }), 65);
+        try {
+          const p = canvas.requestPointerLock && canvas.requestPointerLock();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+      }
+    } else if (e.button === 2) {
+      sendMsg({ type: 'mouse_btn', btn: 2, down: false });
+    }
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement === canvas) {
+      sendMsg({ type: 'mouse_move', dx: e.movementX || 0, dy: e.movementY || 0 });
+    } else if (dragging) {
+      if (!dragMoved && Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 5) {
+        dragMoved = true;
+      }
+      if (dragMoved) {
+        const dx = (e.clientX - lastMouseX) * 1.40;
+        const dy = (e.clientY - lastMouseY) * 1.40;
+        lastMouseX = e.clientX; lastMouseY = e.clientY;
+        sendMsg({ type: 'mouse_move', dx, dy });
+      }
+    }
+  });
+
+  document.querySelectorAll('.wslot').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      ensureAudio();
+      sendMsg({ type: 'weapon', id: btn.dataset.wpn });
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'F9') { e.preventDefault(); document.body.classList.toggle('clean-hud'); return; }
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (!e.repeat) sendMsg({ type: 'key', code: e.code, down: true });
   });
   window.addEventListener('keyup', (e) => {
     sendMsg({ type: 'key', code: e.code, down: false });
   });
 
-  // Theater / Act switch buttons
+  // Start Overlay Buttons
+  const launchCampaign = (theater, act) => {
+    ensureAudio();
+    startModal.classList.add('hidden');
+    endModal.classList.add('hidden');
+    sendMsg({ type: 'switch', theater, act });
+    lockPointer();
+  };
+  document.getElementById('start-a1-act4').addEventListener('click', () => launchCampaign('hill_a1', 4));
+  document.getElementById('start-hanoi').addEventListener('click', () => launchCampaign('hanoi_1946', 1));
+  document.getElementById('start-a1-full').addEventListener('click', () => launchCampaign('hill_a1', 1));
+  document.getElementById('start-a1-tnt').addEventListener('click', () => launchCampaign('hill_a1', 3));
+
+  document.getElementById('btn-replay').addEventListener('click', () => {
+    ensureAudio(); endModal.classList.add('hidden'); sendMsg({ type: 'reset' }); lockPointer();
+  });
+  document.getElementById('btn-other-theater').addEventListener('click', () => {
+    launchCampaign(currentTheater === 'hanoi_1946' ? 'hill_a1' : 'hanoi_1946', currentTheater === 'hanoi_1946' ? 4 : 1);
+  });
+
   document.querySelectorAll('button[data-theater]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      ensureAudio();
-      document.querySelectorAll('button[data-theater]').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
+      ensureAudio(); startModal.classList.add('hidden'); endModal.classList.add('hidden');
       sendMsg({ type: 'switch', theater: btn.dataset.theater, act: Number(btn.dataset.act) });
     });
   });
 
+  interactEl.addEventListener('click', () => { ensureAudio(); sendMsg({ type: 'interact' }); });
   document.getElementById('btn-tnt').addEventListener('click', () => { ensureAudio(); sendMsg({ type: 'tnt' }); });
   document.getElementById('btn-clean').addEventListener('click', () => document.body.classList.toggle('clean-hud'));
   document.getElementById('btn-settings').addEventListener('click', () => {
