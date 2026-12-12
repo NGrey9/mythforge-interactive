@@ -203,16 +203,67 @@ button {
 .welcome-card {
   position: fixed;
   left: 50%;
-  bottom: 34px;
+  bottom: 24px;
   transform: translateX(-50%);
-  width: min(740px, calc(100vw - 32px));
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 82px);
+  overflow-y: auto;
   z-index: 18;
-  background: rgba(10, 12, 15, 0.84);
+  background: rgba(10, 12, 15, 0.88);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 22px 26px;
+  padding: 20px 24px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+
+.greybox-honest-banner {
+  background: rgba(217, 164, 65, 0.12);
+  border: 1px solid rgba(244, 204, 119, 0.36);
+  border-left: 4px solid var(--gold-bright);
+  border-radius: 8px;
+  padding: 11px 14px;
+  margin-bottom: 13px;
+}
+
+.greybox-banner-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  letter-spacing: 0.01em;
+  margin-bottom: 4px;
+}
+
+.greybox-banner-body {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #e2e5ec;
+}
+
+.greybox-banner-body strong {
+  color: #ffffff;
+}
+
+.greybox-banner-body code {
+  font-family: Consolas, "Cascadia Code", monospace;
+  font-size: 11.5px;
+  color: var(--gold-bright);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.greybox-banner-link {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gold-bright);
+  text-decoration: none;
+}
+
+.greybox-banner-link:hover {
+  text-decoration: underline;
 }
 
 .welcome-eyebrow {

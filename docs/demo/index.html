@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PROJECT: 54 — Hill A1 (06–07/05/1954) | 3D Bodycam Live Preview</title>
+  <title>PROJECT: 54 — Hill A1 (06–07/05/1954) | WebGL2 Spatial Greybox Prototype</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -53,10 +53,18 @@
   <div id="welcome-card" class="welcome-card">
     <div class="welcome-eyebrow">ĐỒI A1 (ELIANE 2) · ĐIỆN BIÊN PHỦ · ĐÊM 06/05 – RẠNG SÁNG 07/05/1954</div>
     <h1>PROJECT: <span>54</span></h1>
+    <div class="greybox-honest-banner" role="note">
+      <div class="greybox-banner-title">Nguyên mẫu Hình học &amp; Cơ chế (WebGL2 Greybox Prototype — Không phải đồ họa UE5.5 cuối cùng)</div>
+      <p class="greybox-banner-body">
+        Bản chạy trên trình duyệt này chỉ nhằm kiểm chứng chính xác <strong>155 khối không gian (155-primitive spatial metrics)</strong>,
+        <strong>Free-Aim Deadzone</strong>, <strong>giật lò xo bậc 2 (2nd-Order Spring Recoil)</strong> và quang học
+        <strong>1954 Raw Lens</strong>. Đồ họa tả thực cuối cùng chạy trên <strong>UE5.5 Nanite/Lumen</strong>
+        (<code>ue5-project/Project54/</code>) &amp; <strong>Kaggle Cycles GPU</strong>.
+      </p>
+      <a href="../#lookdev" class="greybox-banner-link">&larr; Xem ảnh mục tiêu đồ họa UE5.5 Photorealism Target</a>
+    </div>
     <p class="welcome-desc">
-      Bản dựng <strong>3D WebGL thời gian thực (60 FPS)</strong> nạp trực tiếp <strong>155 khối chiến hào Đồi A1</strong>,
-      ống kính quang học <strong>1954 Raw Lens (Bodycam)</strong>, <strong>Free-Aim Deadzone</strong>,
-      giật lò xo bậc 2 và âm thanh chiến trường 5 lớp.
+      Trải nghiệm tương tác 60 FPS kết hợp âm thanh chiến trường 5 lớp và bảng cài đặt chống say chuyển động đầy đủ:
     </p>
     <div class="controls-grid">
       <div><kbd>WASD</kbd> Di chuyển • <kbd>Shift</kbd> Chạy • <kbd>C</kbd> Ngồi</div>
