@@ -29,13 +29,18 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 API_BASE = "https://api.polyhaven.com/files"
-USER_AGENT = "Project54-v2-Pipeline/2.0"
+USER_AGENT = "Project54-v2-Pipeline/2.1"
+HUMAN_BASE_MESHES_URL = (
+    "https://download.blender.org/demo/bundles/bundles-3.6/"
+    "human-base-meshes-bundle-v1.0.0.zip"
+)
 
 # ---------------------------------------------------------------------------
 # 1. VERIFIED LIVE CC0 POLY HAVEN ASSET MANIFEST (Project: 54 Dual Theater)
@@ -445,6 +450,96 @@ def fetch_model(
     }
 
 
+def fetch_human_base_meshes(
+    cache_dir: Path,
+    timeout: float = 120.0,
+    retries: int = 3,
+) -> Dict[str, Any]:
+    """
+    Download & extract the official Blender Studio CC0 Human Base Meshes Bundle (~33 MB)
+    into <cache_dir>/human_base_meshes/ (skip if valid .blend already extracted).
+    """
+    target_dir = cache_dir / "human_base_meshes"
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    existing_blends = sorted(
+        p for p in target_dir.rglob("*.blend") if p.is_file() and p.stat().st_size > 1_000_000
+    )
+    if existing_blends:
+        total_b = sum(p.stat().st_size for p in existing_blends)
+        return {
+            "asset_id": "human_base_meshes_bundle",
+            "category": "human_base_meshes",
+            "ok": True,
+            "url": HUMAN_BASE_MESHES_URL,
+            "dir": str(target_dir),
+            "rel_dir": str(target_dir.relative_to(cache_dir)).replace("\\", "/"),
+            "blend_files": [str(p) for p in existing_blends],
+            "rel_blend_files": [
+                str(p.relative_to(cache_dir)).replace("\\", "/") for p in existing_blends
+            ],
+            "bytes": total_b,
+            "downloaded": 0,
+            "skipped": 1,
+        }
+
+    zip_dest = target_dir / "human-base-meshes-bundle-v1.0.0.zip"
+    status, nbytes = _download_file(
+        HUMAN_BASE_MESHES_URL,
+        zip_dest,
+        expected_size=0,
+        expected_md5=None,
+        timeout=max(timeout, 120.0),
+        retries=retries,
+        verify_md5=False,
+    )
+
+    extracted_count = 0
+    with zipfile.ZipFile(zip_dest, "r") as zf:
+        for member in zf.infolist():
+            if member.is_dir():
+                continue
+            out_path = _safe_rel_path(target_dir, member.filename)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(member, "r") as src_f, out_path.open("wb") as dst_f:
+                while True:
+                    chunk = src_f.read(1 << 18)
+                    if not chunk:
+                        break
+                    dst_f.write(chunk)
+            extracted_count += 1
+
+    blend_files = sorted(
+        p for p in target_dir.rglob("*.blend") if p.is_file() and p.stat().st_size > 1_000_000
+    )
+    if not blend_files:
+        raise RuntimeError(f"No .blend files found after extracting {zip_dest}")
+
+    # Clean up zip archive after verified extraction to save cloud volume space
+    try:
+        zip_dest.unlink()
+    except OSError:
+        pass
+
+    blend_bytes = sum(p.stat().st_size for p in blend_files)
+    return {
+        "asset_id": "human_base_meshes_bundle",
+        "category": "human_base_meshes",
+        "ok": True,
+        "url": HUMAN_BASE_MESHES_URL,
+        "dir": str(target_dir),
+        "rel_dir": str(target_dir.relative_to(cache_dir)).replace("\\", "/"),
+        "blend_files": [str(p) for p in blend_files],
+        "rel_blend_files": [
+            str(p.relative_to(cache_dir)).replace("\\", "/") for p in blend_files
+        ],
+        "extracted_files": extracted_count,
+        "bytes": max(nbytes, blend_bytes),
+        "downloaded": 1 if status == "downloaded" else 0,
+        "skipped": 1 if status == "skipped" else 0,
+    }
+
+
 # ---------------------------------------------------------------------------
 # 3. CONCURRENT ORCHESTRATOR & MANIFEST WRITER
 # ---------------------------------------------------------------------------
@@ -462,7 +557,15 @@ def run_fetch(
     cache_dir = cache_dir.resolve()
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    active_cats = set(categories) if categories else {"hdris", "textures", "models"}
+    active_cats = (
+        set(categories)
+        if categories
+        else {"hdris", "textures", "models", "human_base_meshes"}
+    )
+    # Automatically include CC0 Human Base Meshes whenever models or default mode runs
+    if not categories or "models" in active_cats or "humans" in active_cats:
+        active_cats.add("human_base_meshes")
+
     jobs: List[Tuple[str, str]] = []
     if "hdris" in active_cats:
         jobs.extend(("hdri", aid) for aid in HDRI_IDS)
@@ -470,6 +573,8 @@ def run_fetch(
         jobs.extend(("texture", aid) for aid in TEXTURE_IDS)
     if "models" in active_cats:
         jobs.extend(("model", aid) for aid in MODEL_IDS)
+    if "human_base_meshes" in active_cats:
+        jobs.append(("human_base_meshes", "human_base_meshes_bundle"))
 
     log("=" * 78)
     log(f"[Project: 54 v2 Fetcher] Cache Dir  : {cache_dir}")
@@ -477,7 +582,8 @@ def run_fetch(
         f"[Project: 54 v2 Fetcher] Plan       : "
         f"{len(HDRI_IDS) if 'hdris' in active_cats else 0} HDRIs | "
         f"{len(TEXTURE_IDS) if 'textures' in active_cats else 0} PBR Textures | "
-        f"{len(MODEL_IDS) if 'models' in active_cats else 0} 3D glTF Models "
+        f"{len(MODEL_IDS) if 'models' in active_cats else 0} 3D glTF Models | "
+        f"{1 if 'human_base_meshes' in active_cats else 0} CC0 Human Base Meshes Bundle "
         f"(total {len(jobs)} assets, workers={workers}, fast={fast_mode})"
     )
     log("=" * 78)
@@ -485,6 +591,7 @@ def run_fetch(
     hdris_out: Dict[str, Any] = {}
     textures_out: Dict[str, Any] = {}
     models_out: Dict[str, Any] = {}
+    human_meshes_out: Dict[str, Any] = {}
     failed_assets: List[Dict[str, str]] = []
 
     total_dl = 0
@@ -497,6 +604,8 @@ def run_fetch(
             return fetch_hdri(aid, cache_dir, fast_mode, timeout, retries, verify_md5)
         if cat == "texture":
             return fetch_texture(aid, cache_dir, fast_mode, timeout, retries, verify_md5)
+        if cat == "human_base_meshes":
+            return fetch_human_base_meshes(cache_dir, max(timeout, 120.0), retries)
         return fetch_model(aid, cache_dir, model_res, timeout, retries, verify_md5)
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -515,12 +624,15 @@ def run_fetch(
                 elif cat == "texture":
                     textures_out[aid] = res
                     detail = f"{len(res['maps'])} maps ({','.join(sorted(res['maps'].keys()))})"
+                elif cat == "human_base_meshes":
+                    human_meshes_out = res
+                    detail = f"{len(res.get('blend_files', []))} .blend bundle(s)"
                 else:
                     models_out[aid] = res
                     detail = f"gltf {res['resolution']} + {res['include_count']} includes"
                 tag = "CACHED" if res["downloaded"] == 0 else "FETCHED"
                 log(
-                    f"  [{done_count:02d}/{len(jobs):02d}] [{tag:7s}] {cat:7s} "
+                    f"  [{done_count:02d}/{len(jobs):02d}] [{tag:7s}] {cat[:7]:7s} "
                     f"{aid:34s} | {_human_bytes(res['bytes']):>9s} | {detail}"
                 )
             except Exception as exc:
@@ -531,18 +643,40 @@ def run_fetch(
                     hdris_out[aid] = entry
                 elif cat == "texture":
                     textures_out[aid] = entry
+                elif cat == "human_base_meshes":
+                    human_meshes_out = entry
                 else:
                     models_out[aid] = entry
-                log(f"  [{done_count:02d}/{len(jobs):02d}] [FAILED ] {cat:7s} {aid:34s} | {err_msg}")
+                log(f"  [{done_count:02d}/{len(jobs):02d}] [FAILED ] {cat[:7]:7s} {aid:34s} | {err_msg}")
+
+    # Preserve existing cached entries when running --only subset updates
+    manifest_path = cache_dir / "manifest_v2.json"
+    prev_manifest: Dict[str, Any] = {}
+    if categories and manifest_path.exists():
+        try:
+            prev_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            prev_manifest = {}
+
+    if categories:
+        if "hdris" not in active_cats and isinstance(prev_manifest.get("hdris"), dict):
+            hdris_out = prev_manifest["hdris"]
+        if "textures" not in active_cats and isinstance(prev_manifest.get("textures"), dict):
+            textures_out = prev_manifest["textures"]
+        if "models" not in active_cats and isinstance(prev_manifest.get("models"), dict):
+            models_out = prev_manifest["models"]
+        if "human_base_meshes" not in active_cats and isinstance(prev_manifest.get("human_base_meshes"), dict):
+            human_meshes_out = prev_manifest["human_base_meshes"]
 
     elapsed = round(time.perf_counter() - t0, 2)
     hdris_ok = sum(1 for v in hdris_out.values() if v.get("ok"))
     textures_ok = sum(1 for v in textures_out.values() if v.get("ok"))
     models_ok = sum(1 for v in models_out.values() if v.get("ok"))
+    human_ok = 1 if human_meshes_out.get("ok") else 0
 
     manifest: Dict[str, Any] = {
-        "schema_version": "2.0",
-        "pipeline": "Project54-v2-PolyHaven-CC0",
+        "schema_version": "2.1",
+        "pipeline": "Project54-v2-PolyHaven-BlenderCC0",
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "cache_dir": str(cache_dir),
         "fast_mode": fast_mode,
@@ -554,8 +688,9 @@ def run_fetch(
             "textures_ok": textures_ok,
             "models_requested": len(MODEL_IDS) if "models" in active_cats else 0,
             "models_ok": models_ok,
+            "human_base_meshes_ok": human_ok,
             "total_assets_requested": len(jobs),
-            "total_assets_ok": hdris_ok + textures_ok + models_ok,
+            "total_assets_ok": hdris_ok + textures_ok + models_ok + human_ok,
             "total_assets_failed": len(failed_assets),
             "total_files_downloaded": total_dl,
             "total_files_skipped": total_skip,
@@ -567,9 +702,9 @@ def run_fetch(
         "hdris": dict(sorted(hdris_out.items())),
         "textures": dict(sorted(textures_out.items())),
         "models": dict(sorted(models_out.items())),
+        "human_base_meshes": human_meshes_out,
     }
 
-    manifest_path = cache_dir / "manifest_v2.json"
     tmp_manifest = cache_dir / "manifest_v2.json.part"
     tmp_manifest.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     os.replace(tmp_manifest, manifest_path)
@@ -579,7 +714,7 @@ def run_fetch(
         f"[SUMMARY] HDRIs: {hdris_ok}/{manifest['summary']['hdris_requested']} | "
         f"Textures: {textures_ok}/{manifest['summary']['textures_requested']} | "
         f"3D Models: {models_ok}/{manifest['summary']['models_requested']} | "
-        f"Failed: {len(failed_assets)}"
+        f"HumanBaseMeshes: {human_ok}/1 | Failed: {len(failed_assets)}"
     )
     log(
         f"[SUMMARY] Files Downloaded: {total_dl} | Cached/Skipped: {total_skip} | "
@@ -638,7 +773,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         "--only",
         type=str,
         default="",
-        help="Optional comma-separated subset: hdris,textures,models",
+        help="Optional comma-separated subset: hdris,textures,models,human_base_meshes",
     )
     return parser.parse_args(argv)
 

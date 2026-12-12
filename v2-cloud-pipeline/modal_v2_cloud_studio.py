@@ -165,6 +165,7 @@ def fetch_polyhaven_assets(fast: bool = False) -> dict:
             "models": len(manifest.get("models", {})),
             "textures": len(manifest.get("textures", {})),
             "hdris": len(manifest.get("hdris", {})),
+            "human_base_meshes": bool(manifest.get("human_base_meshes")),
         },
     }
 
@@ -177,7 +178,8 @@ def fetch_polyhaven_assets(fast: bool = False) -> dict:
     timeout=1200,
 )
 def run_cycles_cloud_bake(
-    samples: int = 32,
+    loop_tag: str = "loop-v2-2",
+    samples: int = 48,
     width: int = 1280,
     height: int = 720,
     shots: str = "1,2,3,4",
@@ -193,8 +195,20 @@ def run_cycles_cloud_bake(
     sha = _sync_repo(repo_dir, branch=branch)
 
     cache_dir = Path("/vol/p54_v2_cache")
-    if not (cache_dir / "manifest_v2.json").is_file():
-        print("[MODAL-CLOUD-16VCPU] Cache empty -> fetching 51 Poly Haven CC0 photogrammetry assets...", flush=True)
+    manifest_path = cache_dir / "manifest_v2.json"
+    need_fetch = not manifest_path.is_file()
+    if not need_fetch:
+        try:
+            cur_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            hbm = cur_manifest.get("human_base_meshes") or {}
+            blend_file = hbm.get("blend") or hbm.get("blend_path") or ""
+            if not blend_file or not Path(blend_file).is_file():
+                need_fetch = True
+        except Exception:
+            need_fetch = True
+
+    if need_fetch:
+        print("[MODAL-CLOUD-16VCPU] Syncing Poly Haven CC0 + Blender Studio CC0 Human Base Meshes...", flush=True)
         subprocess.run(
             [
                 sys.executable,
@@ -207,8 +221,9 @@ def run_cycles_cloud_bake(
             cwd=str(repo_dir),
             check=True,
         )
+        vol.commit()
 
-    out_dir = Path("/vol/v2_out")
+    out_dir = Path("/vol/v2_out") / loop_tag
     out_dir.mkdir(parents=True, exist_ok=True)
 
     cmd = [
@@ -293,6 +308,7 @@ def main(
 
     if stage == "bake":
         res = run_cycles_cloud_bake.remote(
+            loop_tag=loop_tag,
             samples=samples,
             width=width,
             height=height,
