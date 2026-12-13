@@ -2232,7 +2232,9 @@ def _extrude_manifold_cloth_relief(
                 n_sum += f.normal
         vert_normals[v] = n_sum.normalized() if n_sum.length > 1e-5 else Vector((0.0, 1.0, 0.0))
 
-    bmesh.ops.delete(bm, geom=faces, context="FACES_ONLY")
+    alive_orig_faces = [f for f in faces if f.is_valid]
+    if alive_orig_faces:
+        bmesh.ops.delete(bm, geom=alive_orig_faces, context="FACES_ONLY")
     loose_e = [e for e in bm.edges if e.is_valid and not e.link_faces]
     if loose_e:
         bmesh.ops.delete(bm, geom=loose_e, context="EDGES_ONLY")
