@@ -105,8 +105,8 @@ jobs:
           if [ "${{ steps.cache-foundry.outputs.cache-hit }}" = "true" ] && [ -f /tmp/v3_assets/heroes/3p_pavn_1954_v3.glb ] && [ -f /tmp/v3_assets/heroes/1p_hands_arms_v3.glb ] && [ -f /tmp/v3_assets/heroes/1p_mosin_m44_rigged_v3.glb ]; then
             echo "[CACHE-HIT] Exact foundry+rig hash matched and all 3 core hero GLBs present — skipping Foundry!"
           else
-            echo "[CACHE-REBUILD] Foundry or character rig script changed — rebuilding characters while reusing warm Objaverse & CC0 PBR cache!"
-            rm -f /tmp/v3_assets/heroes/3p_pavn_1954_v3.glb /tmp/v3_assets/heroes/1p_hands_arms_v3.glb /tmp/v3_assets/heroes/3p_pavn_1954_v3_turntable.png /tmp/v3_assets/heroes/1p_hands_arms_v3_turntable.png || true
+            echo "[CACHE-REBUILD] Foundry or character rig script changed — rebuilding characters & welded pith helmet while reusing warm CC0 PBR cache!"
+            rm -f /tmp/v3_assets/heroes/3p_pavn_1954_v3.glb /tmp/v3_assets/heroes/1p_hands_arms_v3.glb /tmp/v3_assets/heroes/1p_mosin_m44_rigged_v3.glb /tmp/v3_assets/heroes/3p_pavn_1954_v3_turntable.png /tmp/v3_assets/heroes/1p_hands_arms_v3_turntable.png /tmp/v3_assets/sketchfab_heroes/pith_helmet_museum*.glb || true
             set -o pipefail
             python v3-cloud-pipeline/v3_asset_foundry_t4x2.py \
               --cloud-cpu-mode \

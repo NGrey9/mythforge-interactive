@@ -1379,6 +1379,7 @@ import json
 import sys
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
 
@@ -1505,6 +1506,22 @@ def main():
 
     tris_before = sum(mesh_tris(o) for o in meshes)
 
+    # Weld unwelded triangle-soup vertices BEFORE DECIMATE(COLLAPSE) so museum photogrammetry
+    # scans (e.g., pith_helmet_museum / urheilumuseo, tree_stump_scan, concrete_rubble_scan,
+    # sandbags_museum) stay 100% airtight with ZERO lace-hole artifacts!
+    welded_verts_removed = 0
+    for obj in meshes:
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        v_before = len(bm.verts)
+        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0008)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.normal_update()
+        welded_verts_removed += max(0, v_before - len(bm.verts))
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+
     # Decimate high-poly photogrammetry scans proportionally while preserving UVs & material slots
     if tris_before > args.max_tris and tris_before > 0:
         ratio = max(0.04, min(0.98, float(args.max_tris) / float(tris_before)))
@@ -1564,6 +1581,7 @@ def main():
         "out_glb": str(out_p),
         "tris_before": tris_before,
         "tris_after": tris_after,
+        "welded_verts_removed": welded_verts_removed,
         "weathering": args.weathering,
         "clamped_imgs": clamped_imgs,
     }
@@ -2770,6 +2788,7 @@ import sys
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Euler, Matrix, Vector
 
 REQUIRED_BONES = ["BoltBone", "MagBone", "TriggerBone"]
@@ -2796,11 +2815,94 @@ def parse_args():
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
+def _find_linked_image(sock):
+    if sock is None or not sock.is_linked:
+        return None
+    node = sock.links[0].from_node
+    if node.type == "TEX_IMAGE" and node.image is not None:
+        return node.image
+    for inp in getattr(node, "inputs", []):
+        if inp.is_linked and inp.links[0].from_node.type == "TEX_IMAGE" and inp.links[0].from_node.image is not None:
+            return inp.links[0].from_node.image
+    return None
+
+def _calibrate_mosin_texture_pixels(img, mode: str, metal_img=None):
+    """
+    Calibrate Mosin M44 BaseColor texture pixels so Russian shellac birch wood renders as rich
+    warm reddish-brown (Linear ~(0.13, 0.058, 0.024)) and worn wartime blued steel renders as
+    readable gunmetal (Linear ~(0.12, 0.13, 0.145)) — NEVER pitch-black silhouette!
+    """
+    if img is None or img.size[0] == 0 or img.size[1] == 0:
+        return
+    try:
+        img.pixels[0]
+    except Exception:
+        return
+    w, h = img.size[0], img.size[1]
+    pix = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(pix)
+    arr = pix.reshape((h, w, 4))
+    srgb = np.clip(arr[:, :, :3], 0.0, 1.0)
+    lin = np.power(srgb, 2.2)
+    luma = 0.2126 * lin[:, :, 0] + 0.7152 * lin[:, :, 1] + 0.0722 * lin[:, :, 2]
+
+    valid = luma[luma > 0.004]
+    p50 = float(np.percentile(valid, 50)) if valid.size >= 64 else max(0.02, float(np.mean(luma)))
+    p90 = float(np.percentile(valid, 90)) if valid.size >= 64 else max(p50 + 0.05, 0.12)
+    span = max(0.04, p90 - p50)
+    grain_mod = np.clip(1.0 + 0.36 * ((luma - p50) / span), 0.55, 1.55)
+
+    wood_target = np.stack([
+        np.clip(0.130 * grain_mod, 0.045, 0.28),
+        np.clip(0.058 * grain_mod, 0.018, 0.14),
+        np.clip(0.024 * grain_mod, 0.008, 0.065),
+    ], axis=2)
+    steel_target = np.stack([
+        np.clip(0.120 * grain_mod, 0.048, 0.24),
+        np.clip(0.130 * grain_mod, 0.052, 0.26),
+        np.clip(0.145 * grain_mod, 0.058, 0.29),
+    ], axis=2)
+
+    if mode == "wood":
+        out_lin = np.clip(lin * 0.35 + wood_target * 0.65, 0.018, 0.38)
+    elif mode == "metal":
+        out_lin = np.clip(lin * 0.35 + steel_target * 0.65, 0.032, 0.36)
+    else:
+        # Combined atlas: classify wood vs steel via Metallic map or warm wood chroma
+        is_metal_mask = None
+        if metal_img is not None and metal_img.size[0] == w and metal_img.size[1] == h:
+            try:
+                mpix = np.empty(w * h * 4, dtype=np.float32)
+                metal_img.pixels.foreach_get(mpix)
+                marr = mpix.reshape((h, w, 4))
+                # glTF ORM stores Metallic in Blue channel; standalone Metalness stores in Red/all
+                m_ch = marr[:, :, 2] if float(np.mean(marr[:, :, 2])) > 0.02 else marr[:, :, 0]
+                is_metal_mask = (m_ch > 0.35).astype(np.float32)
+            except Exception:
+                is_metal_mask = None
+        if is_metal_mask is None:
+            warm_wood = (lin[:, :, 0] > (lin[:, :, 2] * 1.22 + 0.004)) & (lin[:, :, 0] > lin[:, :, 1] * 1.06)
+            is_metal_mask = (~warm_wood).astype(np.float32)
+        m3 = is_metal_mask[:, :, None]
+        wood_blend = np.clip(lin * 0.42 + wood_target * 0.58, 0.020, 0.36)
+        steel_blend = np.clip(lin * 0.38 + steel_target * 0.62, 0.038, 0.34)
+        out_lin = wood_blend * (1.0 - m3) + steel_blend * m3
+
+    arr[:, :, :3] = np.power(np.clip(out_lin, 0.0, 1.0), 1.0 / 2.2)
+    img.pixels.foreach_set(arr.ravel())
+    try:
+        img.pack()
+    except Exception:
+        pass
+
 def calibrate_weapon_materials(obj):
     """
-    Preserve 100% of original scanned wood grain & blued-steel textures while adding
-    subtle gun-oil sheen & worn steel roughness calibration (NEVER overwrites Base Color textures!).
+    Calibrate Mosin M44 materials so wood stock/handguard renders as rich warm Russian shellac
+    birch (Linear ~(0.13, 0.058, 0.024), Roughness 0.48, Metallic 0.0) and receiver/bolt/barrel/
+    sights render as worn blued steel (Linear ~(0.12, 0.13, 0.145), Metallic 0.88, Roughness 0.34),
+    preserving 100% of original grain/wear textures with ZERO pitch-black silhouette crushing!
     """
+    calibrated_imgs = set()
     for slot in obj.material_slots:
         mat = slot.material
         if not mat or not mat.use_nodes:
@@ -2810,19 +2912,33 @@ def calibrate_weapon_materials(obj):
         bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if bsdf is None:
             continue
-        is_wood = any(k in mlow for k in ("wood", "stock", "birch", "walnut", "handguard", "timber"))
-        is_metal = any(k in mlow for k in ("metal", "steel", "iron", "bolt", "barrel", "receiver", "bayonet", "sight"))
+        is_wood = any(k in mlow for k in ("wood", "stock", "birch", "walnut", "handguard", "timber", "butt"))
+        is_metal = any(k in mlow for k in ("metal", "steel", "iron", "bolt", "barrel", "receiver", "bayonet", "sight", "mag", "trigger"))
+        bc_img = _find_linked_image(bsdf.inputs.get("Base Color"))
+        met_img = _find_linked_image(bsdf.inputs.get("Metallic"))
+
         if is_wood:
+            if bc_img is not None and bc_img not in calibrated_imgs:
+                _calibrate_mosin_texture_pixels(bc_img, "wood")
+                calibrated_imgs.add(bc_img)
+            elif not bsdf.inputs["Base Color"].is_linked:
+                bsdf.inputs["Base Color"].default_value = (0.13, 0.058, 0.024, 1.0)
             if not bsdf.inputs["Roughness"].is_linked:
                 bsdf.inputs["Roughness"].default_value = 0.48
-            if not bsdf.inputs["Metallic"].is_linked:
-                bsdf.inputs["Metallic"].default_value = 0.0
-            # Subtle historical boiled-linseed / shellac oil sheen without looking plastic
+            if bsdf.inputs["Metallic"].is_linked:
+                for lk in list(bsdf.inputs["Metallic"].links):
+                    nt.links.remove(lk)
+            bsdf.inputs["Metallic"].default_value = 0.0
             if "Coat Weight" in bsdf.inputs:
                 bsdf.inputs["Coat Weight"].default_value = 0.08
             if "Coat Roughness" in bsdf.inputs:
                 bsdf.inputs["Coat Roughness"].default_value = 0.36
         elif is_metal:
+            if bc_img is not None and bc_img not in calibrated_imgs:
+                _calibrate_mosin_texture_pixels(bc_img, "metal")
+                calibrated_imgs.add(bc_img)
+            elif not bsdf.inputs["Base Color"].is_linked:
+                bsdf.inputs["Base Color"].default_value = (0.12, 0.13, 0.145, 1.0)
             if not bsdf.inputs["Roughness"].is_linked:
                 bsdf.inputs["Roughness"].default_value = 0.34
             if not bsdf.inputs["Metallic"].is_linked:
@@ -2832,13 +2948,18 @@ def calibrate_weapon_materials(obj):
             if "Coat Roughness" in bsdf.inputs:
                 bsdf.inputs["Coat Roughness"].default_value = 0.28
         else:
-            # Generic combined atlas material (e.g. single-sheet carbine UV): preserve all maps cleanly!
+            # Combined single-atlas Mosin material: lift dark crushed wood & blued steel cleanly!
+            if bc_img is not None and bc_img not in calibrated_imgs:
+                _calibrate_mosin_texture_pixels(bc_img, "combined", metal_img=met_img)
+                calibrated_imgs.add(bc_img)
+            elif not bsdf.inputs["Base Color"].is_linked:
+                bsdf.inputs["Base Color"].default_value = (0.13, 0.068, 0.034, 1.0)
             if not bsdf.inputs["Roughness"].is_linked:
-                bsdf.inputs["Roughness"].default_value = 0.44
+                bsdf.inputs["Roughness"].default_value = 0.42
             if "Coat Weight" in bsdf.inputs:
-                bsdf.inputs["Coat Weight"].default_value = 0.04
+                bsdf.inputs["Coat Weight"].default_value = 0.06
             if "Coat Roughness" in bsdf.inputs:
-                bsdf.inputs["Coat Roughness"].default_value = 0.38
+                bsdf.inputs["Coat Roughness"].default_value = 0.34
 
 def main():
     args = parse_args()
