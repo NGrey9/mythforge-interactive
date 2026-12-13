@@ -21,6 +21,7 @@ signal explosive_detonated(origin: Vector3, radius_cm: float, yield_kg: float)
 signal mission_state_changed(new_state: String, world_key: String)
 
 const HARNESS_STAND_HEIGHT_M := 1.42
+const SHOT1_HARNESS_HEIGHT_M := 1.38
 const HARNESS_STAND_RIGHT_M := 0.08
 const ADS_EYE_HEIGHT_M := 1.65
 const STAND_CAPSULE_HEIGHT_M := 1.80
@@ -34,6 +35,7 @@ const ENEMY_SUPPRESS_DURATION_S := 2.50
 const SPAWN_GRACE_SEC := 1.60
 const MAX_DECALS := 96
 const RAGDOLL_FREEZE_SEC := 2.50
+const V3_LIGHTMAP_PBR_SHADER_PATH := "res://shaders/v3_cycles_lightmap_pbr.gdshader"
 
 # Scene / theater catalog prioritizing V3 decoupled prefabs with seamless V2 fallback
 const WORLD_CATALOG := {
@@ -54,19 +56,22 @@ const WORLD_CATALOG := {
 		"theater_id": "hill_a1",
 		"act": 4,
 		"default_weapon": "WPN_MosinM44",
-		"spawn_pos": Vector3(0.0, 0.0, 2.6),
+		"spawn_pos": Vector3(0.0, 0.0, 2.05),
 		"spawn_yaw_deg": 0.0,
-		"spawn_pitch_deg": -2.0,
+		"spawn_pitch_deg": -2.5,
+		"harness_height_m": 1.38,
+		"capture_hfov_deg": 104.0,
+		"ally_pos": Vector3(1.32, 0.88, -5.65),
 		"rain_intensity": 0.35,
 		"fog_density": 0.022,
 		"fog_albedo": Color(0.68, 0.74, 0.80, 1.0),
-		"sun_energy": 3.4,
-		"sun_color": Color(0.86, 0.91, 0.98, 1.0),
-		"sun_rot_deg": Vector3(-24.0, 32.0, 0.0),
-		"sky_energy": 1.35,
+		"sun_energy": 2.15,
+		"sun_color": Color(0.86, 0.91, 1.0, 1.0),
+		"sun_rot_deg": Vector3(-36.0, 142.0, 0.0),
+		"sky_energy": 1.25,
 		"is_indoor_default": true,
 		"capture_filename": "05_hill_a1_act4_bunker_to_dawn.png",
-		"ee8_pos": Vector3(-1.85, 1.05, 1.45),
+		"ee8_pos": Vector3(-1.12, 0.50, 0.70),
 	},
 	"hill_a1_trench": {
 		"glb_candidates": ["hill_a1_trench_v3.glb", "hill_a1_trench_v2.glb", "hill_a1_trench.glb", "trench"],
@@ -193,8 +198,8 @@ const MISSION_METADATA := {
 			"Cẩn thận bên trái!",
 			"Vượt cửa hầm ra bình minh — coi chừng chói mắt, nép sau bao cát!",
 		],
-		"flag_pos": Vector3(0.62, 0.0, -7.20),
-		"ally_pos": Vector3(0.72, 0.0, -5.05),
+		"flag_pos": Vector3(0.45, 1.20, -7.20),
+		"ally_pos": Vector3(1.32, 0.88, -5.65),
 		"enemy_positions": [
 			Vector3(-2.40, 0.0, -7.80),
 			Vector3(2.45, 0.0, -9.20),
@@ -269,6 +274,7 @@ const WEAPON_SOCKET_NAMES := [
 # CLI & Runtime Config (V3 Doctrine: True Default Zero-HUD & Zero Arcade Hitmarker!)
 var assets_dir: String = ""
 var initial_scene_key: String = "hill_a1_bunker"
+var scene_explicitly_set: bool = false
 var override_hdri_path: String = ""
 var capture_shots_dir: String = ""
 var ipc_host: String = "127.0.0.1"
@@ -277,6 +283,7 @@ var ipc_enabled: bool = true
 var allow_software_debug: bool = false
 var zero_hud_clean: bool = true
 var arcade_hitmarker_enabled: bool = false
+var v3_lightmap_shader: Shader = null
 
 # Loaded Data-Driven Weapon Specs (from design/gunplay/data JSON — ZERO hardcoded stats!)
 var weapon_specs: Dictionary = {}
@@ -313,7 +320,7 @@ var bandage_anim_t: float = 0.0
 # Player Kinematics, Vitals, Stride Acoustics & Optical State
 var player_yaw_rad: float = 0.0
 var player_pitch_rad: float = 0.0
-var spawn_world_pos: Vector3 = Vector3(0.0, 0.0, 2.6)
+var spawn_world_pos: Vector3 = Vector3(0.0, 0.0, 2.05)
 var spawn_world_yaw_rad: float = 0.0
 var spawn_world_pitch_rad: float = 0.0
 var stance: int = 0 # 0=Standing, 1=Crouch, 2=Prone
@@ -417,7 +424,7 @@ var comfort := {
 	"subtitles_enabled": false,
 	"subtitle_mode": "Off",
 	"camera_overlay_mode": "Raw1954",
-	"fov_deg": 95.0,
+	"fov_deg": 100.0,
 }
 
 # Non-Blocking TCP_NODELAY JSON IPC Client -> Native C++20 Combat + TacticalAIKernel Daemon
@@ -431,8 +438,11 @@ var remote_keys: Dictionary = {}
 var remote_mouse_left: bool = false
 var remote_mouse_right: bool = false
 
-# Weapon mount base transform (hipfire vs ADS vs wall pullback)
-const WEAPON_HIP_POS := Vector3(0.14, -0.16, -0.36)
+# Weapon mount base transform (hipfire vs Shot 1 ready pose vs ADS vs wall pullback)
+const WEAPON_HIP_POS := Vector3(0.185, -0.205, -0.44)
+const WEAPON_HIP_ROT_DEG := Vector3(8.5, 16.0, 5.5)
+const SHOT1_CAPTURE_WPN_POS := Vector3(0.185, -0.205, -0.44)
+const SHOT1_CAPTURE_WPN_ROT_DEG := Vector3(13.5, 29.5, 6.5)
 const WEAPON_ADS_POS := Vector3(0.0, -0.075, -0.28)
 const WEAPON_PULLBACK_POS := Vector3(0.06, -0.26, -0.14)
 const WEAPON_PULLBACK_ROT_DEG := Vector3(38.0, 22.0, -14.0)
@@ -489,9 +499,11 @@ func _parse_cli_args() -> void:
 			i += 1
 		elif arg == "--scene" and i + 1 < all_args.size():
 			initial_scene_key = all_args[i + 1]
+			scene_explicitly_set = true
 			i += 2
 		elif arg.begins_with("--scene="):
 			initial_scene_key = arg.substr("--scene=".length())
+			scene_explicitly_set = true
 			i += 1
 		elif arg == "--hdri" and i + 1 < all_args.size():
 			override_hdri_path = all_args[i + 1]
@@ -603,6 +615,7 @@ func _configure_world_environment_and_camera() -> void:
 		sun_light.directional_shadow_split_1 = 0.08
 		sun_light.directional_shadow_split_2 = 0.22
 		sun_light.directional_shadow_split_3 = 0.50
+		sun_light.light_angular_distance = 8.0
 
 	# V3 Physical 14mm Bodycam CameraAttributes (Deep Hyperfocal f/8.0 -> sharp 1P hands & bolt!)
 	var cam_attr := world_env.camera_attributes
@@ -621,9 +634,21 @@ func _configure_world_environment_and_camera() -> void:
 		phys.exposure_shutter_speed = 1.0 / 60.0
 		phys.auto_exposure_min_exposure_value = -2.0
 		phys.auto_exposure_max_exposure_value = 5.5
+	elif cam_attr is CameraAttributesPractical:
+		var prac := cam_attr as CameraAttributesPractical
+		prac.dof_blur_far_enabled = false
+		prac.dof_blur_near_enabled = false
 
-	if bodycam_camera != null:
-		bodycam_camera.fov = clampf(float(comfort["fov_deg"]), 75.0, 110.0)
+	_apply_camera_hfov(float(comfort["fov_deg"]))
+
+
+func _apply_camera_hfov(hfov_deg: float) -> void:
+	if bodycam_camera == null:
+		return
+	var clamped_hfov := clampf(hfov_deg, 75.0, 110.0)
+	# KEEP_WIDTH makes Camera3D.fov exact Horizontal FOV (104.0 deg HFOV == ~71.5 deg VFOV @ 16:9!)
+	bodycam_camera.keep_aspect = Camera3D.KEEP_WIDTH
+	bodycam_camera.fov = clamped_hfov
 
 
 func _configure_shapecasts() -> void:
@@ -759,7 +784,7 @@ func load_world(scene_key: String, auto_deploy: bool = false) -> bool:
 	var hdri_path := override_hdri_path if (override_hdri_path != "" and FileAccess.file_exists(override_hdri_path)) else _find_asset_file(cfg["hdri_candidates"], [".exr", ".hdr"])
 	_apply_hdri_sky(hdri_path, float(cfg["sky_energy"]))
 
-	# 4. Configure theater atmosphere, directional key light, ReflectionProbe & 3D rain particles
+	# 4. Configure theater atmosphere, directional key light, ReflectionProbe, practical lights & 3D rain
 	if world_env.environment != null:
 		world_env.environment.sdfgi_enabled = false
 		world_env.environment.volumetric_fog_density = float(cfg["fog_density"])
@@ -769,8 +794,16 @@ func load_world(scene_key: String, auto_deploy: bool = false) -> bool:
 		sun_light.light_color = cfg["sun_color"]
 		sun_light.rotation_degrees = cfg["sun_rot_deg"]
 		sun_light.directional_shadow_max_distance = 50.0
+		sun_light.light_angular_distance = 8.0
 	if interior_probe != null:
 		interior_probe.visible = (active_world_key == "hill_a1_bunker")
+		if active_world_key == "hill_a1_bunker":
+			interior_probe.position = Vector3(0.0, 1.25, 1.85)
+			interior_probe.size = Vector3(5.6, 2.8, 3.8)
+			interior_probe.blend_distance = 0.65
+			interior_probe.interior = false
+	if active_world_key == "hill_a1_bunker":
+		_spawn_bunker_interior_practical_lights()
 
 	comfort["rain_intensity"] = float(cfg["rain_intensity"])
 	if rain_particles != null:
@@ -780,14 +813,18 @@ func load_world(scene_key: String, auto_deploy: bool = false) -> bool:
 	indoor_factor = 0.85 if current_indoor_flag else 0.0
 	current_ev100_est = -1.8 if current_indoor_flag else (3.6 if active_world_key == "hill_a1_bunker" else -0.6)
 
-	# 5. Position PlayerRig at GLB-authored anchor or canonical theater spawn
+	# 5. Position PlayerRig at GLB-authored anchor or canonical theater spawn (never double-add harness height!)
 	var anchor := _find_authored_spawn_or_camera(world_root)
 	if anchor != null:
-		player_rig.global_position = anchor.global_position
+		var ap := anchor.global_position
+		if anchor is Camera3D or ap.y > 0.6:
+			player_rig.global_position = Vector3(ap.x, 0.0, ap.z)
+		else:
+			player_rig.global_position = ap
 		var fwd := -anchor.global_basis.z
 		player_yaw_rad = atan2(-fwd.x, -fwd.z)
 		player_pitch_rad = clampf(asin(clampf(fwd.y, -0.95, 0.95)), -1.15, 1.15)
-		print("[P54-WORLD] Aligned to GLB anchor '%s' @ %s" % [anchor.name, str(player_rig.global_position)])
+		print("[P54-WORLD] Aligned to GLB anchor '%s' @ %s (raw_y=%.2f)" % [anchor.name, str(player_rig.global_position), ap.y])
 	else:
 		player_rig.global_position = cfg["spawn_pos"]
 		player_yaw_rad = deg_to_rad(float(cfg["spawn_yaw_deg"]))
@@ -811,18 +848,210 @@ func load_world(scene_key: String, auto_deploy: bool = false) -> bool:
 	return loaded_ok
 
 
+func _spawn_bunker_interior_practical_lights() -> void:
+	var existing := world_root.get_node_or_null("BunkerPracticalLights")
+	if existing != null:
+		existing.queue_free()
+	var container := Node3D.new()
+	container.name = "BunkerPracticalLights"
+	world_root.add_child(container)
+
+	# 1. Warm 2000K Hurricane Lantern casting authentic amber glow on left ammo crate, pier & puddles
+	var lantern := OmniLight3D.new()
+	lantern.name = "BunkerHurricaneLantern_2000K"
+	lantern.position = Vector3(-1.42, 0.56, 0.82)
+	lantern.light_color = Color(1.0, 0.56, 0.22, 1.0)
+	lantern.light_energy = 1.85
+	lantern.omni_range = 4.6
+	lantern.omni_attenuation = 1.4
+	lantern.shadow_enabled = true
+	lantern.shadow_bias = 0.04
+	container.add_child(lantern)
+
+	# 2. Soft damp interior sky-bounce fill so 1P khaki sleeves (Linear 0.14-0.18) & Mosin receiver never crush black
+	var bounce := OmniLight3D.new()
+	bounce.name = "BunkerInteriorSkyBounce"
+	bounce.position = Vector3(0.15, 1.55, 1.45)
+	bounce.light_color = Color(0.72, 0.80, 0.88, 1.0)
+	bounce.light_energy = 0.55
+	bounce.omni_range = 5.5
+	bounce.omni_attenuation = 1.2
+	bounce.shadow_enabled = false
+	container.add_child(bounce)
+	print("[P54-LIGHTS] Spawned Hill A1 Bunker 2000K Hurricane Lantern + Soft Sky Bounce")
+
+
+func _channel_to_mask(ch: int) -> Vector4:
+	match ch:
+		BaseMaterial3D.TEXTURE_CHANNEL_RED:
+			return Vector4(1.0, 0.0, 0.0, 0.0)
+		BaseMaterial3D.TEXTURE_CHANNEL_GREEN:
+			return Vector4(0.0, 1.0, 0.0, 0.0)
+		BaseMaterial3D.TEXTURE_CHANNEL_BLUE:
+			return Vector4(0.0, 0.0, 1.0, 0.0)
+		BaseMaterial3D.TEXTURE_CHANNEL_ALPHA:
+			return Vector4(0.0, 0.0, 0.0, 1.0)
+		_:
+			return Vector4(0.333333, 0.333333, 0.333333, 0.0)
+
+
+func _apply_v3_lightmap_shader_recursive(node: Node, lm_tex: Texture2D, stats: Dictionary) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		var nlow := mi.name.to_lower()
+		var skip_mesh := (
+			not mi.visible
+			or nlow.contains("colonly")
+			or nlow.begins_with("collider_")
+			or nlow.begins_with("vista_")
+		)
+		if not skip_mesh and mi.mesh != null and v3_lightmap_shader != null:
+			var scount := mi.mesh.get_surface_count()
+			for s in range(scount):
+				var fmt: int = mi.mesh.surface_get_format(s)
+				var has_uv2: bool = (fmt & Mesh.ARRAY_FORMAT_TEX_UV2) != 0
+				var has_vcol: bool = (fmt & Mesh.ARRAY_FORMAT_COLOR) != 0
+				if not has_uv2:
+					continue
+				var base_mat := mi.get_active_material(s)
+				if not (base_mat is StandardMaterial3D):
+					continue
+				var std := base_mat as StandardMaterial3D
+				# Leave transparent/alpha-cutout (glass, flag fray, ferns, mist) & emissive surfaces untouched!
+				if std.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					stats["skipped_transparent"] = int(stats["skipped_transparent"]) + 1
+					continue
+				if std.emission_enabled and std.emission_energy_multiplier > 0.01 and (std.emission.r + std.emission.g + std.emission.b) > 0.01:
+					stats["skipped_emissive"] = int(stats["skipped_emissive"]) + 1
+					continue
+				var mlow := std.resource_name.to_lower()
+				if mlow.contains("glass") or mlow.contains("flame") or mlow.contains("wick") or mlow.contains("mist"):
+					stats["skipped_emissive"] = int(stats["skipped_emissive"]) + 1
+					continue
+
+				var smat := ShaderMaterial.new()
+				smat.shader = v3_lightmap_shader
+				smat.set_shader_parameter("albedo_color", std.albedo_color)
+				if std.albedo_texture != null:
+					smat.set_shader_parameter("albedo_tex", std.albedo_texture)
+					smat.set_shader_parameter("use_albedo_tex", true)
+				else:
+					smat.set_shader_parameter("use_albedo_tex", false)
+
+				if std.normal_enabled and std.normal_texture != null:
+					smat.set_shader_parameter("normal_tex", std.normal_texture)
+					smat.set_shader_parameter("use_normal_tex", true)
+					smat.set_shader_parameter("normal_scale", std.normal_scale)
+				else:
+					smat.set_shader_parameter("use_normal_tex", false)
+
+				smat.set_shader_parameter("roughness_factor", std.roughness)
+				smat.set_shader_parameter("metallic_factor", std.metallic)
+				smat.set_shader_parameter("specular_factor", std.metallic_specular)
+				smat.set_shader_parameter("ao_light_affect", std.ao_light_affect)
+				smat.set_shader_parameter("uv1_scale", Vector2(std.uv1_scale.x, std.uv1_scale.y))
+				smat.set_shader_parameter("uv1_offset", Vector2(std.uv1_offset.x, std.uv1_offset.y))
+
+				# Packed ORM fast-path only when R=AO, G=Roughness, B=Metallic all share the exact same Texture2D
+				var is_packed_orm := (
+					std.ao_enabled
+					and std.ao_texture != null
+					and std.roughness_texture != null
+					and std.metallic_texture != null
+					and std.ao_texture == std.roughness_texture
+					and std.roughness_texture == std.metallic_texture
+					and std.ao_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_RED
+					and std.roughness_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+					and std.metallic_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+				)
+				if is_packed_orm:
+					smat.set_shader_parameter("orm_tex", std.roughness_texture)
+					smat.set_shader_parameter("use_orm_tex", true)
+				else:
+					smat.set_shader_parameter("use_orm_tex", false)
+					if std.roughness_texture != null:
+						smat.set_shader_parameter("roughness_tex", std.roughness_texture)
+						smat.set_shader_parameter("use_roughness_tex", true)
+						smat.set_shader_parameter("roughness_channel_mask", _channel_to_mask(std.roughness_texture_channel))
+					if std.metallic_texture != null:
+						smat.set_shader_parameter("metallic_tex", std.metallic_texture)
+						smat.set_shader_parameter("use_metallic_tex", true)
+						smat.set_shader_parameter("metallic_channel_mask", _channel_to_mask(std.metallic_texture_channel))
+					if std.ao_enabled and std.ao_texture != null:
+						smat.set_shader_parameter("ao_tex", std.ao_texture)
+						smat.set_shader_parameter("use_ao_tex", true)
+						smat.set_shader_parameter("ao_channel_mask", _channel_to_mask(std.ao_texture_channel))
+
+				# glTF COLOR_0 Vertex Color RGBA Weathering (strictly on weathered bunker/terrain surfaces)
+				var is_weathering_mesh := (
+					has_vcol
+					and (
+						nlow.contains("bunker_")
+						or nlow.contains("terrain")
+						or mlow.contains("bunkerconcrete")
+						or mlow.contains("redlateritemud")
+						or not std.vertex_color_use_as_albedo
+					)
+				)
+				smat.set_shader_parameter("use_vertex_color_weathering", is_weathering_mesh)
+				smat.set_shader_parameter("vertex_color_as_albedo", has_vcol and (not is_weathering_mesh) and std.vertex_color_use_as_albedo)
+				if is_weathering_mesh:
+					var puddle_r := 0.025 if (nlow.contains("floor") or mlow.contains("floor")) else 0.03
+					smat.set_shader_parameter("puddle_roughness", puddle_r)
+					smat.set_shader_parameter("puddle_specular", 0.65)
+					stats["weathered_surfaces"] = int(stats["weathered_surfaces"]) + 1
+
+				if lm_tex != null:
+					smat.set_shader_parameter("baked_lightmap_tex", lm_tex)
+					smat.set_shader_parameter("use_baked_lightmap", true)
+					smat.set_shader_parameter("lightmap_emission_scale", 0.48)
+					smat.set_shader_parameter("lightmap_max_irradiance", 1.45)
+				else:
+					smat.set_shader_parameter("use_baked_lightmap", false)
+
+				mi.set_surface_override_material(s, smat)
+				stats["upgraded_surfaces"] = int(stats["upgraded_surfaces"]) + 1
+
+	for child in node.get_children():
+		_apply_v3_lightmap_shader_recursive(child, lm_tex, stats)
+
+
 func _apply_baked_lightmap_if_present(lm_path: String) -> void:
-	if lm_path == "" or not FileAccess.file_exists(lm_path):
+	var lm_tex: Texture2D = null
+	var lm_w := 0
+	var lm_h := 0
+	if lm_path != "" and FileAccess.file_exists(lm_path):
+		var img := Image.load_from_file(lm_path)
+		if img == null or img.is_empty():
+			push_warning("[P54-LIGHTMAP] Failed to decode 4K EXR lightmap: %s" % lm_path)
+		else:
+			lm_w = img.get_width()
+			lm_h = img.get_height()
+			lm_tex = ImageTexture.create_from_image(img)
+			if lightmap_gi != null:
+				lightmap_gi.set_meta("baked_cycles_lightmap_path", lm_path)
+				lightmap_gi.set_meta("baked_cycles_lightmap_tex", lm_tex)
+
+	if v3_lightmap_shader == null and ResourceLoader.exists(V3_LIGHTMAP_PBR_SHADER_PATH):
+		v3_lightmap_shader = ResourceLoader.load(V3_LIGHTMAP_PBR_SHADER_PATH) as Shader
+
+	if v3_lightmap_shader == null:
+		push_warning("[P54-LIGHTMAP] Missing shader: %s" % V3_LIGHTMAP_PBR_SHADER_PATH)
 		return
-	var img := Image.load_from_file(lm_path)
-	if img == null or img.is_empty():
-		push_warning("[P54-LIGHTMAP] Failed to decode 4K EXR lightmap: %s" % lm_path)
-		return
-	var lm_tex := ImageTexture.create_from_image(img)
-	if lightmap_gi != null:
-		lightmap_gi.set_meta("baked_cycles_lightmap_path", lm_path)
-		lightmap_gi.set_meta("baked_cycles_lightmap_tex", lm_tex)
-	print("[P54-LIGHTMAP] Mounted V3 4K Baked Lightmap (%dx%d): %s" % [img.get_width(), img.get_height(), lm_path])
+
+	var stats := {
+		"upgraded_surfaces": 0,
+		"weathered_surfaces": 0,
+		"skipped_transparent": 0,
+		"skipped_emissive": 0,
+	}
+	_apply_v3_lightmap_shader_recursive(world_root, lm_tex, stats)
+	print("[P54-LIGHTMAP] V3 UV2 Lightmap (%dx%d, active=%s) bound to %d static surface(s) (%d RGBA-weathered, %d transparent & %d emissive preserved): %s" % [
+		lm_w, lm_h, str(lm_tex != null),
+		int(stats["upgraded_surfaces"]), int(stats["weathered_surfaces"]),
+		int(stats["skipped_transparent"]), int(stats["skipped_emissive"]),
+		lm_path
+	])
 
 
 func _apply_hdri_sky(hdri_path: String, sky_energy: float) -> void:
@@ -862,15 +1091,29 @@ func _is_baked_soldier_mesh_name(nlow: String) -> bool:
 func _post_process_loaded_glb(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
+		var nlow := mi.name.to_lower()
 		var aabb: AABB = mi.get_aabb()
 		var max_dim: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
-		var is_soldier_part := _is_baked_soldier_mesh_name(mi.name.to_lower())
-		if max_dim < 0.35 and not is_soldier_part:
+		var is_soldier_part := _is_baked_soldier_mesh_name(nlow)
+		if nlow.contains("-colonly") or nlow.contains("colonly") or nlow.begins_with("collider_"):
+			# Runtime GLTFDocument keeps -colonly boxes visible unless hidden explicitly!
+			mi.visible = false
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if mi.get_child_count() == 0:
+				mi.create_trimesh_collision()
+		elif nlow.begins_with("vista_"):
+			# Distant misty mountain silhouette & dawn mist ribbons never cast shadows or block sun!
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif max_dim < 0.35 and not is_soldier_part:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			if mi.get_child_count() == 0 and not is_soldier_part:
 				mi.create_trimesh_collision()
+	elif node is Light3D:
+		if active_world_key == "hill_a1_bunker":
+			# Prevent duplicate uncalibrated KHR_lights_punctual suns/lanterns from double-lighting Shot 1!
+			(node as Light3D).visible = false
 	elif node is Camera3D:
 		(node as Camera3D).current = false
 	elif node is Node3D:
@@ -901,17 +1144,128 @@ func _find_authored_spawn_or_camera(node: Node) -> Node3D:
 # ============================================================================
 # V3 Rigged 1P Hands + 8 Weapon Sockets + 1:1 ADS Iron-Sight Alignment
 # ============================================================================
+func _find_node_fuzzy(root: Node, needle_lower: String) -> Node3D:
+	if root == null:
+		return null
+	if root is Node3D:
+		var low := root.name.to_lower()
+		if low == needle_lower or low.contains(needle_lower):
+			return root as Node3D
+	for child in root.get_children():
+		var found := _find_node_fuzzy(child, needle_lower)
+		if found != null:
+			return found
+	return null
+
+
 func _discover_rig_components(node: Node, out: Dictionary) -> void:
 	if node is Skeleton3D and out.get("skeleton", null) == null:
 		out["skeleton"] = node
 	elif node is AnimationPlayer and out.get("anim_player", null) == null:
 		out["anim_player"] = node
 	elif node is Node3D:
+		var nlow := node.name.to_lower()
+		var socks := out["sockets"] as Dictionary
 		for sname in WEAPON_SOCKET_NAMES:
-			if node.name == sname or node.name.to_lower() == sname.to_lower():
-				(out["sockets"] as Dictionary)[sname] = node
+			var slow := String(sname).to_lower()
+			if nlow == slow or (not socks.has(sname) and nlow.contains(slow)):
+				socks[sname] = node
 	for child in node.get_children():
 		_discover_rig_components(child, out)
+
+
+func _align_1p_arms_to_weapon_sockets(arms_sockets: Dictionary) -> void:
+	if arms_model_root == null:
+		return
+
+	# 1. Activate baked Idle_Mosin pose first so forearms & fingers wrap the rifle cleanly
+	var played_clip := ""
+	if arms_anim_player != null:
+		var anims := arms_anim_player.get_animation_list()
+		for cand in ["idle_mosin", "idle"]:
+			for a in anims:
+				var aname := String(a)
+				if aname.to_lower() == cand or aname.to_lower().contains(cand):
+					var ares := arms_anim_player.get_animation(aname)
+					if ares != null:
+						ares.loop_mode = Animation.LOOP_LINEAR
+					arms_anim_player.play(aname)
+					arms_anim_player.advance(0.016)
+					played_clip = aname
+					break
+			if played_clip != "":
+				break
+
+	arms_model_root.transform = Transform3D.IDENTITY
+	if arms_skeleton != null:
+		arms_skeleton.force_update_all_bone_transforms()
+
+	var inv_mount := weapon_mount.global_transform.affine_inverse()
+
+	# 2. Target weapon grip sockets (GripSocket_L on forend, GripSocket_R on stock wrist)
+	var m_l := Vector3(-0.006, 0.0, -0.245)
+	var m_r := Vector3(0.006, -0.016, 0.115)
+	if wpn_sockets.has("GripSocket_L") and wpn_sockets["GripSocket_L"] is Node3D:
+		m_l = inv_mount * (wpn_sockets["GripSocket_L"] as Node3D).global_position
+	if wpn_sockets.has("GripSocket_R") and wpn_sockets["GripSocket_R"] is Node3D:
+		m_r = inv_mount * (wpn_sockets["GripSocket_R"] as Node3D).global_position
+
+	# 3. Evaluate 1P hands grip points (eliminates MPFB2 1.33-1.38m standing-origin Y offset!)
+	var has_hands := false
+	var h_l := Vector3.ZERO
+	var h_r := Vector3.ZERO
+
+	if arms_sockets.has("GripSocket_L") and arms_sockets.has("GripSocket_R"):
+		var hs_l := arms_sockets["GripSocket_L"] as Node3D
+		var hs_r := arms_sockets["GripSocket_R"] as Node3D
+		if hs_l != null and hs_r != null:
+			h_l = inv_mount * hs_l.global_position
+			h_r = inv_mount * hs_r.global_position
+			if h_l.distance_to(h_r) > 0.08:
+				has_hands = true
+
+	if not has_hands and arms_skeleton != null:
+		var b_hl := _find_bone_idx_fuzzy(arms_skeleton, ["hand_l", "lefthand"])
+		var b_hr := _find_bone_idx_fuzzy(arms_skeleton, ["hand_r", "righthand"])
+		if b_hl >= 0 and b_hr >= 0:
+			var skel_to_mount := inv_mount * arms_skeleton.global_transform
+			var pl := arms_skeleton.get_bone_global_pose(b_hl)
+			var pr := arms_skeleton.get_bone_global_pose(b_hr)
+			h_l = skel_to_mount * (pl * Vector3(0.0, 0.045, 0.0))
+			h_r = skel_to_mount * (pr * Vector3(0.0, 0.042, 0.0))
+			if h_l.distance_to(h_r) > 0.08:
+				has_hands = true
+
+	if not has_hands:
+		# Explicit MPFB2 standing chest-origin fallback compensation
+		arms_model_root.position = Vector3(0.0, -1.36, 0.28)
+		print("[P54-1P] Applied fallback MPFB2 origin compensation (-1.36m Y) | clip=%s" % played_clip)
+		return
+
+	# 4. Exact 6-DOF upright orthonormal frame alignment mapping (h_r -> h_l) onto (m_r -> m_l)
+	var u_h := (h_l - h_r).normalized()
+	var u_m := (m_l - m_r).normalized()
+	var w_h := u_h.cross(Vector3.UP)
+	if w_h.length_squared() < 1e-5:
+		w_h = Vector3.RIGHT
+	w_h = w_h.normalized()
+	var v_h := w_h.cross(u_h).normalized()
+
+	var w_m := u_m.cross(Vector3.UP)
+	if w_m.length_squared() < 1e-5:
+		w_m = Vector3.RIGHT
+	w_m = w_m.normalized()
+	var v_m := w_m.cross(u_m).normalized()
+
+	var basis_h := Basis(u_h, v_h, w_h)
+	var basis_m := Basis(u_m, v_m, w_m)
+	var rot_delta := basis_m * basis_h.transposed()
+
+	var h_mid := 0.5 * (h_l + h_r)
+	var m_mid := 0.5 * (m_l + m_r)
+	arms_model_root.basis = rot_delta
+	arms_model_root.position = m_mid - (rot_delta * h_mid)
+	print("[P54-1P] Aligned 1P arms to GripSocket_L/R | clip=%s | offset=%s" % [played_clip, str(arms_model_root.position)])
 
 
 func _equip_weapon_mesh(weapon_id: String) -> void:
@@ -934,6 +1288,14 @@ func _equip_weapon_mesh(weapon_id: String) -> void:
 			weapon_mount.remove_child(child)
 			child.queue_free()
 
+	# Start in canonical hip-ready mount transform
+	weapon_mount.position = WEAPON_HIP_POS
+	weapon_mount.rotation = Vector3(
+		deg_to_rad(WEAPON_HIP_ROT_DEG.x),
+		deg_to_rad(WEAPON_HIP_ROT_DEG.y),
+		deg_to_rad(WEAPON_HIP_ROT_DEG.z)
+	)
+
 	# 1. Mount V3 Rigged 1P Weapon (with V2 fallback)
 	var cands: Array = WEAPON_GLB_CANDIDATES.get(weapon_id, [weapon_id.to_lower() + ".glb"])
 	var wpn_glb := _find_asset_file(cands, [".glb", ".gltf"])
@@ -948,6 +1310,7 @@ func _equip_weapon_mesh(weapon_id: String) -> void:
 			wpn_anim_player = winfo["anim_player"] as AnimationPlayer
 			wpn_sockets = winfo["sockets"] as Dictionary
 			if wpn_skeleton != null:
+				wpn_skeleton.force_update_all_bone_transforms()
 				wpn_bolt_bone_idx = _find_bone_idx_fuzzy(wpn_skeleton, ["boltbone", "bolt_handle", "bolt"])
 				wpn_mag_bone_idx = _find_bone_idx_fuzzy(wpn_skeleton, ["magbone", "mag", "clip"])
 				wpn_trigger_bone_idx = _find_bone_idx_fuzzy(wpn_skeleton, ["triggerbone", "trigger"])
@@ -956,7 +1319,7 @@ func _equip_weapon_mesh(weapon_id: String) -> void:
 				weapon_id, wpn_glb, wpn_sockets.size(), str(wpn_skeleton != null)
 			])
 
-	# 2. Mount V3 Decoupled 1P Skinned Hands & Sleeves (1p_hands_arms_v3.glb)
+	# 2. Mount V3 Decoupled 1P Skinned Hands & Sleeves (1p_hands_arms_v3.glb) + Align to GripSocket_L/R
 	var arms_glb := _find_asset_file(V3_1P_HANDS_CANDIDATES, [".glb", ".gltf"])
 	if arms_glb != "":
 		var anode := _load_glb_scene(arms_glb)
@@ -967,6 +1330,7 @@ func _equip_weapon_mesh(weapon_id: String) -> void:
 			_discover_rig_components(arms_model_root, ainfo)
 			arms_skeleton = ainfo["skeleton"] as Skeleton3D
 			arms_anim_player = ainfo["anim_player"] as AnimationPlayer
+			_align_1p_arms_to_weapon_sockets(ainfo["sockets"] as Dictionary)
 			print("[P54-1P] Mounted V3 1P Skinned Hands/Arms: %s | skel=%s" % [arms_glb, str(arms_skeleton != null)])
 
 
@@ -1700,13 +2064,19 @@ func _setup_theater_combatants_and_landmarks() -> void:
 		enemy_agent_id += 1
 		enemy_count += 1
 
-	var ally_base: Vector3 = meta.get("ally_pos", Vector3(0.72, 0.0, -5.05))
+	var ally_base: Vector3 = meta.get("ally_pos", Vector3(1.32, 0.88, -5.65))
 	var extra_allies: Array[Vector3] = [ally_base, Vector3(-2.80, 0.0, -2.20)]
 	for a_idx in range(ally_count, 2):
 		var apos: Vector3 = extra_allies[mini(a_idx, extra_allies.size() - 1)]
-		apos.y = _sample_ground_y(apos, 0.0)
+		apos.y = _sample_ground_y(apos, apos.y)
 		var built_a := _instantiate_skinned_3p_soldier(false, "Combatant_VM_%d" % ally_agent_id, apos, _cached_fallback_soldier_template)
-		_register_combatant_pivot("vm_agent_%d" % ally_agent_id, ally_agent_id, "VM", false, built_a["pivot"] as Node3D, float(built_a["height"]))
+		var apiv := built_a["pivot"] as Node3D
+		if active_world_key == "hill_a1_bunker" and a_idx == 0:
+			apiv.rotation.y = deg_to_rad(14.0)
+		var reg_a := _register_combatant_pivot("vm_agent_%d" % ally_agent_id, ally_agent_id, "VM", false, apiv, float(built_a["height"]))
+		if active_world_key == "hill_a1_bunker" and a_idx == 0:
+			_play_3p_anim(reg_a, ["Kneel_Cover_Aim", "Kneel", "Crouch_Aim"])
+			_mount_3p_rifle_on_soldier(apiv, reg_a.get("skeleton", null) as Skeleton3D)
 		ally_agent_id += 1
 		ally_count += 1
 
@@ -2291,8 +2661,8 @@ func _execute_remote_command(cmd: Dictionary) -> void:
 				comfort["subtitle_mode"] = String(cmd["subtitle_mode"])
 			if cmd.has("camera_overlay_mode"):
 				comfort["camera_overlay_mode"] = String(cmd["camera_overlay_mode"])
-			if bodycam_camera != null and comfort.has("fov_deg"):
-				bodycam_camera.fov = clampf(float(comfort["fov_deg"]), 75.0, 110.0)
+			if comfort.has("fov_deg"):
+				_apply_camera_hfov(float(comfort["fov_deg"]))
 		"tnt":
 			if active_world_key != "hanoi_1946" and mission_state == "active":
 				tnt_edge_queued = true
@@ -2647,7 +3017,8 @@ func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_rig
 	var sprint_ratio := clampf(Vector2(player_rig.velocity.x, player_rig.velocity.z).length() / 4.9, 0.0, 1.0)
 	comfort["sprint_velocity"] = sprint_ratio if sprint_held else sprint_ratio * 0.25
 
-	var default_h := HARNESS_STAND_HEIGHT_M if stance == 0 else (1.05 if stance == 1 else 0.36)
+	var cfg_stand_h := float(WORLD_CATALOG.get(active_world_key, {}).get("harness_height_m", HARNESS_STAND_HEIGHT_M))
+	var default_h := cfg_stand_h if stance == 0 else (1.05 if stance == 1 else 0.36)
 	var harness_h_m := float(last_sim_state.get("harness_height_cm", default_h * 100.0)) * 0.01
 	var landing_dip_m := float(last_sim_state.get("landing_dip_cm", 0.0)) * 0.01
 	var raw_lean_lat_m := float(last_sim_state.get("lean_lateral_cm", 0.0)) * 0.01
@@ -2660,7 +3031,8 @@ func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_rig
 	var ads_alpha := clampf(float(last_sim_state.get("ads_alpha", 0.0)), 0.0, 1.0)
 
 	var target_h := lerpf(harness_h_m, ADS_EYE_HEIGHT_M if stance == 0 else harness_h_m + 0.10, ads_alpha)
-	var target_right := lerpf(HARNESS_STAND_RIGHT_M, 0.0, ads_alpha)
+	var stand_right_m := 0.0 if active_world_key == "hill_a1_bunker" else HARNESS_STAND_RIGHT_M
+	var target_right := lerpf(stand_right_m, 0.0, ads_alpha)
 	# Anchor HarnessPivot at chest center BEFORE LeanSweepCast so sweep starts strictly from torso center!
 	harness_pivot.rotation = Vector3(0.0, player_yaw_rad, 0.0)
 	harness_pivot.position = Vector3(target_right, target_h + landing_dip_m, 0.0)
@@ -2695,11 +3067,16 @@ func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_rig
 
 	var free_yaw := deg_to_rad(float(last_sim_state.get("free_aim_yaw_deg", 0.0)))
 	var free_pitch := deg_to_rad(float(last_sim_state.get("free_aim_pitch_deg", 0.0)))
+	var hip_rot := Vector3(
+		deg_to_rad(WEAPON_HIP_ROT_DEG.x),
+		deg_to_rad(WEAPON_HIP_ROT_DEG.y),
+		deg_to_rad(WEAPON_HIP_ROT_DEG.z)
+	) * (1.0 - ads_alpha)
 	var wpn_rot := Vector3(
 		free_pitch + deg_to_rad(float(last_sim_state.get("weapon_rot_pitch_deg", 0.0))),
 		-free_yaw - deg_to_rad(float(last_sim_state.get("weapon_rot_yaw_deg", 0.0))),
 		deg_to_rad(float(last_sim_state.get("weapon_rot_roll_deg", 0.0)))
-	) + wpn_ads_aligned_rot * ads_alpha + (action_off["rot"] as Vector3)
+	) + hip_rot + wpn_ads_aligned_rot * ads_alpha + (action_off["rot"] as Vector3)
 	var pullback_rot := Vector3(
 		deg_to_rad(WEAPON_PULLBACK_ROT_DEG.x),
 		deg_to_rad(WEAPON_PULLBACK_ROT_DEG.y),
@@ -3763,10 +4140,13 @@ func _collect_vulkan_metrics() -> Dictionary:
 	var vram_mb := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / (1024.0 * 1024.0)
 	peak_vram_mb = maxf(peak_vram_mb, vram_mb)
 
+	var vendor_name := RenderingServer.get_video_adapter_vendor()
 	return {
 		"adapter_name": RenderingServer.get_video_adapter_name(),
-		"adapter_vendor": RenderingServer.get_video_adapter_vendor(),
+		"adapter_vendor": vendor_name,
+		"gpu_vendor": vendor_name,
 		"backend": "godot44_forward_plus_vulkan",
+		"avg_fps": snappedf(fps_now, 0.1),
 		"fps": snappedf(fps_now, 0.1),
 		"fps_1pct_low": snappedf(fps_1pct_low, 0.1),
 		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
@@ -3783,48 +4163,295 @@ func _collect_vulkan_metrics() -> Dictionary:
 	}
 
 
+func _mount_3p_rifle_on_soldier(soldier_pivot: Node3D, skel: Skeleton3D = null) -> bool:
+	if soldier_pivot == null or not is_instance_valid(soldier_pivot):
+		return false
+	var rifle_glb := _find_asset_file(WEAPON_GLB_CANDIDATES["WPN_MosinM44"], [".glb", ".gltf"])
+	if rifle_glb == "":
+		return false
+
+	if skel != null:
+		skel.force_update_all_bone_transforms()
+
+	var sock_r := _find_node_fuzzy(soldier_pivot, "weaponhandsocket_r")
+	var sock_l := _find_node_fuzzy(soldier_pivot, "weaponsupportsocket_l")
+	var mount_parent: Node3D = sock_r
+
+	if mount_parent == null and skel != null:
+		var hr_idx := _find_bone_idx_fuzzy(skel, ["hand_r", "righthand"])
+		if hr_idx >= 0:
+			var ba := BoneAttachment3D.new()
+			ba.name = "AutoWeaponHandAttachment_R"
+			ba.bone_name = skel.get_bone_name(hr_idx)
+			skel.add_child(ba)
+			mount_parent = ba
+
+	if mount_parent == null:
+		return false
+
+	var r_scene := _load_glb_scene(rifle_glb)
+	if not (r_scene is Node3D):
+		return false
+	var r_node := r_scene as Node3D
+	r_node.name = "Mounted_3P_MosinM44"
+	mount_parent.add_child(r_node)
+
+	# Compute local GripSocket_R inside the Mosin prefab so stock wrist sits right in the right hand!
+	var r_grip_r_local := Vector3(0.006, -0.016, 0.115)
+	var r_grip_node := _find_node_fuzzy(r_node, "gripsocket_r")
+	if r_grip_node != null:
+		r_grip_r_local = r_node.global_transform.affine_inverse() * r_grip_node.global_position
+
+	var p_r := mount_parent.global_position
+	var aim_dir := (-soldier_pivot.global_basis.z + Vector3(0.0, 0.08, 0.0)).normalized()
+	if sock_l != null and sock_l.global_position.distance_to(p_r) > 0.08:
+		aim_dir = (sock_l.global_position - p_r).normalized()
+	elif skel != null:
+		var hl_idx := _find_bone_idx_fuzzy(skel, ["hand_l", "lefthand"])
+		if hl_idx >= 0:
+			var p_l := skel.global_transform * skel.get_bone_global_pose(hl_idx).origin
+			if p_l.distance_to(p_r) > 0.08:
+				aim_dir = (p_l - p_r).normalized()
+
+	if absf(aim_dir.dot(Vector3.UP)) < 0.98:
+		var aim_basis := Basis.looking_at(aim_dir, Vector3.UP)
+		r_node.global_basis = aim_basis
+		r_node.global_position = p_r - (aim_basis * r_grip_r_local)
+	else:
+		r_node.position = -r_grip_r_local
+
+	print("[P54-3P] Mounted 3P Mosin (%s) onto %s" % [rifle_glb.get_file(), mount_parent.name])
+	return true
+
+
+func _spawn_shot1_kneeling_pavn_ally() -> void:
+	if v3_3p_ally_glb_path == "":
+		v3_3p_ally_glb_path = _find_asset_file(V3_3P_ALLY_CANDIDATES, [".glb", ".gltf"])
+	if v3_3p_ally_glb_path == "":
+		push_warning("[P54-CAPTURE] 3p_pavn_1954_v3.glb not found under '%s'!" % assets_dir)
+		return
+
+	var cfg: Dictionary = WORLD_CATALOG.get("hill_a1_bunker", {})
+	var meta: Dictionary = MISSION_METADATA.get("hill_a1_bunker", {})
+	var ally_pos: Vector3 = cfg.get("ally_pos", meta.get("ally_pos", Vector3(1.32, 0.88, -5.65)))
+
+	# Wait 1 physics frame so freshly created Jolt trimesh terrain collision is queryable!
+	await get_tree().physics_frame
+	var sampled_y := _sample_ground_y(ally_pos, ally_pos.y)
+	if sampled_y > ally_pos.y + 0.45 or sampled_y < ally_pos.y - 0.55:
+		sampled_y = ally_pos.y
+	var grounded_pos := Vector3(ally_pos.x, sampled_y - 0.02, ally_pos.z)
+
+	var built := _instantiate_skinned_3p_soldier(false, "Shot1_KneelingPAVN_Ally", grounded_pos, null)
+	var pivot := built["pivot"] as Node3D
+	if pivot == null:
+		return
+	pivot.global_position = grounded_pos
+	pivot.rotation = Vector3(0.0, deg_to_rad(14.0), 0.0)
+
+	var rig_info := {"skeleton": null, "anim_player": null, "phys_sim": null}
+	_find_soldier_rig_nodes(pivot, rig_info)
+	var skel := rig_info["skeleton"] as Skeleton3D
+	var ap := rig_info["anim_player"] as AnimationPlayer
+	var played_anim := ""
+	if ap != null:
+		var anims := ap.get_animation_list()
+		for cand in ["kneel_cover_aim", "kneel", "crouch_aim", "crouch", "idle_alert", "idle"]:
+			for a in anims:
+				var aname := String(a)
+				if aname.to_lower() == cand or aname.to_lower().contains(cand):
+					var ares := ap.get_animation(aname)
+					if ares != null:
+						ares.loop_mode = Animation.LOOP_LINEAR
+					ap.play(aname)
+					ap.advance(0.25)
+					played_anim = aname
+					break
+			if played_anim != "":
+				break
+
+	if skel != null:
+		skel.force_update_all_bone_transforms()
+	# Allow 1 frame for BoneAttachment3D (WeaponHandSocket_R / WeaponSupportSocket_L) to snap to Kneel_Cover_Aim
+	await get_tree().process_frame
+	var rifle_ok := _mount_3p_rifle_on_soldier(pivot, skel)
+	print("[P54-CAPTURE] Spawned Shot 1 3P Kneeling PAVN Ally @ %s | yaw=14deg | anim=%s | 3p_mosin=%s" % [
+		str(grounded_pos), played_anim, str(rifle_ok)
+	])
+
+
 # ============================================================================
-# Automated Kaggle T4 x2 Live Vulkan Multi-World Capture (--capture-shots <dir>)
+# Automated Kaggle T4 x2 Live Vulkan Capture + Native 5-Frame Pan (--capture-shots)
 # ============================================================================
 func _run_capture_shots_pipeline() -> void:
 	DirAccess.make_dir_recursive_absolute(capture_shots_dir)
-	var shots_order: Array[String] = ["hill_a1_bunker", "hill_a1_trench", "hanoi_1946"]
+	var all_keys: Array[String] = ["hill_a1_bunker", "hill_a1_trench", "hanoi_1946"]
+	var shots_order: Array[String] = all_keys
+
+	# Smart Phase-3A single-scene capture: if --scene was explicitly passed and other worlds'
+	# GLBs are absent, capture ONLY initial_scene_key instead of wasting frames on empty worlds!
+	if scene_explicitly_set and WORLD_CATALOG.has(initial_scene_key):
+		var other_glbs_exist := false
+		for ok_key in all_keys:
+			if ok_key == initial_scene_key:
+				continue
+			var ocfg: Dictionary = WORLD_CATALOG[ok_key]
+			if _find_asset_file(ocfg["glb_candidates"], [".glb", ".gltf"]) != "":
+				other_glbs_exist = true
+				break
+		if not other_glbs_exist:
+			shots_order = [initial_scene_key]
+
 	var captured_entries: Array[Dictionary] = []
+	var all_frame_dts: Array[float] = []
+	var all_pan_files: Array[String] = []
+	var peak_draw_calls := 0
 
 	for key in shots_order:
 		var cfg: Dictionary = WORLD_CATALOG[key]
 		var loaded := load_world(key, true)
 		_equip_weapon_mesh(String(cfg["default_weapon"]))
 
-		harness_pivot.position = Vector3(HARNESS_STAND_RIGHT_M, HARNESS_STAND_HEIGHT_M, 0.0)
+		var cap_h := float(cfg.get("harness_height_m", HARNESS_STAND_HEIGHT_M))
+		var cap_r := 0.0 if key == "hill_a1_bunker" else HARNESS_STAND_RIGHT_M
+		harness_pivot.position = Vector3(cap_r, cap_h, 0.0)
 		harness_pivot.rotation = Vector3(0.0, player_yaw_rad, 0.0)
 		bodycam_camera.rotation = Vector3(player_pitch_rad, 0.0, 0.0)
+		_apply_camera_hfov(float(cfg.get("capture_hfov_deg", comfort["fov_deg"])))
+
+		if key == "hill_a1_bunker":
+			# Exact Shot 1 concept_01 / Cycles foreground rifle & khaki sleeve framing
+			weapon_mount.position = SHOT1_CAPTURE_WPN_POS
+			weapon_mount.rotation = Vector3(
+				deg_to_rad(SHOT1_CAPTURE_WPN_ROT_DEG.x),
+				deg_to_rad(SHOT1_CAPTURE_WPN_ROT_DEG.y),
+				deg_to_rad(SHOT1_CAPTURE_WPN_ROT_DEG.z)
+			)
+			await _spawn_shot1_kneeling_pavn_ally()
+
 		_sync_optics_shader_uniforms()
 
+		# Warm up 8 frames (shader/PSO compilation) before measuring steady-state GPU frame times
+		for _warm in range(8):
+			await get_tree().process_frame
+
 		# Settle 24 real Forward+ Vulkan frames so TAA, SSAO, VolumetricFog & Auto-Exposure converge
+		var scene_dts: Array[float] = []
+		var t_prev := Time.get_ticks_usec()
 		for _frame in range(24):
 			await get_tree().process_frame
-		await RenderingServer.frame_post_draw
+			var t_now := Time.get_ticks_usec()
+			var dt_s := clampf(float(t_now - t_prev) * 1e-6, 0.001, 0.25)
+			t_prev = t_now
+			scene_dts.append(dt_s)
+			all_frame_dts.append(dt_s)
+			frame_dt_ring[frame_dt_idx % frame_dt_ring.size()] = dt_s
+			frame_dt_idx = (frame_dt_idx + 1) % frame_dt_ring.size()
+			var dc_now := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+			peak_draw_calls = maxi(peak_draw_calls, dc_now)
+			var vm_now := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / (1024.0 * 1024.0)
+			peak_vram_mb = maxf(peak_vram_mb, vm_now)
 
+		await RenderingServer.frame_post_draw
 		var out_file := capture_shots_dir.path_join(String(cfg["capture_filename"]))
 		var vp_img := get_viewport().get_texture().get_image()
 		var save_err := vp_img.save_png(out_file)
+
+		# Phase 3A Shot 1: also write canonical shot1_v3_vulkan_720p.png + 5 native slow-pan frames!
+		if key == "hill_a1_bunker":
+			var canonical_vk_png := capture_shots_dir.path_join("shot1_v3_vulkan_720p.png")
+			vp_img.save_png(canonical_vk_png)
+
+			var pan_angles: Array[float] = [-16.0, -8.0, 0.0, 8.0, 16.0]
+			for p_idx in range(pan_angles.size()):
+				var pan_deg := pan_angles[p_idx]
+				harness_pivot.rotation = Vector3(0.0, player_yaw_rad + deg_to_rad(pan_deg), 0.0)
+				# Wait 6 real Vulkan frames so TAA/SSAO/Exposure settle cleanly; skip frame 0 delta after save_png I/O
+				var pt_prev := Time.get_ticks_usec()
+				for pf in range(6):
+					await get_tree().process_frame
+					var pt_now := Time.get_ticks_usec()
+					if pf >= 1:
+						var pdt_s := clampf(float(pt_now - pt_prev) * 1e-6, 0.001, 0.25)
+						scene_dts.append(pdt_s)
+						all_frame_dts.append(pdt_s)
+						frame_dt_ring[frame_dt_idx % frame_dt_ring.size()] = pdt_s
+						frame_dt_idx = (frame_dt_idx + 1) % frame_dt_ring.size()
+						peak_draw_calls = maxi(peak_draw_calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+						peak_vram_mb = maxf(peak_vram_mb, float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / (1024.0 * 1024.0))
+					pt_prev = pt_now
+
+				await RenderingServer.frame_post_draw
+				var pan_name := "shot1_v3_vulkan_pan_%02d.png" % (p_idx + 1)
+				var pan_path := capture_shots_dir.path_join(pan_name)
+				var pan_img := get_viewport().get_texture().get_image()
+				if pan_img.save_png(pan_path) == OK:
+					all_pan_files.append(pan_name)
+			harness_pivot.rotation = Vector3(0.0, player_yaw_rad, 0.0)
+
 		var metrics := _collect_vulkan_metrics()
+		if not scene_dts.is_empty():
+			var dt_sum := 0.0
+			for d in scene_dts:
+				dt_sum += d
+			var mean_dt := dt_sum / float(scene_dts.size())
+			var sorted_s: Array = scene_dts.duplicate()
+			sorted_s.sort()
+			var p99_idx := clampi(int(floor(sorted_s.size() * 0.99)), 0, sorted_s.size() - 1)
+			var p99_s: float = float(sorted_s[p99_idx])
+			var scene_avg_fps := clampf(1.0 / maxf(mean_dt, 0.001), 1.0, 240.0)
+			var scene_low_1pct := clampf(1.0 / maxf(p99_s, 0.001), 1.0, 240.0)
+			metrics["fps"] = snappedf(scene_avg_fps, 0.1)
+			metrics["avg_fps"] = snappedf(scene_avg_fps, 0.1)
+			metrics["fps_1pct_low"] = snappedf(scene_low_1pct, 0.1)
+		if peak_draw_calls > int(metrics["draw_calls"]):
+			metrics["draw_calls"] = peak_draw_calls
 		metrics["scene_key"] = key
 		metrics["glb_loaded"] = loaded
 		metrics["output_png"] = out_file
 		metrics["save_ok"] = (save_err == OK)
 		captured_entries.append(metrics)
-		print("[P54-CAPTURE] Saved %s | %dx%d | dc=%d | vram=%.1fMB | gpu=%s" % [
+		print("[P54-CAPTURE] Saved %s | %dx%d | fps=%.1f (1%%low=%.1f) | dc=%d | vram=%.1fMB | gpu=%s" % [
 			out_file, int(metrics["render_width"]), int(metrics["render_height"]),
+			float(metrics.get("avg_fps", metrics.get("fps", 0.0))), float(metrics["fps_1pct_low"]),
 			int(metrics["draw_calls"]), float(metrics["vram_used_mb"]), String(metrics["adapter_name"])
 		])
+
+	var agg_avg_fps := 60.0
+	var agg_low_1pct := 60.0
+	if not all_frame_dts.is_empty():
+		var total_dt := 0.0
+		for d in all_frame_dts:
+			total_dt += d
+		var mean_all := total_dt / float(all_frame_dts.size())
+		var sorted_all: Array = all_frame_dts.duplicate()
+		sorted_all.sort()
+		var p99_all: float = float(sorted_all[clampi(int(floor(sorted_all.size() * 0.99)), 0, sorted_all.size() - 1)])
+		agg_avg_fps = clampf(1.0 / maxf(mean_all, 0.001), 1.0, 240.0)
+		agg_low_1pct = clampf(1.0 / maxf(p99_all, 0.001), 1.0, 240.0)
+
+	var vp_size := get_viewport().get_visible_rect().size
+	var scale_3d := float(get_viewport().scaling_3d_scale)
+	var final_w := int(round(vp_size.x * scale_3d))
+	var final_h := int(round(vp_size.y * scale_3d))
+	var vendor_str := RenderingServer.get_video_adapter_vendor()
 
 	var telemetry := {
 		"render_backend": "godot44_forward_plus_vulkan",
 		"backend": "godot44_forward_plus_vulkan",
 		"adapter_name": RenderingServer.get_video_adapter_name(),
-		"adapter_vendor": RenderingServer.get_video_adapter_vendor(),
+		"adapter_vendor": vendor_str,
+		"gpu_vendor": vendor_str,
+		"avg_fps": snappedf(agg_avg_fps, 0.1),
+		"fps": snappedf(agg_avg_fps, 0.1),
+		"fps_1pct_low": snappedf(agg_low_1pct, 0.1),
+		"draw_calls": peak_draw_calls,
+		"vram_used_mb": snappedf(peak_vram_mb, 1.0),
+		"peak_vram_gb": snappedf(peak_vram_mb / 1024.0, 0.001),
+		"render_width": final_w,
+		"render_height": final_h,
+		"resolution": "%dx%d" % [final_w, final_h],
+		"pan_frames": all_pan_files,
 		"assets_dir": assets_dir,
 		"shots": captured_entries,
 	}
@@ -3833,5 +4460,7 @@ func _run_capture_shots_pipeline() -> void:
 	if f != null:
 		f.store_string(JSON.stringify(telemetry, "\t"))
 		f.close()
-	print("[P54-CAPTURE] Completed %d live Vulkan screenshots -> %s" % [captured_entries.size(), tel_path])
+	print("[P54-CAPTURE] Completed %d live Vulkan shot(s) + %d pan frame(s) -> %s" % [
+		captured_entries.size(), all_pan_files.size(), tel_path
+	])
 	get_tree().quit(0)

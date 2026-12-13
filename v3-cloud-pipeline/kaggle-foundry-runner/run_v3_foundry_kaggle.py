@@ -65,7 +65,7 @@ if hasattr(sys.stdout, "reconfigure"):
 # =============================================================================
 # 1. CONSTANTS & APPROVED $0.00 CLEAN-ROOM TOOLING
 # =============================================================================
-KERNEL_SLUG_EXPECTED = "nhannt910/project54-v3-asset-foundry"
+KERNEL_SLUG_EXPECTED = "nhannt910/project-54-v3-asset-foundry"
 REPO_URL_DEFAULT = "https://github.com/NGrey9/mythforge-interactive.git"
 
 BLENDER_VERSION = "4.2.3"

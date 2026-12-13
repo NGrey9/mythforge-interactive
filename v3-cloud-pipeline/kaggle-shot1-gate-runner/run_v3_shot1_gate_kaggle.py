@@ -78,8 +78,8 @@ if hasattr(sys.stdout, "reconfigure"):
 # =============================================================================
 # 1. CONSTANTS & APPROVED $0.00 CLEAN-ROOM TOOLING
 # =============================================================================
-KERNEL_SLUG_EXPECTED = "nhannt910/project54-v3-shot1-gate"
-UPSTREAM_FOUNDRY_SLUG = "nhannt910/project54-v3-asset-foundry"
+KERNEL_SLUG_EXPECTED = "nhannt910/project-54-v3-shot1-gate"
+UPSTREAM_FOUNDRY_SLUG = "nhannt910/project-54-v3-asset-foundry"
 REPO_URL_DEFAULT = "https://github.com/NGrey9/mythforge-interactive.git"
 
 GODOT_VERSION = "4.4.1-stable"
@@ -352,6 +352,10 @@ def discover_mounted_v3_assets(explicit_dir: Optional[Path] = None) -> Optional[
         return explicit_dir.resolve()
 
     priority_candidates = [
+        Path("/kaggle/input/project-54-v3-asset-foundry/v3_assets"),
+        Path("/kaggle/input/notebooks/nhannt910/project-54-v3-asset-foundry/v3_assets"),
+        Path("/kaggle/input/project-54-v3-asset-foundry"),
+        Path("/kaggle/input/notebooks/nhannt910/project-54-v3-asset-foundry"),
         Path("/kaggle/input/project54-v3-asset-foundry/v3_assets"),
         Path("/kaggle/input/notebooks/nhannt910/project54-v3-asset-foundry/v3_assets"),
         Path("/kaggle/input/project54-v3-asset-foundry"),

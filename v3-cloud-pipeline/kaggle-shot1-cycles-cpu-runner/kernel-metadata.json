@@ -1,0 +1,17 @@
+{
+  "id": "nhannt910/project-54-v3-shot1-cycles-cpu",
+  "title": "Project 54 V3 Shot1 Cycles Cpu",
+  "code_file": "run_v3_shot1_cycles_cpu_kaggle.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [
+    "nhannt910/project-54-v3-foundry-cpu"
+  ],
+  "model_sources": []
+}

@@ -43,6 +43,7 @@ import hashlib
 import json
 import math
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -145,11 +146,57 @@ def sha256_file(path: Path) -> str:
 # ---------------------------------------------------------------------------
 # 2. HARD NVIDIA GPU / OPTIX GATE & SCENE UTILITIES
 # ---------------------------------------------------------------------------
-def verify_nvidia_optix_hard_gate() -> Dict[str, Any]:
+def _enforce_cloud_cpu_linux_guard(cloud_cpu_mode: bool) -> None:
+    if cloud_cpu_mode and platform.system() != "Linux":
+        raise RuntimeError(
+            "cloud-cpu-mode is strictly restricted to Linux cloud runners — NEVER run Blender on local Windows laptop!"
+        )
+
+
+def verify_nvidia_optix_hard_gate(cloud_cpu_mode: bool = False) -> Dict[str, Any]:
     """
     Verify NVIDIA GPU via nvidia-smi AND configure Blender Cycles OptiX/CUDA on all T4 GPUs.
-    Hard-aborts immediately if GPU acceleration is missing (NEVER falls back to CPU!).
+    Hard-aborts immediately if GPU acceleration is missing (NEVER falls back to CPU silently).
+    When explicit --cloud-cpu-mode is enabled on a Linux cloud runner, configures Cycles CPU + OpenImageDenoise.
     """
+    if cloud_cpu_mode:
+        _enforce_cloud_cpu_linux_guard(True)
+        cpu_count = os.cpu_count() or 1
+        scene = bpy.context.scene
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.use_denoising = True
+        scene.cycles.denoiser = "OPENIMAGEDENOISE"
+        scene.cycles.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.adaptive_threshold = 0.025
+        scene.render.threads_mode = "AUTO"
+        scene.cycles.max_bounces = 8
+        scene.cycles.diffuse_bounces = 4
+        scene.cycles.glossy_bounces = 4
+        scene.cycles.transmission_bounces = 6
+        scene.cycles.transparent_max_bounces = 8
+        scene.cycles.sample_clamp_direct = 14.0
+        scene.cycles.sample_clamp_indirect = 6.0
+
+        # AgX color management parity with GPU look-dev
+        scene.view_settings.view_transform = "AgX"
+        try:
+            scene.view_settings.look = "AgX - Medium High Contrast"
+        except Exception:
+            scene.view_settings.look = "None"
+        scene.view_settings.exposure = -0.35
+        scene.view_settings.gamma = 1.0
+
+        log(
+            "CLOUD-CPU",
+            f"VERIFIED CLOUD_CPU_OIDN on {cpu_count} vCPU (threads=AUTO, adaptive_threshold=0.025, denoiser=OPENIMAGEDENOISE).",
+        )
+        return {
+            "backend": "CLOUD_CPU_OIDN",
+            "cpus": cpu_count,
+        }
+
     nvidia_smi = shutil.which("nvidia-smi")
     if not nvidia_smi:
         raise RuntimeError(
@@ -345,7 +392,9 @@ def load_foundry_asset_index(assets_dir: Path) -> Dict[str, Any]:
     heroes["hero_bunker_rubble_v3"] = _first_existing([hdir / "hero_bunker_rubble_v3.glb", heroes["concrete_rubble_scan"]])
     heroes["hurricane_lantern_vintage"] = _sf_file("hurricane_lantern_vintage")
     heroes["Lantern_01"] = _first_existing([_ph_gltf("Lantern_01"), heroes["hurricane_lantern_vintage"]])
-    heroes["wooden_military_crate"] = _ph_gltf("wooden_military_crate")
+    heroes["wooden_military_crate"] = _first_existing(
+        [_ph_gltf("wooden_military_crate"), _ph_gltf("wooden_crate_01"), _ph_gltf("ammo_box")]
+    )
     heroes["ammo_box"] = _ph_gltf("ammo_box")
     heroes["stick_grenade_museum"] = _sf_file("stick_grenade_museum")
     # Prefer ArmsMuseum CC0 100K->20K real stick grenade scan; fallback to Poly Haven CC0 stick grenade
@@ -1914,18 +1963,24 @@ def setup_cameras(mosin_objs: List[Any], cam_col: Any) -> Tuple[Any, Any]:
 # ---------------------------------------------------------------------------
 # 7. DUAL OUTPUT: 4K UV2 CYCLES LIGHTMAP + GLTF SHADER PARITY BAKE & EXPORT
 # ---------------------------------------------------------------------------
-def bake_4k_cycles_lightmap_uv2(static_meshes: List[Any], out_exr: Path, samples: int = 64) -> Dict[str, Any]:
+def bake_4k_cycles_lightmap_uv2(
+    static_meshes: List[Any],
+    out_exr: Path,
+    samples: int = 64,
+    resolution: int = 4096,
+) -> Dict[str, Any]:
     """
     Create clean non-overlapping UV2 ('LightmapUV') atlas across all static diorama meshes
-    and bake a 4K (4096x4096) 16-bit half-float EXR Cycles Combined/Irradiance Lightmap on GPU.
+    and bake a 16-bit half-float EXR Cycles Combined/Irradiance Lightmap (4096x4096 GPU / 2048x2048 Cloud CPU).
     """
-    log("LIGHTMAP", f"Preparing UV2 Lightmap atlas across {len(static_meshes)} static meshes (4096x4096 EXR)...")
+    res = max(512, int(resolution))
+    log("LIGHTMAP", f"Preparing UV2 Lightmap atlas across {len(static_meshes)} static meshes ({res}x{res} EXR, samples={samples})...")
     for obj in static_meshes:
         if "LightmapUV" not in obj.data.uv_layers:
             obj.data.uv_layers.new(name="LightmapUV")
         obj.data.uv_layers.active = obj.data.uv_layers["LightmapUV"]
 
-    # Joint multi-object Smart UV unwrap into UV2 so every static surface shares 1 coherent 4K atlas
+    # Joint multi-object Smart UV unwrap into UV2 so every static surface shares 1 coherent lightmap atlas
     bpy.ops.object.select_all(action="DESELECT")
     for obj in static_meshes:
         obj.select_set(True)
@@ -1935,7 +1990,7 @@ def bake_4k_cycles_lightmap_uv2(static_meshes: List[Any], out_exr: Path, samples
     bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.008)
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    lm_img = bpy.data.images.new("HillA1_Shot1_Lightmap_4K", width=4096, height=4096, alpha=False, float_buffer=True)
+    lm_img = bpy.data.images.new("HillA1_Shot1_Lightmap_4K", width=res, height=res, alpha=False, float_buffer=True)
     lm_img.colorspace_settings.name = "Linear"
 
     # Temporarily attach active target Image Texture node on every static material
@@ -1992,8 +2047,8 @@ def bake_4k_cycles_lightmap_uv2(static_meshes: List[Any], out_exr: Path, samples
         if "UVMap" in obj.data.uv_layers:
             obj.data.uv_layers.active = obj.data.uv_layers["UVMap"]
 
-    log("LIGHTMAP", f"Baked 4K EXR Lightmap in {bake_sec:.1f}s -> {out_exr}")
-    return {"path": str(out_exr), "resolution": [4096, 4096], "samples": samples, "bake_sec": bake_sec}
+    log("LIGHTMAP", f"Baked {res}x{res} EXR Lightmap in {bake_sec:.1f}s -> {out_exr}")
+    return {"path": str(out_exr), "resolution": [res, res], "samples": samples, "bake_sec": bake_sec}
 
 
 def enforce_gltf_clean_pbr_parity(static_meshes: List[Any], max_tex_px: int = 2048) -> Dict[str, Any]:
@@ -2105,9 +2160,9 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     tex_tmp = out_dir / "_generated_textures"
 
-    # Reset scene & enforce Hard NVIDIA GPU OptiX gate
+    # Reset scene & enforce Hard NVIDIA GPU OptiX gate (or explicit Linux-only Kaggle Cloud CPU mode)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    gpu_info = verify_nvidia_optix_hard_gate()
+    gpu_info = verify_nvidia_optix_hard_gate(cloud_cpu_mode=bool(args.cloud_cpu_mode))
 
     # Load verified Stage 1-4 Hero index (ZERO procedural Hero fallback!)
     idx = load_foundry_asset_index(assets_dir)
@@ -2475,10 +2530,12 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
     static_render_meshes = [o for o in static_col.all_objects if o.type == "MESH" and not o.hide_render]
 
     lightmap_exr = out_dir / "hill_a1_shot1_lightmap_4k.exr"
+    lm_res = int(args.lightmap_res) if args.lightmap_res is not None else (2048 if args.cloud_cpu_mode else 4096)
+    lm_samples = int(args.lightmap_samples) if args.lightmap_samples is not None else (24 if args.cloud_cpu_mode else 64)
     lm_info = (
         {"skipped": True}
         if args.skip_lightmap
-        else bake_4k_cycles_lightmap_uv2(static_render_meshes, lightmap_exr, samples=int(args.lightmap_samples))
+        else bake_4k_cycles_lightmap_uv2(static_render_meshes, lightmap_exr, samples=lm_samples, resolution=lm_res)
     )
 
     parity_info = enforce_gltf_clean_pbr_parity(static_render_meshes, max_tex_px=2048)
@@ -2508,6 +2565,7 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
         "theater": "hill_a1_shot1_1954",
         "generated_utc": utc_now_iso(),
         "elapsed_total_sec": round(time.perf_counter() - t0, 2),
+        "cloud_cpu_mode": bool(args.cloud_cpu_mode),
         "gpu_hardware": gpu_info,
         "camera_optics": BODYCAM_OPTICS,
         "diorama_metrics": DIORAMA_METRICS,
@@ -2592,6 +2650,7 @@ def run_dry_run_validation(repo_dir: Path, assets_dir: Path, out_dir: Path) -> i
     report = {
         "mode": "dry_run",
         "in_blender": IN_BLENDER,
+        "cloud_cpu_mode_supported": True,
         "zero_procedural_hero_enforced": True,
         "optics_verified": {
             "sensor_width_mm": sw,
@@ -2672,10 +2731,26 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=default_repo,
         help="Repository root containing concept_01_hill_a1_bunker_dawn.jpg and generate_6crop_contact_sheet.py",
     )
-    parser.add_argument("--samples", type=int, default=256, help="Cycles OptiX samples for 1080p Shot 1 (default: 256)")
-    parser.add_argument("--ads-samples", type=int, default=128, help="Cycles OptiX samples for 100% ADS Close-Up (default: 128)")
-    parser.add_argument("--lightmap-samples", type=int, default=64, help="Cycles OptiX samples for 4K EXR Lightmap (default: 64)")
-    parser.add_argument("--skip-lightmap", action="store_true", help="Skip 4K UV2 lightmap bake during quick look-dev")
+    parser.add_argument("--samples", type=int, default=256, help="Cycles samples for 1080p Shot 1 (default: 256)")
+    parser.add_argument("--ads-samples", type=int, default=128, help="Cycles samples for 100% ADS Close-Up (default: 128)")
+    parser.add_argument(
+        "--lightmap-samples",
+        type=int,
+        default=None,
+        help="Cycles samples for UV2 EXR Lightmap (default: 64 GPU, 24 --cloud-cpu-mode)",
+    )
+    parser.add_argument(
+        "--lightmap-res",
+        type=int,
+        default=None,
+        help="UV2 EXR Lightmap resolution in px (default: 4096 GPU, 2048 --cloud-cpu-mode)",
+    )
+    parser.add_argument("--skip-lightmap", action="store_true", help="Skip UV2 lightmap bake during quick look-dev")
+    parser.add_argument(
+        "--cloud-cpu-mode",
+        action="store_true",
+        help="Explicit Linux-only Kaggle Cloud CPU mode using Cycles CPU + OpenImageDenoise",
+    )
     parser.add_argument(
         "--allow-partial-heroes",
         action="store_true",
@@ -2696,10 +2771,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.dry_run:
         return run_dry_run_validation(repo_dir, args.assets_dir, args.out_dir)
 
+    _enforce_cloud_cpu_linux_guard(bool(args.cloud_cpu_mode))
+
     if not IN_BLENDER:
         log(
             "ERROR",
-            "Live diorama assembly requires headless Blender 4.2.3 LTS on Kaggle GPU T4 x2 "
+            "Live diorama assembly requires headless Blender 4.2.3 LTS on Kaggle Cloud "
             "(`blender -b -P v3_assemble_shot1_diorama.py -- ...`). Use `--dry-run` locally.",
         )
         return 2

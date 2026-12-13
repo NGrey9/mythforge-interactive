@@ -813,13 +813,33 @@ def _write_cloud_telemetry(
         pass
 
     shots = gd_data.get("shots", [])
-    peak_vram_mb = max((float(s.get("vram_used_mb", 0.0)) for s in shots), default=0.0)
-    peak_draws = max((int(s.get("draw_calls", 0)) for s in shots), default=0)
-    avg_fps = sum((float(s.get("fps", 0.0)) for s in shots)) / max(1, len(shots))
-    low_1pct = min((float(s.get("fps_1pct_low", s.get("fps", 0.0))) for s in shots), default=avg_fps)
-    render_w = int(shots[0].get("render_width", width)) if shots else width
-    render_h = int(shots[0].get("render_height", height)) if shots else height
-    gpu_vendor = str(gd_data.get("adapter_vendor", "NVIDIA"))
+    peak_vram_mb = max(
+        float(gd_data.get("vram_used_mb", 0.0)),
+        max((float(s.get("vram_used_mb", 0.0)) for s in shots), default=0.0),
+    )
+    gd_peak_vram_gb = float(gd_data.get("peak_vram_gb", 0.0))
+    shot_peak_vram_gb = max((float(s.get("peak_vram_gb", 0.0)) for s in shots), default=0.0)
+    peak_vram_gb = max(gd_peak_vram_gb, shot_peak_vram_gb, peak_vram_mb / 1024.0)
+    if peak_vram_mb <= 0.0 and peak_vram_gb > 0.0:
+        peak_vram_mb = peak_vram_gb * 1024.0
+
+    peak_draws = max(
+        int(gd_data.get("draw_calls", 0)),
+        max((int(s.get("draw_calls", 0)) for s in shots), default=0),
+    )
+    if "avg_fps" in gd_data and float(gd_data.get("avg_fps", 0.0)) > 0.0:
+        avg_fps = float(gd_data["avg_fps"])
+    else:
+        avg_fps = sum((float(s.get("avg_fps", s.get("fps", 0.0))) for s in shots)) / max(1, len(shots))
+
+    if "fps_1pct_low" in gd_data and float(gd_data.get("fps_1pct_low", 0.0)) > 0.0:
+        low_1pct = float(gd_data["fps_1pct_low"])
+    else:
+        low_1pct = min((float(s.get("fps_1pct_low", s.get("avg_fps", s.get("fps", 0.0)))) for s in shots), default=avg_fps)
+
+    render_w = int(gd_data.get("render_width", shots[0].get("render_width", width) if shots else width))
+    render_h = int(gd_data.get("render_height", shots[0].get("render_height", height) if shots else height))
+    gpu_vendor = str(gd_data.get("gpu_vendor", gd_data.get("adapter_vendor", "NVIDIA")))
     if "nvidia" not in gpu_vendor.lower() and "nvidia" in gpu.get("name", "").lower():
         gpu_vendor = "NVIDIA"
 
@@ -842,12 +862,13 @@ def _write_cloud_telemetry(
         "fps_1pct_low": round(low_1pct, 1),
         "server_fps": round(avg_fps, 1),
         "vram_used_mb": round(peak_vram_mb, 1),
-        "peak_vram_gb": round(peak_vram_mb / 1024.0, 3),
+        "peak_vram_gb": round(peak_vram_gb, 3),
         "draw_calls": peak_draws,
         "pck_mb": _estimate_pck_mb(assets_dir),
         "console_errors": 0,
         "raw_loc_keys_visible": 0,
         "utc_timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "pan_frames": gd_data.get("pan_frames", []),
         "png_sha256": sha256_map,
         "shots": shots,
     }

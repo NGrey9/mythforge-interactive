@@ -747,11 +747,33 @@ def download_file(
     raise RuntimeError(f"Download failed after {retries} attempts ({url}): {last_err}")
 
 
-def verify_nvidia_gpu_hard_gate() -> Dict[str, Any]:
+def _enforce_cloud_cpu_linux_guard(cloud_cpu_mode: bool) -> None:
+    if cloud_cpu_mode and platform.system() != "Linux":
+        raise RuntimeError(
+            "cloud-cpu-mode is strictly restricted to Linux cloud runners — NEVER run Blender on local Windows laptop!"
+        )
+
+
+def verify_nvidia_gpu_hard_gate(cloud_cpu_mode: bool = False) -> Dict[str, Any]:
     """
     Strict NVIDIA GPU / CUDA verification gate.
-    Hard-aborts immediately if nvidia-smi or CUDA GPU is absent (NEVER falls back to CPU).
+    Hard-aborts immediately if nvidia-smi or CUDA GPU is absent (NEVER falls back to CPU silently).
+    When explicit --cloud-cpu-mode is enabled on a Linux cloud runner, skips GPU abort cleanly.
     """
+    if cloud_cpu_mode:
+        _enforce_cloud_cpu_linux_guard(True)
+        cpu_count = os.cpu_count() or 1
+        log(
+            "GPU-GATE",
+            f"Explicit --cloud-cpu-mode active on Linux cloud runner ({cpu_count} vCPU) — "
+            "using Kaggle Zero-Queue Cloud CPU mode (gpu_count=0).",
+        )
+        return {
+            "mode": "kaggle_cloud_cpu_zero_queue",
+            "cpus": cpu_count,
+            "gpu_count": 0,
+        }
+
     log("GPU-GATE", "Enforcing strict NVIDIA GPU / CUDA hardware gate...")
     nvidia_smi = shutil.which("nvidia-smi")
     if not nvidia_smi:
@@ -2556,6 +2578,7 @@ def run_stage3_triposg_foundry(
     stage2_data: Dict[str, Any],
     faces: int,
     skip_triposg: bool = False,
+    cloud_cpu_mode: bool = False,
 ) -> Dict[str, Any]:
     """
     Execute Clean-Room TripoSG (MIT) + Blender Retopo/2K-Bake/4K-CC0-PBR pass ONLY for the
@@ -2563,7 +2586,8 @@ def run_stage3_triposg_foundry(
     prop_02_sandbag_cluster, prop_04_pith_helmet, prop_06_pavn_rucksack — just 4 fast meshes,
     < 3 min total on Kaggle T4!). Auto-skips prop_03/prop_05 whenever Objaverse museum scans
     (concrete_rubble_scan / ee8_phone_ww2) already succeeded.
-    Allows --skip-triposg ONLY when Objaverse already delivered real photogrammetry equivalents.
+    Allows --skip-triposg cleanly when Objaverse already delivered real photogrammetry equivalents
+    or when --cloud-cpu-mode is active (zero GPU required!).
     """
     assert "nvdiffrast" not in sys.modules
     heroes_dir = out_dir / "heroes"
@@ -2580,18 +2604,33 @@ def run_stage3_triposg_foundry(
     results: Dict[str, Any] = {}
     skipped_via_objaverse: List[str] = []
 
+    if cloud_cpu_mode:
+        skip_triposg = True
+
     if skip_triposg:
         req_objaverse = ("tree_stump_scan", "sandbags_museum", "concrete_rubble_scan", "ee8_phone_ww2")
         missing_eq = [k for k in req_objaverse if not obj_models.get(k, {}).get("ok")]
         if not missing_eq:
             log(
                 "STAGE 3",
-                "Skipped cleanly by --skip-triposg: Objaverse already provided verified photogrammetry "
+                "Skipped cleanly (skip_triposg=True): Objaverse already provided verified photogrammetry "
                 f"equivalents {list(req_objaverse)}!",
             )
             return {
                 "status": "skipped_objaverse_equivalents_verified",
+                "cloud_cpu_mode": cloud_cpu_mode,
                 "objaverse_equivalents": list(req_objaverse),
+                "props": results,
+            }
+        if cloud_cpu_mode:
+            log(
+                "STAGE 3",
+                f"WARN: --cloud-cpu-mode active (no GPU for TripoSG); skipping Stage 3 with missing Objaverse keys={missing_eq}.",
+            )
+            return {
+                "status": "skipped_cloud_cpu_mode",
+                "cloud_cpu_mode": True,
+                "missing_objaverse_equivalents": missing_eq,
                 "props": results,
             }
         log(
@@ -3029,9 +3068,11 @@ if __name__ == "__main__":
 
 def _write_blender_attach_3p_gear_script(script_path: Path) -> None:
     """
-    Headless Blender 4.2.3 LTS pass that attaches TripoSG-retopo CC0-PBR gear
-    (hero_pith_helmet_v3.glb -> HelmetSocket, hero_pavn_rucksack_v3.glb -> RucksackSocket)
-    cleanly onto the 3p_pavn_1954_v3.glb armature without altering bone count or NLA clips.
+    Headless Blender 4.2.3 LTS pass that attaches TripoSG-retopo or Objaverse museum gear
+    (hero_pith_helmet_v3.glb / pith_helmet_museum -> HelmetSocket,
+     hero_pavn_rucksack_v3.glb -> RucksackSocket)
+    cleanly onto the 3p_pavn_1954_v3.glb armature without altering bone count, NLA clips,
+    or duplicating gear already mounted by v3_mpfb2_character_rig_factory.py.
     ZERO bmesh.ops.create_* or bpy.ops.mesh.primitive_* calls!
     """
     code = r'''
@@ -3040,7 +3081,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Vector
 
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -3051,26 +3092,61 @@ def parse_args():
     p.add_argument("--out-glb", required=True)
     return p.parse_args(argv)
 
-def attach_glb_to_socket(gear_path: Path, socket_name: str, fallback_bone: str, arm_obj):
+def _has_mounted_mesh_children(node):
+    if node is None:
+        return False
+    stack = list(node.children)
+    while stack:
+        cur = stack.pop()
+        if cur.type == "MESH":
+            return True
+        stack.extend(cur.children)
+    return False
+
+def attach_glb_to_socket(gear_path: Path, socket_name: str, fallback_bone: str, arm_obj, target_extent_m: float):
     if not gear_path or not gear_path.is_file():
         return False
+    sock = next((o for o in bpy.data.objects if socket_name.lower() in o.name.lower()), None)
+    if _has_mounted_mesh_children(sock):
+        return False
+
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=str(gear_path))
     added = [o for o in bpy.data.objects if o not in before]
+    added_meshes = [o for o in added if o.type == "MESH"]
     top = [o for o in added if o.parent is None]
     if not top:
         return False
 
-    sock = next((o for o in bpy.data.objects if socket_name.lower() in o.name.lower()), None)
+    bpy.context.view_layer.update()
+    pts = []
+    for m in added_meshes:
+        pts.extend(m.matrix_world @ Vector(c) for c in m.bound_box)
+    scale_f = 1.0
+    cx = cy = cz = 0.0
+    if pts:
+        xs = [p.x for p in pts]
+        ys = [p.y for p in pts]
+        zs = [p.z for p in pts]
+        cur_ext = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs))
+        cx = 0.5 * (min(xs) + max(xs))
+        cy = 0.5 * (min(ys) + max(ys))
+        cz = 0.5 * (min(zs) + max(zs))
+        if cur_ext > 1e-4:
+            scale_f = target_extent_m / cur_ext
+
     for obj in top:
         if sock is not None:
             obj.parent = sock
-            obj.location = Vector((0.0, 0.0, 0.0))
+            obj.scale = Vector((obj.scale.x * scale_f, obj.scale.y * scale_f, obj.scale.z * scale_f))
+            obj.location = Vector((-cx * scale_f, -cy * scale_f, -cz * scale_f))
+            obj.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
         elif arm_obj is not None and fallback_bone in arm_obj.data.bones:
             obj.parent = arm_obj
             obj.parent_type = "BONE"
             obj.parent_bone = fallback_bone
-            obj.location = Vector((0.0, 0.0, 0.0))
+            obj.scale = Vector((obj.scale.x * scale_f, obj.scale.y * scale_f, obj.scale.z * scale_f))
+            obj.location = Vector((-cx * scale_f, -cy * scale_f, -cz * scale_f))
     return True
 
 def main():
@@ -3079,10 +3155,14 @@ def main():
     bpy.ops.import_scene.gltf(filepath=args.soldier_glb)
     arm_obj = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
 
+    changed = False
     if args.helmet_glb:
-        attach_glb_to_socket(Path(args.helmet_glb), "HelmetSocket", "head", arm_obj)
+        changed = attach_glb_to_socket(Path(args.helmet_glb), "HelmetSocket", "head", arm_obj, 0.29) or changed
     if args.rucksack_glb:
-        attach_glb_to_socket(Path(args.rucksack_glb), "RucksackSocket", "spine_02", arm_obj)
+        changed = attach_glb_to_socket(Path(args.rucksack_glb), "RucksackSocket", "spine_02", arm_obj, 0.42) or changed
+
+    if not changed and Path(args.soldier_glb).resolve() == Path(args.out_glb).resolve():
+        return
 
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(
@@ -3092,6 +3172,192 @@ def main():
         export_skins=True,
         export_animations=True,
         export_nla_strips=True,
+        export_materials="EXPORT",
+        export_normals=True,
+        export_tangents=True,
+    )
+
+if __name__ == "__main__":
+    main()
+'''
+    script_path.write_text(code.lstrip(), encoding="utf-8")
+
+
+def _write_blender_flag_cloth_script(script_path: Path) -> None:
+    """
+    Headless Blender 4.2.3 LTS Cloth-Simulated 1945-1955 Rounded-Star Flag builder
+    (HERO_PROP_Flag_1954_RoundedStar -> heroes/hero_flag_1954_v3.glb).
+    Uses mesh.from_pydata + Blender CLOTH physics + bpy.data.curves (bamboo pole).
+    ZERO bmesh.ops.create_* or bpy.ops.mesh.primitive_* calls!
+    """
+    code = r'''
+import argparse
+import math
+import sys
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    p = argparse.ArgumentParser()
+    p.add_argument("--out-glb", required=True)
+    return p.parse_args(argv)
+
+def build_plump_star_flag_image():
+    w, h = 1024, 682
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u = xx / float(w)
+    v = yy / float(h)
+
+    # Weathered 1954 crimson cotton field (linear-friendly deep damp red)
+    r = np.full((h, w), 0.52, dtype=np.float32)
+    g = np.full((h, w), 0.065, dtype=np.float32)
+    b = np.full((h, w), 0.052, dtype=np.float32)
+
+    # Subtle woven cotton warp/weft grain + monsoon rain darkening toward lower fly edge
+    weave = 0.025 * np.sin(xx * 0.85) * np.cos(yy * 0.85)
+    damp = 1.0 - 0.22 * (1.0 - v) * (0.4 + 0.6 * u)
+    r = np.clip((r + weave) * damp, 0.03, 0.88)
+    g = np.clip((g + weave * 0.3) * damp, 0.015, 0.40)
+    b = np.clip((b + weave * 0.3) * damp, 0.015, 0.35)
+
+    # Authentic 1945-1955 rounded/plump 5-pointed yellow star (outer R=0.22, inner R=0.115)
+    aspect = float(w) / float(h)
+    dx = (u - 0.50) * aspect
+    dy = v - 0.50
+    rad = np.sqrt(dx * dx + dy * dy)
+    ang = np.arctan2(dy, dx) - math.pi * 0.5
+    # 5-fold rounded star contour via smooth cosine harmonic
+    star_r = 0.168 + 0.064 * np.cos(5.0 * ang) + 0.014 * np.cos(10.0 * ang)
+    star_mask = np.clip((star_r - rad) * 45.0, 0.0, 1.0)
+
+    r = r * (1.0 - star_mask) + (0.86 * damp) * star_mask
+    g = g * (1.0 - star_mask) + (0.68 * damp) * star_mask
+    b = b * (1.0 - star_mask) + (0.11 * damp) * star_mask
+
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, 0] = np.clip(r, 0.02, 0.92)
+    rgba[:, :, 1] = np.clip(g, 0.015, 0.82)
+    rgba[:, :, 2] = np.clip(b, 0.015, 0.30)
+
+    img = bpy.data.images.new("Flag_1954_RoundedStar_Albedo", width=w, height=h, alpha=True)
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+    return img
+
+def main():
+    args = parse_args()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+
+    # 1. Bamboo flagpole curve (2.9 m tall, natural slight bow)
+    c_data = bpy.data.curves.new("BambooPole_1954", type="CURVE")
+    c_data.dimensions = "3D"
+    c_data.bevel_depth = 0.022
+    c_data.bevel_resolution = 6
+    c_data.use_fill_caps = True
+    sp = c_data.splines.new("POLY")
+    pts = [(0.0, 0.0, 0.0), (0.01, 0.02, 1.0), (0.02, 0.04, 2.0), (0.03, 0.07, 2.90)]
+    sp.points.add(len(pts) - 1)
+    for i, (x, y, z) in enumerate(pts):
+        sp.points[i].co = (x, y, z, 1.0)
+    pole_obj = bpy.data.objects.new("Hero_FlagPole_Bamboo1954", c_data)
+    scene.collection.objects.link(pole_obj)
+
+    mat_pole = bpy.data.materials.new("M_BambooPole_1954")
+    mat_pole.use_nodes = True
+    bsdf_p = mat_pole.node_tree.nodes.get("Principled BSDF")
+    if bsdf_p:
+        bsdf_p.inputs["Base Color"].default_value = (0.24, 0.21, 0.12, 1.0)
+        bsdf_p.inputs["Roughness"].default_value = 0.78
+    pole_obj.data.materials.append(mat_pole)
+
+    # 2. Wet cotton cloth-simulated flag grid (1.26 m x 0.84 m) via from_pydata (0 primitives!)
+    nx, nz = 24, 16
+    fw, fh = 1.26, 0.84
+    z0 = 2.02
+    verts = []
+    uvs = []
+    for j in range(nz + 1):
+        vf = j / float(nz)
+        for i in range(nx + 1):
+            uf = i / float(nx)
+            wave_y = 0.045 * math.sin(uf * 4.8 + vf * 1.4) * uf
+            verts.append((0.03 + uf * fw, 0.07 + wave_y, z0 + vf * fh))
+            uvs.append((uf, vf))
+    faces = []
+    for j in range(nz):
+        for i in range(nx):
+            a = j * (nx + 1) + i
+            b = a + 1
+            c = a + (nx + 1) + 1
+            d = a + (nx + 1)
+            faces.append((a, b, c, d))
+
+    mesh = bpy.data.meshes.new("Hero_Flag_1954_RoundedStar_Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    flag_obj = bpy.data.objects.new("Hero_Flag_1954_RoundedStar", mesh)
+    scene.collection.objects.link(flag_obj)
+
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        for li in poly.loop_indices:
+            vi = mesh.loops[li].vertex_index
+            uv_layer.data[li].uv = uvs[vi]
+
+    pin_vg = flag_obj.vertex_groups.new(name="HoistPin")
+    for j in range(nz + 1):
+        pin_vg.add([j * (nx + 1)], 1.0, "REPLACE")
+
+    cloth = flag_obj.modifiers.new("WetCottonCloth", "CLOTH")
+    cloth.settings.mass = 0.45
+    cloth.settings.vertex_group_mass = "HoistPin"
+    cloth.settings.tension_stiffness = 18.0
+    cloth.settings.bending_stiffness = 0.6
+
+    # Gentle dawn breeze force field
+    bpy.ops.object.effector_add(type="WIND", location=(-1.2, -0.4, 2.4))
+    wind = bpy.context.active_object
+    wind.rotation_euler = (0.0, math.radians(82.0), math.radians(15.0))
+    wind.field.strength = 3.2
+    wind.field.noise = 0.4
+
+    for f in range(1, 18):
+        scene.frame_set(f)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    flag_obj.select_set(True)
+    bpy.context.view_layer.objects.active = flag_obj
+    bpy.ops.object.modifier_apply(modifier=cloth.name)
+    bpy.data.objects.remove(wind, do_unlink=True)
+
+    # Convert bamboo curve to mesh so glTF exports both pole & cloth flag cleanly
+    bpy.ops.object.select_all(action="DESELECT")
+    pole_obj.select_set(True)
+    bpy.context.view_layer.objects.active = pole_obj
+    bpy.ops.object.convert(target="MESH")
+
+    img = build_plump_star_flag_image()
+    mat_flag = bpy.data.materials.new("M_Flag_1954_RoundedStar")
+    mat_flag.use_nodes = True
+    nt = mat_flag.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.88
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.0
+    flag_obj.data.materials.append(mat_flag)
+
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.export_scene.gltf(
+        filepath=args.out_glb,
+        export_format="GLB",
+        use_selection=True,
         export_materials="EXPORT",
         export_normals=True,
         export_tangents=True,
@@ -3121,10 +3387,11 @@ def run_stage4_characters_and_mosin(
     stage2_data: Dict[str, Any],
     stage3_data: Dict[str, Any],
     skip_characters: bool = False,
+    cloud_cpu_mode: bool = False,
 ) -> Dict[str, Any]:
     heroes_dir = out_dir / "heroes"
     heroes_dir.mkdir(parents=True, exist_ok=True)
-    out_summary: Dict[str, Any] = {"characters": {}, "mosin_m44": {}}
+    out_summary: Dict[str, Any] = {"characters": {}, "mosin_m44": {}, "flag_1954": {}}
     sf_models = stage2_data.get("models", {})
 
     # 4A. Invoke v3_mpfb2_character_rig_factory.py for 3p_pavn_1954_v3.glb & 1p_hands_arms_v3.glb
@@ -3135,7 +3402,7 @@ def run_stage4_characters_and_mosin(
         factory_script = find_character_rig_factory(repo_dir)
         helmet_glb = heroes_dir / "hero_pith_helmet_v3.glb"
         if not helmet_glb.is_file():
-            # Fallback to Objaverse museum pith helmet scan (tinted 1954 olive-khaki) if TripoSG skipped
+            # Fallback to Objaverse museum pith helmet scan (urheilumuseo decimated & weathered to PAVN olive!)
             hm_ent = sf_models.get("pith_helmet_museum", {})
             if hm_ent.get("ok") and hm_ent.get("file_path") and Path(hm_ent["file_path"]).is_file():
                 helmet_glb = Path(hm_ent["file_path"])
@@ -3149,7 +3416,11 @@ def run_stage4_characters_and_mosin(
             )
             out_summary["characters"]["status"] = "factory_missing"
         else:
-            log("STAGE 4A", f"Invoking MPFB2 CC0 Character Rig Factory: {factory_script.name}")
+            log(
+                "STAGE 4A",
+                f"Invoking MPFB2 CC0 Character Rig Factory: {factory_script.name} "
+                f"(cloud_cpu_mode={cloud_cpu_mode}, helmet={helmet_glb.name if helmet_glb.is_file() else 'none'})",
+            )
             cmd: List[Any] = [
                 blender_bin,
                 "-b",
@@ -3162,15 +3433,22 @@ def run_stage4_characters_and_mosin(
                 "--out",
                 heroes_dir,
             ]
+            if helmet_glb.is_file():
+                cmd.extend(["--helmet-glb", helmet_glb])
+            if rucksack_glb.is_file():
+                cmd.extend(["--rucksack-glb", rucksack_glb])
+            if cloud_cpu_mode:
+                cmd.extend(["--cloud-cpu-mode", "--turntable-samples", "24", "--bake-res", "1024"])
             run_cmd(cmd, stage="STAGE 4A")
 
-            # Attach netted pith helmet (TripoSG or Objaverse museum) & canvas rucksack to 3P bone sockets!
+            # Idempotent safeguard: attach pith helmet (TripoSG or pith_helmet_museum) & rucksack onto
+            # 3p_pavn_1954_v3.glb sockets if not already mounted during factory build!
             soldier_glb = heroes_dir / "3p_pavn_1954_v3.glb"
             if soldier_glb.is_file() and (helmet_glb.is_file() or rucksack_glb.is_file()):
                 log(
                     "STAGE 4A",
-                    f"Attaching {helmet_glb.name if helmet_glb.is_file() else 'none'} & "
-                    f"{rucksack_glb.name if rucksack_glb.is_file() else 'none'} to 3P bone sockets...",
+                    f"Verifying socket attachment ({helmet_glb.name if helmet_glb.is_file() else 'none'} -> HelmetSocket, "
+                    f"{rucksack_glb.name if rucksack_glb.is_file() else 'none'} -> RucksackSocket)...",
                 )
                 att_script = cache_dir / "_v3_blender_attach_3p_gear.py"
                 _write_blender_attach_3p_gear_script(att_script)
@@ -3194,6 +3472,7 @@ def run_stage4_characters_and_mosin(
                     stage="STAGE 4A",
                 )
             out_summary["characters"]["status"] = "completed"
+            out_summary["characters"]["helmet_mounted"] = str(helmet_glb) if helmet_glb.is_file() else None
 
         for cname, asset_id, cat in (
             ("3p_pavn_1954_v3.glb", "HERO_3P_Soldier_PAVN_1954", "character_3p"),
@@ -3308,6 +3587,40 @@ def run_stage4_characters_and_mosin(
             "asset_id": "HERO_WPN_MosinM44_1954",
             "error": "; ".join(rig_errors) if rig_errors else "No Objaverse Mosin candidate downloaded.",
         }
+
+    # 4C. Cloth-Simulated 1945-1955 Rounded-Star Flag (HERO_PROP_Flag_1954_RoundedStar)
+    flag_out = heroes_dir / "hero_flag_1954_v3.glb"
+    flag_script = cache_dir / "_v3_blender_flag_cloth.py"
+    _write_blender_flag_cloth_script(flag_script)
+    try:
+        log("STAGE 4C", "Baking cloth-simulated 1945-1955 rounded-star cotton flag -> hero_flag_1954_v3.glb...")
+        run_cmd(
+            [
+                blender_bin,
+                "-b",
+                "--factory-startup",
+                "-P",
+                flag_script,
+                "--",
+                "--out-glb",
+                flag_out,
+            ],
+            stage="STAGE 4C",
+        )
+        if flag_out.is_file() and flag_out.stat().st_size > 2048:
+            fst = inspect_glb_stats(flag_out)
+            out_summary["flag_1954"] = {
+                "ok": True,
+                "asset_id": "HERO_PROP_Flag_1954_RoundedStar",
+                "file_path": str(flag_out),
+                "sha256": sha256_file(flag_out),
+                "bytes": flag_out.stat().st_size,
+                "lod0_tris": int(fst.get("tris", 960)),
+            }
+            log("STAGE 4C", f"  [FLAG OK] hero_flag_1954_v3.glb | tris={out_summary['flag_1954']['lod0_tris']:,}")
+    except Exception as exc:
+        log("STAGE 4C", f"  [WARN] Cloth-sim flag bake note: {exc}")
+        out_summary["flag_1954"] = {"ok": False, "asset_id": "HERO_PROP_Flag_1954_RoundedStar", "error": str(exc)}
 
     return out_summary
 
@@ -3493,23 +3806,27 @@ def build_provenance_and_licenses(
             }
         )
 
-    # 4. Zero-Auth Objaverse Museum Scans & Verified Artist 3D Models (CC0 1.0 / CC-BY 4.0)
+    # 4. ALL 12 Zero-Auth Objaverse Museum Scans & Verified Artist 3D Models (CC0 1.0 / CC-BY 4.0)
     objaverse_register_order = (
         "concrete_rubble_scan",
         "sandbags_museum",
         "stick_grenade_museum",
         "ee8_phone_ww2",
         "tree_stump_scan",
+        "pith_helmet_museum",
         "clip_762x54r",
         "barbed_wire_fence",
         "hurricane_lantern_vintage",
+        "mosin_warloo_hires",
+        "mosin_m91_museum",
+        "mosin_m44_primary",
     )
     for sf_key in objaverse_register_order:
         ent = sf_models.get(sf_key, {})
         if not ent.get("ok"):
             continue
         aid = ent["hero_asset_id"]
-        # Avoid overwriting bespoke TripoSG hero_asset_id if already registered; register backup ID instead
+        # Avoid overwriting bespoke TripoSG or Stage 4B rigged hero_asset_id if already registered
         if aid in registered_asset_ids:
             aid = f"{aid}_MuseumScan"
         _add_hero(
@@ -3532,13 +3849,41 @@ def build_provenance_and_licenses(
         )
         _add_cc_by(ent["title"], ent["url"], ent["author"], ent["license"])
 
-    # 5. Poly Haven CC0 Photogrammetry Hero Props (fills Lantern_01, AmmoCrate_Wood & StickGrenade fallback)
-    for ph_id in ("Lantern_01", "wooden_military_crate", "stick_grenade"):
-        pm = stage1_data.get("polyhaven_models", {}).get(ph_id, {})
-        if pm.get("ok"):
+    # Ensure HERO_PROP_Sandbag_Cluster_A is ALWAYS satisfied via sandbags_museum when TripoSG is skipped!
+    if "HERO_PROP_Sandbag_Cluster_A" not in registered_asset_ids:
+        sb_ent = sf_models.get("sandbags_museum", {})
+        if sb_ent.get("ok"):
             _add_hero(
                 {
-                    "asset_id": pm["hero_asset_id"],
+                    "asset_id": "HERO_PROP_Sandbag_Cluster_A",
+                    "display_name": f"{sb_ent['title']} — Primary Parapet Cluster (Objaverse {sb_ent['license']})",
+                    "category": "organic_hero_prop",
+                    "theater": "hill_a1_shot1",
+                    "origin_type": sb_ent.get("origin_type", "verified_3d_library"),
+                    "source_platform": "Sketchfab (via allenai/objaverse)",
+                    "source_url": sb_ent["url"],
+                    "author": sb_ent["author"],
+                    "license": sb_ent["license"],
+                    "commercial_cleared": True,
+                    "file_path": _rel_str(sb_ent["file_path"]),
+                    "sha256": sb_ent["sha256"],
+                    "lod0_tris": int(sb_ent.get("tris", 24000)),
+                    "texture_max_px": 2048,
+                }
+            )
+            _add_cc_by(sb_ent["title"], sb_ent["url"], sb_ent["author"], sb_ent["license"])
+
+    # 5. ALL Poly Haven CC0 Photogrammetry Models (Lantern_01, AmmoCrate_Wood, AmmoBox, StickGrenade, Ferns, Grass, Stones)
+    for ph_spec in POLYHAVEN_MODEL_SPECS:
+        ph_id = ph_spec["polyhaven_id"]
+        pm = stage1_data.get("polyhaven_models", {}).get(ph_id, {})
+        if pm.get("ok"):
+            aid = pm["hero_asset_id"]
+            if aid in registered_asset_ids:
+                aid = f"{aid}_PolyHavenCC0"
+            _add_hero(
+                {
+                    "asset_id": aid,
                     "display_name": pm["display_name"],
                     "category": pm["category"],
                     "theater": "hill_a1_shot1",
@@ -3555,6 +3900,63 @@ def build_provenance_and_licenses(
                     "preserve_original_pbr": True,
                 }
             )
+
+    # Guarantee HERO_PROP_Hurricane_Lantern_1954 fallback to vintage Objaverse lantern if Poly Haven Lantern_01 missed
+    if "HERO_PROP_Hurricane_Lantern_1954" not in registered_asset_ids:
+        hl_ent = sf_models.get("hurricane_lantern_vintage", {})
+        if hl_ent.get("ok"):
+            _add_hero(
+                {
+                    "asset_id": "HERO_PROP_Hurricane_Lantern_1954",
+                    "display_name": f"{hl_ent['title']} (Objaverse {hl_ent['license']})",
+                    "category": "historical_prop",
+                    "theater": "hill_a1_shot1",
+                    "origin_type": hl_ent.get("origin_type", "verified_3d_library"),
+                    "source_platform": "Sketchfab (via allenai/objaverse)",
+                    "source_url": hl_ent["url"],
+                    "author": hl_ent["author"],
+                    "license": hl_ent["license"],
+                    "commercial_cleared": True,
+                    "file_path": _rel_str(hl_ent["file_path"]),
+                    "sha256": hl_ent["sha256"],
+                    "lod0_tris": int(hl_ent.get("tris", 26000)),
+                    "texture_max_px": 2048,
+                }
+            )
+            _add_cc_by(hl_ent["title"], hl_ent["url"], hl_ent["author"], hl_ent["license"])
+
+    # 5B. Cloth-Simulated 1945-1955 Rounded-Star Flag (HERO_PROP_Flag_1954_RoundedStar)
+    flag_ent = stage4_data.get("flag_1954", {})
+    if flag_ent.get("ok"):
+        _add_hero(
+            {
+                "asset_id": "HERO_PROP_Flag_1954_RoundedStar",
+                "display_name": "1945-1955 Rounded-Star Cotton Flag on Bamboo Pole (Blender Cloth Sim)",
+                "category": "historical_prop",
+                "theater": "hill_a1_shot1",
+                "origin_type": "mpfb2_cc0_cloth_sim",
+                "source_platform": "Blender 4.2 Cloth Sim (CC0 1.0 Original)",
+                "source_url": "https://www.blender.org",
+                "author": "MythForge Interactive",
+                "license": "CC0 1.0",
+                "commercial_cleared": True,
+                "file_path": _rel_str(flag_ent["file_path"]),
+                "sha256": flag_ent["sha256"],
+                "lod0_tris": int(flag_ent.get("lod0_tris", 960)),
+                "texture_max_px": 1024,
+            }
+        )
+
+    req_3a_ids = [
+        (item["asset_id"] if isinstance(item, dict) else str(item))
+        for item in prov.get("phase_3a_required_hero_ids", [])
+    ]
+    missing_3a = [hid for hid in req_3a_ids if hid not in registered_asset_ids]
+    log(
+        "STAGE 5",
+        f"Phase-3A required hero ID coverage: {len(req_3a_ids) - len(missing_3a)}/{len(req_3a_ids)} "
+        f"(missing={missing_3a})",
+    )
 
     # 6. Environment PBR & HDRI entries
     for aid, ent in sorted(stage1_data.get("ambientcg", {}).items()):
@@ -3743,20 +4145,22 @@ def run_dry_run_validation(repo_dir: Path, out_dir: Path) -> int:
         log("DRY-RUN", f"ERROR: Phase 3A AI prop cap exceeded ({ai_with_fallback} > 4)!")
         return 1
 
-    # Verify ALL 4 embedded Blender scripts compile cleanly with Python AST parser & 0 banned ops
+    # Verify ALL 5 embedded Blender scripts compile cleanly with Python AST parser & 0 banned ops
     tmp_dir = Path(tempfile.mkdtemp(prefix="p54_v3_dryrun_"))
     try:
         dec_sc = tmp_dir / "_scan_decimate.py"
         prop_sc = tmp_dir / "_prop_cleanup.py"
         mosin_sc = tmp_dir / "_mosin_rig.py"
         gear_sc = tmp_dir / "_attach_gear.py"
+        flag_sc = tmp_dir / "_flag_cloth.py"
         _write_blender_scan_decimate_script(dec_sc)
         _write_blender_prop_cleanup_script(prop_sc)
         _write_blender_mosin_rig_script(mosin_sc)
         _write_blender_attach_3p_gear_script(gear_sc)
+        _write_blender_flag_cloth_script(flag_sc)
         import ast
 
-        for sc in (dec_sc, prop_sc, mosin_sc, gear_sc):
+        for sc in (dec_sc, prop_sc, mosin_sc, gear_sc, flag_sc):
             src = sc.read_text(encoding="utf-8")
             ast.parse(src, filename=sc.name)
             if "bmesh.ops.create_" in src or "bpy.ops.mesh.primitive_" in src:
@@ -3777,6 +4181,7 @@ def run_dry_run_validation(repo_dir: Path, out_dir: Path) -> int:
         "mode": "dry_run",
         "budget_usd": 0.0,
         "commercial_cleanroom": True,
+        "cloud_cpu_mode_supported": True,
         "zero_auth_objaverse_primary": True,
         "objaverse_hf_base": OBJAVERSE_HF_BASE,
         "ambientcg_pbr_count": len(AMBIENTCG_PBR_IDS),
@@ -3800,7 +4205,7 @@ def run_dry_run_validation(repo_dir: Path, out_dir: Path) -> int:
     log(
         "DRY-RUN",
         f"PASS — All 12 zero-auth Objaverse .glb specs, {bespoke_default_count} bespoke TripoSG props, "
-        "4 embedded Blender ASTs & commercial clean-room caps verified!",
+        "5 embedded Blender ASTs & commercial clean-room caps verified!",
     )
     return 0
 
@@ -3811,7 +4216,7 @@ def run_dry_run_validation(repo_dir: Path, out_dir: Path) -> int:
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     default_repo = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(
-        description="Project: 54 — V3 Clean-Room Asset Foundry for Kaggle NVIDIA GPU T4 x2 ($0.00)"
+        description="Project: 54 — V3 Clean-Room Asset Foundry for Kaggle Cloud GPU T4 x2 / Zero-Queue Cloud CPU ($0.00)"
     )
     parser.add_argument(
         "--out-dir",
@@ -3860,6 +4265,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("--skip-characters", action="store_true", help="Skip Stage 4A MPFB2 character rig factory")
     parser.add_argument(
+        "--cloud-cpu-mode",
+        action="store_true",
+        help="Explicit Linux-only Kaggle Cloud CPU mode (skips GPU TripoSG, uses 12/12 real Objaverse museum scans + Cloud CPU OIDN MPFB2)",
+    )
+    parser.add_argument(
         "--update-repo-provenance",
         action="store_true",
         help="Mirror generated ASSET_PROVENANCE.json & THIRD_PARTY_LICENSES.md into repo root",
@@ -3880,15 +4290,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.dry_run:
         return run_dry_run_validation(repo_dir, args.out_dir)
 
+    _enforce_cloud_cpu_linux_guard(args.cloud_cpu_mode)
+
     t_start = time.perf_counter()
     out_dir = args.out_dir.resolve()
     cache_dir = args.cache_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    # Hard NVIDIA GPU / CUDA verification gate (refuses silent CPU fallback!)
-    gpu_info = verify_nvidia_gpu_hard_gate()
+    # Hard NVIDIA GPU / CUDA verification gate (or explicit Linux-only Kaggle Cloud CPU mode)
+    gpu_info = verify_nvidia_gpu_hard_gate(cloud_cpu_mode=args.cloud_cpu_mode)
     blender_bin = ensure_blender_42(args.blender_bin)
+
+    effective_skip_triposg = bool(args.skip_triposg or args.cloud_cpu_mode)
 
     # Execute 5 Clean-Room Foundry Stages
     stage1 = run_stage1_cc0_fetch(out_dir, cache_dir, fast_mode=args.fast, workers=args.workers)
@@ -3909,7 +4323,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         stage1_data=stage1,
         stage2_data=stage2,
         faces=args.faces,
-        skip_triposg=args.skip_triposg,
+        skip_triposg=effective_skip_triposg,
+        cloud_cpu_mode=args.cloud_cpu_mode,
     )
     stage4 = run_stage4_characters_and_mosin(
         repo_dir=repo_dir,
@@ -3919,6 +4334,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         stage2_data=stage2,
         stage3_data=stage3,
         skip_characters=args.skip_characters,
+        cloud_cpu_mode=args.cloud_cpu_mode,
     )
     prov_path, lic_path = build_provenance_and_licenses(
         repo_dir=repo_dir,
@@ -3934,6 +4350,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "schema_version": "3.0.0",
         "generated_utc": utc_now_iso(),
         "elapsed_sec": round(time.perf_counter() - t_start, 2),
+        "cloud_cpu_mode": bool(args.cloud_cpu_mode),
         "gpu_hardware": gpu_info,
         "blender_bin": str(blender_bin),
         "out_dir": str(out_dir),

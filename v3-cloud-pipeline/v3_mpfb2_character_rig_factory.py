@@ -50,6 +50,7 @@ import json
 import math
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -388,6 +389,7 @@ class FactoryConfig:
     build_3p: bool = True
     build_1p: bool = True
     dry_run: bool = False
+    cloud_cpu_mode: bool = False
 
 
 @dataclass
@@ -1015,7 +1017,20 @@ def _reset_blender_scene() -> Any:
     return scene
 
 
-def _configure_cycles_gpu(scene: Any, samples: int, width: int, height: int) -> Tuple[str, List[str]]:
+def _enforce_cloud_cpu_linux_guard(cloud_cpu_mode: bool) -> None:
+    if cloud_cpu_mode and platform.system() != "Linux":
+        raise RuntimeError(
+            "cloud-cpu-mode is strictly restricted to Linux cloud runners — NEVER run Blender on local Windows laptop!"
+        )
+
+
+def _configure_cycles_gpu(
+    scene: Any,
+    samples: int,
+    width: int,
+    height: int,
+    cloud_cpu_mode: bool = False,
+) -> Tuple[str, List[str]]:
     scene.render.engine = "CYCLES"
     scene.render.resolution_x = width
     scene.render.resolution_y = height
@@ -1023,6 +1038,37 @@ def _configure_cycles_gpu(scene: Any, samples: int, width: int, height: int) -> 
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
     scene.render.image_settings.color_depth = "8"
+
+    if cloud_cpu_mode:
+        _enforce_cloud_cpu_linux_guard(True)
+        cpu_count = os.cpu_count() or 1
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = max(16, samples)
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.adaptive_threshold = 0.03
+        scene.cycles.use_denoising = True
+        if hasattr(scene.cycles, "denoiser"):
+            try:
+                scene.cycles.denoiser = "OPENIMAGEDENOISE"
+            except Exception:
+                pass
+        scene.render.threads_mode = "AUTO"
+        scene.cycles.max_bounces = 6
+        scene.cycles.diffuse_bounces = 3
+        scene.cycles.glossy_bounces = 3
+        scene.cycles.transparent_max_bounces = 6
+        try:
+            scene.view_settings.view_transform = "AgX"
+            scene.view_settings.look = "AgX - Punchy"
+        except Exception:
+            scene.view_settings.view_transform = "Filmic"
+        scene.view_settings.exposure = 0.0
+        log(
+            "CLOUD-CPU",
+            f"Cycles CPU + OpenImageDenoise configured ({cpu_count} vCPU, threads=AUTO, "
+            f"samples={scene.cycles.samples}, adaptive_threshold=0.03).",
+        )
+        return "CLOUD_CPU_OIDN", [f"CloudCPU ({cpu_count} threads)"]
 
     backend = "CPU"
     devices: List[str] = []
@@ -1969,16 +2015,22 @@ def _bake_cloth_normal_and_ao(
     out_dir: Path,
     prefix: str,
     resolution: int = 2048,
+    cloud_cpu_mode: bool = False,
 ) -> Tuple[Optional[Any], Optional[Any]]:
     """
-    Bake 2K Tangent-Space Normal and Ambient Occlusion maps from the high-res
+    Bake Tangent-Space Normal and Ambient Occlusion maps from the high-res
     cloth-simulated mesh onto the LOD0 garment UV layout using Cycles.
     """
     scene = bpy.context.scene
     prev_engine = scene.render.engine
     prev_samples = scene.cycles.samples
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 16  # Fast clean GPU normal/AO bake
+    if cloud_cpu_mode:
+        scene.cycles.device = "CPU"
+        scene.render.threads_mode = "AUTO"
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.adaptive_threshold = 0.03
+    scene.cycles.samples = 16  # Fast clean 16-sample normal/AO bake (GPU & Cloud CPU)
 
     tex_out = out_dir / "_baked_textures"
     tex_out.mkdir(parents=True, exist_ok=True)
@@ -2054,16 +2106,22 @@ def _bake_material_to_gltf_pbr_maps(
     sheen_roughness: float = 0.72,
     subsurface_weight: float = 0.0,
     coat_weight: float = 0.0,
+    cloud_cpu_mode: bool = False,
 ) -> Any:
     """
     Bake rich procedural/composited node graphs (cotton weave + mud gradient + cavity AO + skin pores)
-    directly into clean glTF 2.0 packed 2K Albedo + Roughness + Normal textures so Godot 4.4.1 Vulkan
+    directly into clean glTF 2.0 packed Albedo + Roughness + Normal textures so Godot 4.4.1 Vulkan
     renders with 1:1 visual parity and ZERO Cycles->glTF node loss!
     """
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     prev_samples = scene.cycles.samples
-    scene.cycles.samples = 8
+    if cloud_cpu_mode:
+        scene.cycles.device = "CPU"
+        scene.render.threads_mode = "AUTO"
+        scene.cycles.samples = 16  # Crisp 16-sample shader parity bake on Cloud CPU
+    else:
+        scene.cycles.samples = 8
 
     tex_out = out_dir / "_baked_textures"
     tex_out.mkdir(parents=True, exist_ok=True)
@@ -2950,13 +3008,14 @@ def _render_4panel_inspection_sheet(
     total_w: int,
     total_h: int,
     samples: int,
+    cloud_cpu_mode: bool = False,
 ) -> Path:
     """
     Render 4 sharp inspection views (6.4 mm bodycam sensor, DOF OFF for 100% micro-detail clarity)
     and stitch into a 2x2 PNG inspection sheet using Blender native image pixel buffers.
     """
     pw, ph = total_w // 2, total_h // 2
-    _configure_cycles_gpu(scene, samples=samples, width=pw, height=ph)
+    _configure_cycles_gpu(scene, samples=samples, width=pw, height=ph, cloud_cpu_mode=cloud_cpu_mode)
     studio_objs = _setup_turntable_studio_lighting(scene)
 
     cam_data = bpy.data.cameras.new("P54_Inspect_Cam")
@@ -3030,6 +3089,7 @@ def _mount_modular_glb_on_socket(
     glb_path: Optional[Path],
     socket_obj: Optional[Any],
     max_tris_cap: int = 2200,
+    target_max_extent_m: Optional[float] = None,
 ) -> List[Any]:
     """Import an optional modular prop .glb (e.g., pith helmet or rucksack) cleanly onto a bone socket."""
     if glb_path is None or socket_obj is None or not Path(glb_path).is_file():
@@ -3045,6 +3105,31 @@ def _mount_modular_glb_on_socket(
     for m in new_meshes:
         _decimate_to_budget(m, max_tris_cap)
     roots = [o for o in new_objs if o.parent is None]
+    if target_max_extent_m is not None and new_meshes:
+        bpy.context.view_layer.update()
+        world_pts: List[Any] = []
+        for m in new_meshes:
+            world_pts.extend(m.matrix_world @ Vector(c) for c in m.bound_box)
+        if world_pts:
+            xs = [p.x for p in world_pts]
+            ys = [p.y for p in world_pts]
+            zs = [p.z for p in world_pts]
+            cur_ext = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs))
+            cx = 0.5 * (min(xs) + max(xs))
+            cy = 0.5 * (min(ys) + max(ys))
+            cz = 0.5 * (min(zs) + max(zs))
+            scale_f = (target_max_extent_m / cur_ext) if cur_ext > 1e-4 else 1.0
+            for r in roots:
+                r.parent = socket_obj
+                r.scale = Vector((r.scale.x * scale_f, r.scale.y * scale_f, r.scale.z * scale_f))
+                r.location = Vector((-cx * scale_f, -cy * scale_f, -cz * scale_f))
+                r.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
+            log(
+                "SOCKET",
+                f"Mounted & normalized '{Path(glb_path).name}' onto '{socket_obj.name}' "
+                f"(extent {cur_ext:.3f}m -> {target_max_extent_m:.3f}m, {len(new_meshes)} mesh(es))",
+            )
+            return new_objs
     for r in roots:
         r.parent = socket_obj
         r.location = Vector((0.0, 0.0, 0.0))
@@ -3065,15 +3150,23 @@ def build_3p_pavn_1954_prefab(
     turntable_size: Tuple[int, int] = (1920, 1080),
     helmet_glb: Optional[Path] = None,
     rucksack_glb: Optional[Path] = None,
+    cloud_cpu_mode: bool = False,
 ) -> CharacterBuildArtifact:
     """Build & export decoupled 3p_pavn_1954_v3.glb + 4-panel turntable inspection sheet."""
     if not HAS_BPY:
         raise RuntimeError("build_3p_pavn_1954_prefab requires Blender 4.2.3 LTS (bpy).")
+    _enforce_cloud_cpu_linux_guard(cloud_cpu_mode)
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     scene = _reset_blender_scene()
-    _configure_cycles_gpu(scene, samples=32, width=1280, height=720)
+    _configure_cycles_gpu(
+        scene,
+        samples=16 if cloud_cpu_mode else 32,
+        width=1280,
+        height=720,
+        cloud_cpu_mode=cloud_cpu_mode,
+    )
 
     # 1. Generate 1.66 m Southeast Asian adult male from MPFB2 CC0 (or logged fallback)
     if bootstrap.mpfb2_active:
@@ -3142,10 +3235,12 @@ def build_3p_pavn_1954_prefab(
     _decimate_to_budget(tunic_obj, 4200)
     _decimate_to_budget(trousers_obj, 3600)
 
-    # 6. Bake 2K Normal + AO maps from high-res simulated cloth -> LOD0 garments
-    tunic_nor, tunic_ao = _bake_cloth_normal_and_ao(tunic_obj, tunic_hi, out_dir, "pavn_3p_tunic", bake_resolution)
+    # 6. Bake Normal + AO maps from high-res simulated cloth -> LOD0 garments
+    tunic_nor, tunic_ao = _bake_cloth_normal_and_ao(
+        tunic_obj, tunic_hi, out_dir, "pavn_3p_tunic", bake_resolution, cloud_cpu_mode=cloud_cpu_mode
+    )
     trouser_nor, trouser_ao = _bake_cloth_normal_and_ao(
-        trousers_obj, trousers_hi, out_dir, "pavn_3p_trousers", bake_resolution
+        trousers_obj, trousers_hi, out_dir, "pavn_3p_trousers", bake_resolution, cloud_cpu_mode=cloud_cpu_mode
     )
 
     # Remove temporary high-res cloth bake cages
@@ -3174,6 +3269,7 @@ def build_3p_pavn_1954_prefab(
         sheen_weight=0.46,
         sheen_roughness=0.72,
         coat_weight=0.0,
+        cloud_cpu_mode=cloud_cpu_mode,
     )
 
     trouser_src_mat = _build_pavn_cotton_source_material(
@@ -3195,6 +3291,7 @@ def build_3p_pavn_1954_prefab(
         sheen_weight=0.42,
         sheen_roughness=0.76,
         coat_weight=0.0,
+        cloud_cpu_mode=cloud_cpu_mode,
     )
 
     # 8. Transfer skin weights + CORRECTIVE_SMOOTH onto simulated garments
@@ -3210,8 +3307,12 @@ def build_3p_pavn_1954_prefab(
     sockets = _attach_bone_sockets(rig_obj, SOCKETS_3P_SPEC)
     sock_map = {s.name: s for s in sockets}
     mounted_props: List[Any] = []
-    mounted_props.extend(_mount_modular_glb_on_socket(helmet_glb, sock_map.get("HelmetSocket"), max_tris_cap=2000))
-    mounted_props.extend(_mount_modular_glb_on_socket(rucksack_glb, sock_map.get("RucksackSocket"), max_tris_cap=2000))
+    mounted_props.extend(
+        _mount_modular_glb_on_socket(helmet_glb, sock_map.get("HelmetSocket"), max_tris_cap=2000, target_max_extent_m=0.29)
+    )
+    mounted_props.extend(
+        _mount_modular_glb_on_socket(rucksack_glb, sock_map.get("RucksackSocket"), max_tris_cap=2000, target_max_extent_m=0.42)
+    )
     all_meshes.extend([o for o in mounted_props if o.type == "MESH"])
     if _mesh_triangle_count(all_meshes) > MAX_3P_LOD0_TRIS:
         rem_budget = max(3500, MAX_3P_LOD0_TRIS - _mesh_triangle_count([m for m in all_meshes if m != body_obj]) - 200)
@@ -3247,6 +3348,7 @@ def build_3p_pavn_1954_prefab(
             total_w=turntable_size[0],
             total_h=turntable_size[1],
             samples=turntable_samples,
+            cloud_cpu_mode=cloud_cpu_mode,
         )
 
     bone_count = len(rig_obj.data.bones)
@@ -3331,15 +3433,23 @@ def build_1p_hands_arms_prefab(
     render_turntable: bool = True,
     turntable_samples: int = 48,
     turntable_size: Tuple[int, int] = (1920, 1080),
+    cloud_cpu_mode: bool = False,
 ) -> CharacterBuildArtifact:
     """Build & export hero 1p_hands_arms_v3.glb + 4-panel close-up inspection sheet."""
     if not HAS_BPY:
         raise RuntimeError("build_1p_hands_arms_prefab requires Blender 4.2.3 LTS (bpy).")
+    _enforce_cloud_cpu_linux_guard(cloud_cpu_mode)
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     scene = _reset_blender_scene()
-    _configure_cycles_gpu(scene, samples=32, width=1280, height=720)
+    _configure_cycles_gpu(
+        scene,
+        samples=16 if cloud_cpu_mode else 32,
+        width=1280,
+        height=720,
+        cloud_cpu_mode=cloud_cpu_mode,
+    )
 
     # 1. Generate anatomical MPFB2 CC0 male base mesh (or explicit logged fallback)
     if bootstrap.mpfb2_active:
@@ -3380,8 +3490,10 @@ def build_1p_hands_arms_prefab(
     sleeves_hi = _simulate_garment_cloth_physics(sleeves_obj, arms_obj, frames=cloth_frames)
     _decimate_to_budget(sleeves_obj, 5200)
 
-    # 4. Bake 2K Cloth Normal & AO maps + 2K glTF-parity olive-khaki cotton (Linear 0.11-0.17, Coat=0)
-    sl_nor, sl_ao = _bake_cloth_normal_and_ao(sleeves_obj, sleeves_hi, out_dir, "pavn_1p_sleeves", bake_resolution)
+    # 4. Bake Cloth Normal & AO maps + glTF-parity olive-khaki cotton (Linear 0.11-0.17, Coat=0)
+    sl_nor, sl_ao = _bake_cloth_normal_and_ao(
+        sleeves_obj, sleeves_hi, out_dir, "pavn_1p_sleeves", bake_resolution, cloud_cpu_mode=cloud_cpu_mode
+    )
     if sleeves_hi.name in bpy.data.objects:
         bpy.data.objects.remove(sleeves_hi, do_unlink=True)
 
@@ -3404,9 +3516,10 @@ def build_1p_hands_arms_prefab(
         sheen_weight=0.50,
         sheen_roughness=0.68,
         coat_weight=0.0,
+        cloud_cpu_mode=cloud_cpu_mode,
     )
 
-    # 5. Build & bake 2K 1P Hero Skin shader (veins/pores/knuckles/dirt + nail gloss 0.22 + SSS 1P ONLY)
+    # 5. Build & bake 1P Hero Skin shader (veins/pores/knuckles/dirt + nail gloss 0.22 + SSS 1P ONLY)
     skin_src_mat = _build_1p_hero_skin_source_material("PAVN_1P_Skin_SourceMat", base_skin_img)
     clean_skin_mat = _bake_material_to_gltf_pbr_maps(
         arms_obj,
@@ -3418,6 +3531,7 @@ def build_1p_hands_arms_prefab(
         sheen_weight=0.0,
         subsurface_weight=0.35,
         coat_weight=0.0,
+        cloud_cpu_mode=cloud_cpu_mode,
     )
     clean_skin_mat["p54_sss_1p_hands_only"] = True
     clean_skin_mat["p54_sss_budget_ms"] = SSS_1P_HANDS_BUDGET_MS
@@ -3462,6 +3576,7 @@ def build_1p_hands_arms_prefab(
             total_w=turntable_size[0],
             total_h=turntable_size[1],
             samples=turntable_samples,
+            cloud_cpu_mode=cloud_cpu_mode,
         )
 
     bone_count = len(rig_obj.data.bones)
@@ -3523,6 +3638,9 @@ def build_dry_run_plan(config: FactoryConfig) -> Dict[str, Any]:
         "budget_usd": 0.0,
         "commercial_cleared": True,
         "bpy_present_locally": HAS_BPY,
+        "cloud_cpu_mode": config.cloud_cpu_mode,
+        "effective_bake_resolution": config.bake_resolution,
+        "effective_turntable_samples": config.samples,
         "mpfb2_bootstrap_contract": {
             "repo_url": MPFB2_REPO_URL,
             "tag": MPFB2_TAG,
@@ -3585,9 +3703,11 @@ def run_character_rig_factory(config: FactoryConfig) -> Dict[str, Any]:
             f"3P Bones: {len(CANONICAL_3P_BONES)}/{MAX_3P_BONES} | "
             f"1P Bones: {len(CANONICAL_1P_BONES)}/{MAX_1P_BONES} | "
             f"3P Clips: {len(CLIPS_3P_SPEC)} | 1P Clips: {len(CLIPS_1P_SPEC)} | "
-            f"1P Sockets: {len(SOCKETS_1P_SPEC)}",
+            f"1P Sockets: {len(SOCKETS_1P_SPEC)} | CloudCPU: {config.cloud_cpu_mode}",
         )
         return plan
+
+    _enforce_cloud_cpu_linux_guard(config.cloud_cpu_mode)
 
     if not HAS_BPY:
         raise RuntimeError(
@@ -3621,6 +3741,7 @@ def run_character_rig_factory(config: FactoryConfig) -> Dict[str, Any]:
             turntable_size=(config.turntable_width, config.turntable_height),
             helmet_glb=config.helmet_glb,
             rucksack_glb=config.rucksack_glb,
+            cloud_cpu_mode=config.cloud_cpu_mode,
         )
         artifacts.append(art_3p)
         gc.collect()
@@ -3636,6 +3757,7 @@ def run_character_rig_factory(config: FactoryConfig) -> Dict[str, Any]:
             render_turntable=not config.skip_turntable,
             turntable_samples=config.samples,
             turntable_size=(config.turntable_width, config.turntable_height),
+            cloud_cpu_mode=config.cloud_cpu_mode,
         )
         artifacts.append(art_1p)
         gc.collect()
@@ -3648,6 +3770,7 @@ def run_character_rig_factory(config: FactoryConfig) -> Dict[str, Any]:
         "elapsed_sec": round(time.monotonic() - t0, 2),
         "budget_usd": 0.0,
         "commercial_cleared": True,
+        "cloud_cpu_mode": config.cloud_cpu_mode,
         "bootstrap": dataclasses.asdict(bootstrap),
         "fabric_pbr": {
             "source_id": fabric_pbr.source_id,
@@ -3679,17 +3802,38 @@ def parse_cli_args(raw_argv: Optional[Sequence[str]] = None) -> FactoryConfig:
     parser.add_argument("--pbr-dir", type=Path, default=None, help="Optional pre-fetched CC0 PBR directory from foundry")
     parser.add_argument("--helmet-glb", "--pith-helmet", dest="helmet_glb", type=Path, default=None)
     parser.add_argument("--rucksack-glb", "--rucksack", dest="rucksack_glb", type=Path, default=None)
-    parser.add_argument("--samples", type=int, default=48)
+    parser.add_argument(
+        "--samples",
+        "--turntable-samples",
+        dest="samples",
+        type=int,
+        default=None,
+        help="Turntable Cycles samples (default: 48 GPU, 24 --cloud-cpu-mode)",
+    )
     parser.add_argument("--width", type=int, default=1920)
     parser.add_argument("--height", type=int, default=1080)
     parser.add_argument("--cloth-frames", type=int, default=CLOTH_SIM_FRAMES)
-    parser.add_argument("--bake-res", type=int, default=2048)
+    parser.add_argument(
+        "--bake-res",
+        type=int,
+        default=None,
+        help="Garment/skin PBR bake resolution px (default: 2048 GPU, 1024 --cloud-cpu-mode)",
+    )
     parser.add_argument("--skip-turntable", action="store_true")
     parser.add_argument("--no-network", action="store_true")
     parser.add_argument("--only-3p", action="store_true")
     parser.add_argument("--only-1p", action="store_true")
+    parser.add_argument(
+        "--cloud-cpu-mode",
+        action="store_true",
+        help="Explicit Linux-only Kaggle Cloud CPU mode using Cycles CPU + OpenImageDenoise",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Validate all contracts locally (0% GPU/Blender)")
     args = parser.parse_args(argv)
+
+    cloud_cpu = bool(args.cloud_cpu_mode)
+    effective_samples = args.samples if args.samples is not None else (24 if cloud_cpu else 48)
+    effective_bake_res = args.bake_res if args.bake_res is not None else (1024 if cloud_cpu else 2048)
 
     build_3p = not args.only_1p
     build_1p = not args.only_3p
@@ -3699,16 +3843,17 @@ def parse_cli_args(raw_argv: Optional[Sequence[str]] = None) -> FactoryConfig:
         pbr_dir=args.pbr_dir,
         helmet_glb=args.helmet_glb,
         rucksack_glb=args.rucksack_glb,
-        samples=args.samples,
+        samples=effective_samples,
         turntable_width=args.width,
         turntable_height=args.height,
         cloth_frames=max(5, args.cloth_frames),
-        bake_resolution=args.bake_res,
+        bake_resolution=effective_bake_res,
         skip_turntable=args.skip_turntable,
         allow_network=not args.no_network,
         build_3p=build_3p,
         build_1p=build_1p,
         dry_run=args.dry_run,
+        cloud_cpu_mode=cloud_cpu,
     )
 
 
