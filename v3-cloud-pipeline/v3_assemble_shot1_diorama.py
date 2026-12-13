@@ -465,9 +465,18 @@ def import_gltf_hero(
     """
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=str(filepath))
-    imported = [o for o in bpy.data.objects if o not in before]
+    # CRITICAL: Filter out Blender glTF importer's unlinked bone-shape placeholder meshes
+    # (e.g. 2m-diameter 'Icosphere' with len(users_collection)==0) so we NEVER link a giant
+    # opaque sphere onto 1P Mosin/Hands/3P rigs right in front of the Bodycam lens!
+    imported = [
+        o
+        for o in bpy.data.objects
+        if o not in before
+        and len(o.users_collection) > 0
+        and not o.name.startswith("Icosphere")
+    ]
     if not imported:
-        raise RuntimeError(f"glTF import yielded zero objects: {filepath}")
+        raise RuntimeError(f"glTF import yielded zero scene-linked objects: {filepath}")
 
     root = bpy.data.objects.new(f"{name_prefix}_Root", None)
     target_collection.objects.link(root)
@@ -1603,7 +1612,7 @@ def configure_world_and_lighting(hdri_path: Optional[Path], static_col: Any) -> 
         mp = nt.nodes.new("ShaderNodeMapping")
         mp.inputs["Rotation"].default_value = (0.0, 0.0, math.radians(42.0))
         env = nt.nodes.new("ShaderNodeTexEnvironment")
-        env.image = load_image_safe(str(hdri_path), "Linear")
+        env.image = load_image_safe(str(hdri_path), "Linear Rec.709")
         nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
         nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
 
@@ -2031,7 +2040,12 @@ def bake_4k_cycles_lightmap_uv2(
     bpy.ops.object.mode_set(mode="OBJECT")
 
     lm_img = bpy.data.images.new("HillA1_Shot1_Lightmap_4K", width=res, height=res, alpha=False, float_buffer=True)
-    lm_img.colorspace_settings.name = "Linear"
+    for cs_name in ("Linear Rec.709", "Linear", "Non-Color"):
+        try:
+            lm_img.colorspace_settings.name = cs_name
+            break
+        except Exception:
+            continue
 
     # Temporarily attach active target Image Texture node on every static material
     temp_nodes: List[Tuple[Any, Any]] = []

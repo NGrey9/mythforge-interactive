@@ -150,9 +150,9 @@ jobs:
       - name: Assemble Shot 1 Diorama + Cycles OIDN 1080p + ADS Close-Up + 6-Crop + Lightmap + Static GLB
         run: |
           mkdir -p /tmp/v3_shot1_out /tmp/v3_release_stage
-          SAMPLES="${{ inputs.cycles_samples || '96' }}"
-          ADS_SAMPLES="${{ inputs.ads_samples || '48' }}"
-          LM_SAMPLES="${{ inputs.lightmap_samples || '24' }}"
+          SAMPLES="${{ inputs.cycles_samples || '48' }}"
+          ADS_SAMPLES="${{ inputs.ads_samples || '24' }}"
+          LM_SAMPLES="${{ inputs.lightmap_samples || '16' }}"
           set -o pipefail
           /tmp/blender42/blender -b --factory-startup --python-exit-code 1 \
             -P v3-cloud-pipeline/v3_assemble_shot1_diorama.py -- \
@@ -258,6 +258,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p /tmp/v3_release_stage
+          for F in \
+            /tmp/v3_shot1_out/shot1_v3_cycles_1080p.png \
+            /tmp/v3_shot1_out/shot1_v3_ads_closeup.png \
+            /tmp/v3_shot1_out/shot1_v3_6crop_contact_sheet.png \
+            /tmp/v3_shot1_out/shot1_v3_cycles_6crop_contact_sheet.png \
+            /tmp/v3_shot1_out/shot1_v3_6crop_metrics.json \
+            /tmp/v3_shot1_out/shot1_v3_cycles_6crop_metrics.json \
+            /tmp/v3_shot1_out/shot1_v3_telemetry.json; do
+            if [ -f "$F" ]; then
+              cp -f "$F" /tmp/v3_release_stage/
+            fi
+          done
           shopt -s nullglob
           FILES=(/tmp/v3_release_stage/*)
           if [ ${#FILES[@]} -gt 0 ]; then
