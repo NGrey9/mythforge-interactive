@@ -636,10 +636,44 @@ def _register_mpfb2_in_blender(mpfb_pkg_dir: Path, assets_data_dir: Path) -> boo
                         else:
                             shutil.copy2(child, target_child)
 
-    # Load and register MPFB2 cleanly via unified 'mpfb' package (backed by Blender 4.2 shim)
+    # Load and register MPFB2 cleanly via unified 'mpfb' package (backed by Blender 4.2 shim
+    # + safe in-memory addon preference store so headless direct import never hits ValueError
+    # "I don't seem to exist" in mpfb.get_preference() during register()/UiService init).
     registered = False
     try:
         import mpfb  # type: ignore
+
+        _mpfb_pref_store: Dict[str, Any] = {
+            "mpfb_show_start_here": True,
+            "mpfb_user_data": "",
+            "mpfb_second_root": "",
+            "mh_user_data": "",
+            "mh_auto_user_data": False,
+            "mpfb_codechecks": False,
+            "mpfb_shelf_label": "MPFB",
+        }
+        _orig_get_pref = getattr(mpfb, "get_preference", None)
+        if _orig_get_pref is not None and not getattr(_orig_get_pref, "_p54_safe", False):
+            def _safe_get_preference(name: str) -> Any:
+                try:
+                    return _orig_get_pref(name)
+                except Exception:
+                    return _mpfb_pref_store.get(name, "")
+
+            setattr(_safe_get_preference, "_p54_safe", True)
+            mpfb.get_preference = _safe_get_preference
+
+        _orig_set_pref = getattr(mpfb, "set_preference", None)
+        if _orig_set_pref is not None and not getattr(_orig_set_pref, "_p54_safe", False):
+            def _safe_set_preference(name: str, value: Any) -> bool:
+                try:
+                    return bool(_orig_set_pref(name, value))
+                except Exception:
+                    _mpfb_pref_store[name] = value
+                    return True
+
+            setattr(_safe_set_preference, "_p54_safe", True)
+            mpfb.set_preference = _safe_set_preference
 
         if hasattr(mpfb, "register"):
             try:
@@ -1274,20 +1308,31 @@ def _build_mesh_from_pydata(
 # 6. MPFB2 HUMAN & ANATOMICAL SUB-ASSET CREATION (1.66 m SOUTHEAST ASIAN MALE)
 # =============================================================================
 
-def _pick_asset_by_keywords(asset_dict: Dict[str, Any], keywords: Sequence[str]) -> Optional[str]:
-    if not asset_dict:
+def _pick_asset_by_keywords(asset_catalog: Any, keywords: Sequence[str]) -> Optional[str]:
+    """Select best matching CC0 asset path from either dict or list[Path]/list[str] returned by MPFB2 AssetService."""
+    if not asset_catalog:
         return None
     entries: List[Tuple[str, str]] = []
-    for key, val in asset_dict.items():
-        if isinstance(val, dict):
-            path_str = val.get("full_path") or val.get("path") or ""
-        else:
-            path_str = str(val)
-        if path_str and os.path.isfile(path_str):
-            entries.append((key.lower(), path_str))
+    if isinstance(asset_catalog, dict):
+        for key, val in asset_catalog.items():
+            if isinstance(val, dict):
+                path_str = val.get("full_path") or val.get("path") or ""
+            else:
+                path_str = str(val)
+            if path_str and os.path.isfile(path_str):
+                entries.append((str(key).lower(), path_str))
+    elif isinstance(asset_catalog, (list, tuple, set)):
+        for item in asset_catalog:
+            if isinstance(item, dict):
+                path_str = item.get("full_path") or item.get("path") or ""
+            else:
+                path_str = str(item)
+            if path_str and os.path.isfile(path_str):
+                entries.append((Path(path_str).name.lower(), path_str))
     for kw in keywords:
+        kw_l = kw.lower()
         for name_l, p in entries:
-            if kw in name_l or kw in p.lower():
+            if kw_l in name_l or kw_l in p.lower():
                 return p
     return entries[0][1] if entries else None
 
@@ -1301,43 +1346,47 @@ def _create_mpfb2_pavn_human() -> Tuple[Any, Optional[Any], List[Any]]:
     from mpfb.services.targetservice import TargetService  # type: ignore
     from mpfb.services.assetservice import AssetService  # type: ignore
 
-    log("MPFB2", "Generating Southeast Asian adult male anatomical base mesh (height=1.66 m)")
-    basemesh = HumanService.create_human(
-        mask_helpers=True,
-        detailed_helpers=True,
-        extra_vertex_groups=True,
-        feet_on_ground=True,
-        scale=0.1,
-    )
-    basemesh.name = "PAVN_Body_Base"
-
-    # Authentic 1954 PAVN shock trooper macro phenotype:
+    # Authentic 1954 PAVN shock trooper macro phenotype (MPFB2 v2.0.18 nested race schema):
     # Adult male (~24 yrs), lean wiry combat physique, Southeast Asian craniofacial ratios.
-    macro_targets = {
+    macro_targets: Dict[str, Any] = {
         "gender": 1.0,
         "age": 0.52,
         "muscle": 0.64,
         "weight": 0.36,
         "height": 0.42,
         "proportions": 0.50,
-        "asian": 0.94,
-        "caucasian": 0.06,
-        "african": 0.0,
+        "cupsize": 0.5,
+        "firmness": 0.5,
+        "race": {
+            "asian": 0.94,
+            "caucasian": 0.06,
+            "african": 0.0,
+        },
     }
-    try:
-        TargetService.reapply_macro_details(basemesh, macro_targets)
-    except Exception:
-        try:
-            from mpfb.entities.objectproperties import HumanObjectProperties  # type: ignore
 
-            for k, v in macro_targets.items():
-                try:
-                    HumanObjectProperties.set_value(f"phenotype_{k}", v, entity_reference=basemesh)
-                except Exception:
-                    pass
+    log("MPFB2", "Generating Southeast Asian adult male anatomical base mesh (height=1.66 m)")
+    try:
+        basemesh = HumanService.create_human(
+            mask_helpers=True,
+            detailed_helpers=True,
+            extra_vertex_groups=True,
+            feet_on_ground=True,
+            scale=0.1,
+            macro_detail_dict=macro_targets,
+        )
+    except TypeError:
+        basemesh = HumanService.create_human(
+            mask_helpers=True,
+            detailed_helpers=True,
+            extra_vertex_groups=True,
+            feet_on_ground=True,
+            scale=0.1,
+        )
+        try:
             TargetService.reapply_macro_details(basemesh)
         except Exception as exc:
-            log("MPFB2", f"Macro detail application note: {exc}")
+            log("MPFB2", f"Macro detail reapply note: {exc}")
+    basemesh.name = "PAVN_Body_Base"
 
     # Calibrate exact standing height = 1.66 m and seat feet cleanly at Z = 0.0
     bpy.context.view_layer.update()
