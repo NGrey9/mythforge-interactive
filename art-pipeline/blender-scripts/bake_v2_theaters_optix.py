@@ -1379,9 +1379,11 @@ class PBRMaterialFactory:
         n_bsdf.location = (520, 100)
         _set_input(n_bsdf, "Base Color", (base_rgb[0], base_rgb[1], base_rgb[2], 1.0))
         _set_input(n_bsdf, "Metallic", 0.0)
-        _set_input(n_bsdf, "Specular IOR Level", 0.16)  # Matte raw cotton (ZERO plastic/rubber reflection!)
-        _set_input(n_bsdf, "Sheen Weight", 0.62)
-        _set_input(n_bsdf, "Sheen Roughness", 0.72)
+        _set_input(n_bsdf, "Specular IOR Level", 0.14)  # Matte raw cotton (ZERO plastic/rubber reflection!)
+        # Low uniform-tinted sheen (0.08) prevents white milky bleaching of olive/khaki uniforms in bright sun/flares!
+        _set_input(n_bsdf, "Sheen Weight", 0.08)
+        _set_input(n_bsdf, "Sheen Roughness", 0.84)
+        _set_input(n_bsdf, "Sheen Tint", (base_rgb[0], base_rgb[1], base_rgb[2], 1.0))
         _set_input(n_bsdf, "Coat Weight", 0.0)  # STRICTLY ZERO glossy clearcoat on cloth!
         _set_input(n_bsdf, "Coat Roughness", 0.5)
         nt.links.new(n_rmap.outputs["Result"], n_bsdf.inputs["Roughness"])
@@ -1501,32 +1503,54 @@ class PBRMaterialFactory:
         n_tc = nt.nodes.new("ShaderNodeTexCoord")
         n_tc.location = (-960, 0)
 
-        # Broad gunpowder-soot & red-mud grime patches across knuckles/hand
+        # Broad gunpowder-soot & red-mud grime patches across knuckles/backs of hands
         n_grime = nt.nodes.new("ShaderNodeTexNoise")
         n_grime.location = (-680, 260)
-        n_grime.inputs["Scale"].default_value = 24.0
-        n_grime.inputs["Detail"].default_value = 8.0
-        n_grime.inputs["Roughness"].default_value = 0.70
+        n_grime.inputs["Scale"].default_value = 18.0
+        n_grime.inputs["Detail"].default_value = 9.0
+        n_grime.inputs["Roughness"].default_value = 0.72
         nt.links.new(n_tc.outputs["Object"], n_grime.inputs["Vector"])
 
         n_gr_ramp = nt.nodes.new("ShaderNodeValToRGB")
         n_gr_ramp.location = (-440, 260)
-        n_gr_ramp.color_ramp.elements[0].position = 0.34
+        n_gr_ramp.color_ramp.elements[0].position = 0.30
         n_gr_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        n_gr_ramp.color_ramp.elements[1].position = 0.74
-        n_gr_ramp.color_ramp.elements[1].color = (0.68, 0.68, 0.68, 1.0)
+        n_gr_ramp.color_ramp.elements[1].position = 0.72
+        n_gr_ramp.color_ramp.elements[1].color = (0.76, 0.76, 0.76, 1.0)
         nt.links.new(n_grime.outputs["Fac"], n_gr_ramp.inputs["Fac"])
+
+        # Secondary localized mud/dirt smudge blotches on knuckles & back of hand
+        n_mud = nt.nodes.new("ShaderNodeTexNoise")
+        n_mud.location = (-680, 40)
+        n_mud.inputs["Scale"].default_value = 9.5
+        n_mud.inputs["Detail"].default_value = 7.0
+        n_mud.inputs["Roughness"].default_value = 0.68
+        nt.links.new(n_tc.outputs["Object"], n_mud.inputs["Vector"])
+
+        n_mud_ramp = nt.nodes.new("ShaderNodeValToRGB")
+        n_mud_ramp.location = (-440, 40)
+        n_mud_ramp.color_ramp.elements[0].position = 0.48
+        n_mud_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        n_mud_ramp.color_ramp.elements[1].position = 0.76
+        n_mud_ramp.color_ramp.elements[1].color = (0.62, 0.62, 0.62, 1.0)
+        nt.links.new(n_mud.outputs["Fac"], n_mud_ramp.inputs["Fac"])
 
         n_col = _make_mix_color(nt, "MIX", 0.45)
         n_col.location = (-180, 260)
         _get_mix_socket(n_col, "A").default_value = (base_rgb[0], base_rgb[1], base_rgb[2], 1.0)
         _get_mix_socket(n_col, "B").default_value = (
-            base_rgb[0] * 0.34,
-            base_rgb[1] * 0.30,
-            base_rgb[2] * 0.26,
+            base_rgb[0] * 0.30,
+            base_rgb[1] * 0.25,
+            base_rgb[2] * 0.21,
             1.0,
         )
         nt.links.new(n_gr_ramp.outputs["Color"], n_col.inputs[0])
+
+        n_col_mud = _make_mix_color(nt, "MIX", 0.40)
+        n_col_mud.location = (-30, 160)
+        _get_mix_socket(n_col_mud, "B").default_value = (0.14, 0.085, 0.055, 1.0)  # Mud/dirt smudges on knuckles
+        nt.links.new(n_mud_ramp.outputs["Color"], n_col_mud.inputs[0])
+        nt.links.new(_get_mix_out(n_col), _get_mix_socket(n_col_mud, "A"))
 
         # AO knuckle valley & inter-finger grime darkening
         n_ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
@@ -1537,23 +1561,23 @@ class PBRMaterialFactory:
         n_ao_ramp = nt.nodes.new("ShaderNodeValToRGB")
         n_ao_ramp.location = (-200, 520)
         n_ao_ramp.color_ramp.elements[0].position = 0.22
-        n_ao_ramp.color_ramp.elements[0].color = (0.38, 0.32, 0.28, 1.0)
+        n_ao_ramp.color_ramp.elements[0].color = (0.34, 0.28, 0.24, 1.0)
         n_ao_ramp.color_ramp.elements[1].position = 0.88
         n_ao_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
         nt.links.new(n_ao.outputs["AO"], n_ao_ramp.inputs["Fac"])
 
-        n_col_ao = _make_mix_color(nt, "MULTIPLY", 0.88)
-        n_col_ao.location = (60, 320)
-        nt.links.new(_get_mix_out(n_col), _get_mix_socket(n_col_ao, "A"))
+        n_col_ao = _make_mix_color(nt, "MULTIPLY", 0.90)
+        n_col_ao.location = (110, 320)
+        nt.links.new(_get_mix_out(n_col_mud), _get_mix_socket(n_col_ao, "A"))
         nt.links.new(n_ao_ramp.outputs["Color"], _get_mix_socket(n_col_ao, "B"))
 
-        # Roughness driven between 0.68 (skin) and 0.86 (dust/soot patches)
+        # Roughness driven strictly between 0.70 (matte skin) and 0.86 (dust/mud/soot patches) — ZERO wax!
         n_rmap = nt.nodes.new("ShaderNodeMapRange")
-        n_rmap.location = (-160, 20)
+        n_rmap.location = (-160, -40)
         n_rmap.clamp = True
         n_rmap.inputs["From Min"].default_value = 0.25
         n_rmap.inputs["From Max"].default_value = 0.80
-        n_rmap.inputs["To Min"].default_value = 0.68
+        n_rmap.inputs["To Min"].default_value = 0.70
         n_rmap.inputs["To Max"].default_value = 0.86
         nt.links.new(n_grime.outputs["Fac"], n_rmap.inputs["Value"])
 
@@ -1745,10 +1769,10 @@ class PBRMaterialFactory:
             "brown_mud_02",
             n_map.outputs["Vector"],
             box_proj=True,
-            ao_mult=0.50,
-            normal_strength=0.95,
+            ao_mult=0.55,
+            normal_strength=1.08,
             rough_scale=0.65,
-            albedo_tint=(0.76, 0.38, 0.25),  # Rich soaked Dien Bien Phu red-brown laterite clay!
+            albedo_tint=(0.56, 0.22, 0.13),  # Rich deep wet Dien Bien Phu dark-red laterite clay (concept_02)!
         )
 
         # Vertical rain-runoff water streaks along World Z (shiny rivulets cutting through wet mud!)
@@ -1961,17 +1985,17 @@ class PBRMaterialFactory:
 
         n_fcol = nt.nodes.new("ShaderNodeValToRGB")
         n_fcol.location = (120, -40)
-        n_fcol.color_ramp.elements[0].position = 0.15
-        n_fcol.color_ramp.elements[0].color = (0.85, 0.12, 0.01, 1.0)
+        n_fcol.color_ramp.elements[0].position = 0.14
+        n_fcol.color_ramp.elements[0].color = (0.72, 0.08, 0.008, 1.0)
         e_mid = n_fcol.color_ramp.elements.new(0.55)
-        e_mid.color = (1.0, 0.36, 0.06, 1.0)
-        n_fcol.color_ramp.elements[2].position = 0.90
-        n_fcol.color_ramp.elements[2].color = (1.0, 0.54, 0.10, 1.0)
+        e_mid.color = (1.0, 0.34, 0.05, 1.0)
+        n_fcol.color_ramp.elements[2].position = 0.92
+        n_fcol.color_ramp.elements[2].color = (1.0, 0.50, 0.09, 1.0)
         nt.links.new(n_m1.outputs["Value"], n_fcol.inputs["Fac"])
 
         n_em = nt.nodes.new("ShaderNodeEmission")
         n_em.location = (420, -40)
-        n_em.inputs["Strength"].default_value = 14.0
+        n_em.inputs["Strength"].default_value = 9.5
         nt.links.new(n_fcol.outputs["Color"], n_em.inputs["Color"])
 
         n_tr = nt.nodes.new("ShaderNodeBsdfTransparent")
@@ -2182,6 +2206,252 @@ class PBRMaterialFactory:
 
         nt.links.new(n_tex.outputs["Color"], n_bsdf.inputs["Base Color"])
         nt.links.new(n_bsdf.outputs["BSDF"], n_out.inputs["Surface"])
+        self._mats[name] = mat
+        return mat
+
+    def make_sten_gunmetal_mat(
+        self,
+        name: str = "Mat_1946_StenMkII_Gunmetal",
+        wet_rain: bool = True,
+    ) -> bpy.types.Material:
+        """
+        [LOOP V2-6] Authentic 1946 wet scratched blued-steel / gun-oil parkerized metal
+        matching concept_03 & concept_04:
+        - Real rust_coarse_01 micro-scratch normal + procedural edge wear (Pointiness + AO)
+        - Rain droplets micro-roughness (0.24..0.46) + Metallic = 0.88 + rain bead micro-bump!
+        """
+        if name in self._mats:
+            return self._mats[name]
+
+        mat = bpy.data.materials.new(name=name)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        nt.nodes.clear()
+
+        n_tc = nt.nodes.new("ShaderNodeTexCoord")
+        n_tc.location = (-1180, 0)
+        n_map = nt.nodes.new("ShaderNodeMapping")
+        n_map.location = (-960, -160)
+        n_map.inputs["Scale"].default_value = (6.5, 6.5, 6.5)
+        nt.links.new(n_tc.outputs["Object"], n_map.inputs["Vector"])
+
+        br = self._build_pbr_branch(
+            nt,
+            "rust_coarse_01",
+            n_map.outputs["Vector"],
+            box_proj=True,
+            ao_mult=0.45,
+            normal_strength=0.42,
+            rough_scale=0.65,
+            albedo_tint=(0.14, 0.15, 0.17),
+            y_offset=-120.0,
+        )
+
+        # Procedural edge wear (brightened rubbed gunmetal along bevels/welds via Geometry.Pointiness)
+        n_geo = nt.nodes.new("ShaderNodeNewGeometry")
+        n_geo.location = (-860, 480)
+        n_edge = nt.nodes.new("ShaderNodeValToRGB")
+        n_edge.location = (-580, 480)
+        n_edge.color_ramp.elements[0].position = 0.49
+        n_edge.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        n_edge.color_ramp.elements[1].position = 0.58
+        n_edge.color_ramp.elements[1].color = (0.78, 0.78, 0.78, 1.0)
+        nt.links.new(n_geo.outputs["Pointiness"], n_edge.inputs["Fac"])
+
+        # Fine gun-oil & machined scratch streaks along steel tube
+        n_scr = nt.nodes.new("ShaderNodeTexNoise")
+        n_scr.location = (-860, 220)
+        n_scr.inputs["Scale"].default_value = 78.0
+        n_scr.inputs["Detail"].default_value = 9.0
+        n_scr.inputs["Roughness"].default_value = 0.68
+        nt.links.new(n_tc.outputs["Object"], n_scr.inputs["Vector"])
+
+        # Rain droplets micro-beading via Voronoi cells (roughness 0.24..0.46 + subtle bead bump!)
+        n_vor = nt.nodes.new("ShaderNodeTexVoronoi")
+        n_vor.location = (-860, -520)
+        n_vor.inputs["Scale"].default_value = 135.0
+        nt.links.new(n_tc.outputs["Object"], n_vor.inputs["Vector"])
+
+        n_drop_mask = nt.nodes.new("ShaderNodeValToRGB")
+        n_drop_mask.location = (-580, -520)
+        n_drop_mask.color_ramp.elements[0].position = 0.0
+        n_drop_mask.color_ramp.elements[0].color = (1.0, 1.0, 1.0, 1.0)
+        n_drop_mask.color_ramp.elements[1].position = 0.26 if wet_rain else 0.14
+        n_drop_mask.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
+        nt.links.new(n_vor.outputs["Distance"], n_drop_mask.inputs["Fac"])
+
+        # Base dark parkerized steel mixed with rubbed shiny steel on worn bevels & AO darkening in recesses
+        n_base_col = _make_mix_color(nt, "MIX", 0.5)
+        n_base_col.location = (-240, 320)
+        _get_mix_socket(n_base_col, "A").default_value = (0.068, 0.074, 0.082, 1.0)  # Dark parkerized blued steel
+        _get_mix_socket(n_base_col, "B").default_value = (0.28, 0.30, 0.32, 1.0)    # Rubbed bright steel edge wear
+        nt.links.new(n_edge.outputs["Color"], n_base_col.inputs[0])
+
+        n_col_fin = _make_mix_color(nt, "MULTIPLY", 0.42)
+        n_col_fin.location = (20, 280)
+        nt.links.new(_get_mix_out(n_base_col), _get_mix_socket(n_col_fin, "A"))
+        if br["color"] is not None:
+            nt.links.new(br["color"], _get_mix_socket(n_col_fin, "B"))
+        else:
+            _get_mix_socket(n_col_fin, "B").default_value = (0.85, 0.86, 0.88, 1.0)
+
+        # AO weld/crevice oil-grime darkening
+        n_ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+        n_ao.location = (-240, 560)
+        n_ao.samples = 8
+        n_ao.inputs["Distance"].default_value = 0.032
+        n_ao_col = _make_mix_color(nt, "MULTIPLY", 0.82)
+        n_ao_col.location = (220, 300)
+        nt.links.new(_get_mix_out(n_col_fin), _get_mix_socket(n_ao_col, "A"))
+        nt.links.new(n_ao.outputs["AO"], _get_mix_socket(n_ao_col, "B"))
+
+        # Roughness tightly mapped to [0.24 .. 0.46] with rain-bead glossy spots
+        n_rmap = nt.nodes.new("ShaderNodeMapRange")
+        n_rmap.location = (-240, 60)
+        n_rmap.clamp = True
+        n_rmap.inputs["From Min"].default_value = 0.25
+        n_rmap.inputs["From Max"].default_value = 0.78
+        n_rmap.inputs["To Min"].default_value = 0.26
+        n_rmap.inputs["To Max"].default_value = 0.46
+        nt.links.new(n_scr.outputs["Fac"], n_rmap.inputs["Value"])
+
+        n_rdrop = nt.nodes.new("ShaderNodeMix")
+        n_rdrop.data_type = "FLOAT"
+        n_rdrop.clamp_factor = True
+        n_rdrop.location = (40, 40)
+        n_rdrop.inputs[3].default_value = 0.24  # Wet oil/rain droplet sheen
+        nt.links.new(n_drop_mask.outputs["Color"], n_rdrop.inputs[0])
+        nt.links.new(n_rmap.outputs["Result"], n_rdrop.inputs[2])
+
+        # Layered micro-scratch + rain-droplet normal bump over rust_coarse_01 normal
+        n_b_scr = nt.nodes.new("ShaderNodeBump")
+        n_b_scr.location = (-160, -280)
+        n_b_scr.inputs["Strength"].default_value = 0.16
+        n_b_scr.inputs["Distance"].default_value = 0.0014
+        nt.links.new(n_scr.outputs["Fac"], n_b_scr.inputs["Height"])
+        if br["normal"] is not None:
+            nt.links.new(br["normal"], n_b_scr.inputs["Normal"])
+
+        n_b_drop = nt.nodes.new("ShaderNodeBump")
+        n_b_drop.location = (80, -340)
+        n_b_drop.inputs["Strength"].default_value = 0.22 if wet_rain else 0.06
+        n_b_drop.inputs["Distance"].default_value = 0.0012
+        nt.links.new(n_drop_mask.outputs["Color"], n_b_drop.inputs["Height"])
+        nt.links.new(n_b_scr.outputs["Normal"], n_b_drop.inputs["Normal"])
+
+        n_bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        n_bsdf.location = (440, 120)
+        _set_input(n_bsdf, "Metallic", 0.88)
+        _set_input(n_bsdf, "Coat Weight", 0.30 if wet_rain else 0.12)
+        _set_input(n_bsdf, "Coat Roughness", 0.10 if wet_rain else 0.24)
+        nt.links.new(_get_mix_out(n_ao_col), n_bsdf.inputs["Base Color"])
+        nt.links.new(n_rdrop.outputs[0], n_bsdf.inputs["Roughness"])
+        nt.links.new(n_b_drop.outputs["Normal"], n_bsdf.inputs["Normal"])
+
+        n_out = nt.nodes.new("ShaderNodeOutputMaterial")
+        n_out.location = (740, 120)
+        nt.links.new(n_bsdf.outputs["BSDF"], n_out.inputs["Surface"])
+        self._mats[name] = mat
+        return mat
+
+    def make_parachute_silk_mat(
+        self, name: str = "Mat_1954_ParachuteFlareSilk"
+    ) -> bpy.types.Material:
+        """
+        [LOOP V2-6] Translucent off-white military silk parachute canopy softly backlit
+        by the 2600K Dien Bien Phu illumination flare hanging directly underneath (concept_02)!
+        """
+        if name in self._mats:
+            return self._mats[name]
+        mat = bpy.data.materials.new(name=name)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        nt.nodes.clear()
+
+        n_tc = nt.nodes.new("ShaderNodeTexCoord")
+        n_tc.location = (-740, 0)
+        n_sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        n_sep.location = (-500, 140)
+        nt.links.new(n_tc.outputs["Generated"], n_sep.inputs["Vector"])
+
+        # Warm glowing backlight brightest on lower canopy skirt & underside facing the flare!
+        n_grad = nt.nodes.new("ShaderNodeMapRange")
+        n_grad.location = (-260, 140)
+        n_grad.clamp = True
+        n_grad.inputs["From Min"].default_value = 0.0
+        n_grad.inputs["From Max"].default_value = 1.0
+        n_grad.inputs["To Min"].default_value = 2.4
+        n_grad.inputs["To Max"].default_value = 0.55
+        nt.links.new(n_sep.outputs["Z"], n_grad.inputs["Value"])
+
+        n_bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        n_bsdf.location = (120, 120)
+        _set_input(n_bsdf, "Base Color", (0.86, 0.80, 0.68, 1.0))
+        _set_input(n_bsdf, "Roughness", 0.78)
+        _set_input(n_bsdf, "Subsurface Weight", 0.55)
+        _set_input(n_bsdf, "Subsurface Scale", 0.04)
+        _set_input(n_bsdf, "Emission Color", (1.0, 0.80, 0.52, 1.0))
+        nt.links.new(n_grad.outputs["Result"], n_bsdf.inputs["Emission Strength"])
+
+        n_out = nt.nodes.new("ShaderNodeOutputMaterial")
+        n_out.location = (440, 120)
+        nt.links.new(n_bsdf.outputs["BSDF"], n_out.inputs["Surface"])
+        self._mats[name] = mat
+        return mat
+
+    def make_shattered_glass_mat(
+        self, name: str = "Mat_Colonial_ShatteredGlass"
+    ) -> bpy.types.Material:
+        """[LOOP V2-6] Thin dusty reflective shattered windowpane glass for Shot 4 casement sashes."""
+        if name in self._mats:
+            return self._mats[name]
+        mat = bpy.data.materials.new(name=name)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        nt.nodes.clear()
+
+        n_lp = nt.nodes.new("ShaderNodeLightPath")
+        n_lp.location = (-400, 260)
+        n_fr = nt.nodes.new("ShaderNodeFresnel")
+        n_fr.location = (-400, 80)
+        n_fr.inputs["IOR"].default_value = 1.52
+
+        n_fsc = nt.nodes.new("ShaderNodeMath")
+        n_fsc.location = (-180, 80)
+        n_fsc.operation = "MULTIPLY_ADD"
+        n_fsc.use_clamp = True
+        n_fsc.inputs[1].default_value = 0.42
+        n_fsc.inputs[2].default_value = 0.08
+        nt.links.new(n_fr.outputs["Fac"], n_fsc.inputs[0])
+
+        n_tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+        n_tr.location = (-180, -80)
+        n_tr.inputs["Color"].default_value = (0.86, 0.90, 0.94, 1.0)
+
+        n_gl = nt.nodes.new("ShaderNodeBsdfGlossy")
+        n_gl.location = (-180, -240)
+        n_gl.inputs["Color"].default_value = (0.90, 0.95, 1.0, 1.0)
+        n_gl.inputs["Roughness"].default_value = 0.06
+
+        n_mix = nt.nodes.new("ShaderNodeMixShader")
+        n_mix.location = (80, -60)
+        nt.links.new(n_fsc.outputs["Value"], n_mix.inputs["Fac"])
+        nt.links.new(n_tr.outputs["BSDF"], n_mix.inputs[1])
+        nt.links.new(n_gl.outputs["BSDF"], n_mix.inputs[2])
+
+        n_shad = nt.nodes.new("ShaderNodeBsdfTransparent")
+        n_shad.location = (80, 180)
+        n_shad.inputs["Color"].default_value = (0.98, 0.99, 1.0, 1.0)
+
+        n_fin = nt.nodes.new("ShaderNodeMixShader")
+        n_fin.location = (320, 80)
+        nt.links.new(n_lp.outputs["Is Shadow Ray"], n_fin.inputs["Fac"])
+        nt.links.new(n_mix.outputs["Shader"], n_fin.inputs[1])
+        nt.links.new(n_shad.outputs["BSDF"], n_fin.inputs[2])
+
+        n_out = nt.nodes.new("ShaderNodeOutputMaterial")
+        n_out.location = (560, 80)
+        nt.links.new(n_fin.outputs["Shader"], n_out.inputs["Surface"])
         self._mats[name] = mat
         return mat
 
@@ -2733,7 +3003,132 @@ def setup_oil_lamp_realistic(
     return flame_obj
 
 
-def enhance_1p_rifle_materials(rifle_objs: Sequence[bpy.types.Object]) -> None:
+def setup_hurricane_lantern_realistic(
+    lantern_objs: Sequence[bpy.types.Object],
+    mats: PBRMaterialFactory,
+    collection: Optional[bpy.types.Collection] = None,
+) -> Tuple[Optional[bpy.types.Object], Vector]:
+    """
+    [LOOP V2-6] Configures Poly Haven Lantern_01 (classic weathered metal hurricane lantern
+    matching concept_01, concept_02 & concept_04):
+    - Replaces glass globe with true Cycles thin glass (IsShadowRay bypass so warm light escapes!)
+    - Ages/darkens metal base, guard tubes & chimney hood into weathered dark iron
+    - Spawns a bright glowing teardrop kerosene wick flame right inside the central globe!
+    Returns (flame_obj, flame_world_pos).
+    """
+    if not lantern_objs:
+        return (None, Vector((0.0, 0.0, 0.0)))
+
+    mat_glass = mats.make_oil_lamp_glass_mat("Mat_HurricaneLantern_ThinGlass")
+    mat_flame = mats.make_emissive_mat("Mat_HurricaneLanternFlame_V6", (1.0, 0.56, 0.13), 66.0)
+    mat_metal = mats.make_weathered_metal_mat(
+        "Mat_HurricaneLantern_WeatheredIron",
+        (0.14, 0.13, 0.12),
+        metallic=0.72,
+        roughness=0.52,
+        wet_coat=0.18,
+    )
+
+    bpy.context.view_layer.update()
+    mn = Vector((1e9, 1e9, 1e9))
+    mx = Vector((-1e9, -1e9, -1e9))
+    for lo in lantern_objs:
+        for corner in lo.bound_box:
+            wc = lo.matrix_world @ Vector(corner)
+            mn.x, mn.y, mn.z = min(mn.x, wc.x), min(mn.y, wc.y), min(mn.z, wc.z)
+            mx.x, mx.y, mx.z = max(mx.x, wc.x), max(mx.y, wc.y), max(mx.z, wc.z)
+
+    lamp_h = max(0.18, mx.z - mn.z)
+    lamp_rad = max(0.06, 0.5 * max(mx.x - mn.x, mx.y - mn.y))
+    cx, cy = 0.5 * (mn.x + mx.x), 0.5 * (mn.y + mx.y)
+    glass_assigned = 0
+
+    for lo in lantern_objs:
+        if lo.type != "MESH":
+            continue
+        lname = lo.name.lower()
+        for sl in lo.material_slots:
+            mname = sl.material.name.lower() if sl.material else ""
+            is_trans = False
+            if sl.material and sl.material.use_nodes:
+                for nd in sl.material.node_tree.nodes:
+                    if nd.type == "BSDF_PRINCIPLED":
+                        tw = nd.inputs.get("Transmission Weight") or nd.inputs.get("Transmission")
+                        al = nd.inputs.get("Alpha")
+                        if (tw is not None and float(tw.default_value) > 0.12) or (
+                            al is not None and float(al.default_value) < 0.85
+                        ):
+                            is_trans = True
+                    elif nd.type in ("BSDF_GLASS", "BSDF_REFRACTION"):
+                        is_trans = True
+
+            if "flame" in lname or "flame" in mname or "wick" in mname:
+                sl.link = "OBJECT"
+                sl.material = mat_flame
+            elif any(k in lname or k in mname for k in ("glass", "globe", "chimney", "lens", "transp")) or is_trans:
+                sl.link = "OBJECT"
+                sl.material = mat_glass
+                glass_assigned += 1
+            else:
+                sl.link = "OBJECT"
+                sl.material = mat_metal
+
+        # Fallback if Lantern_01 merged into one mesh: convert inner globe faces (26..64% height) to thin glass
+        if glass_assigned == 0 and lo.data is not None and len(lo.data.polygons) > 0:
+            z_lo = mn.z + 0.26 * lamp_h
+            z_hi = mn.z + 0.64 * lamp_h
+            me_copy = lo.data.copy()
+            lo.data = me_copy
+            glass_idx = len(me_copy.materials)
+            me_copy.materials.append(mat_glass)
+            mw = lo.matrix_world
+            for poly in me_copy.polygons:
+                wc = mw @ poly.center
+                if z_lo <= wc.z <= z_hi and math.hypot(wc.x - cx, wc.y - cy) <= lamp_rad * 0.72:
+                    poly.material_index = glass_idx
+                    glass_assigned += 1
+
+    # Glowing teardrop kerosene wick flame centered cleanly inside hurricane glass globe
+    wick_z = mn.z + 0.36 * lamp_h
+    bm_fl = bmesh.new()
+    n_seg = 12
+    prof = [
+        (0.005, -0.004),
+        (0.013, +0.008),
+        (0.012, +0.022),
+        (0.006, +0.036),
+        (0.001, +0.048),
+    ]
+    f_rings = []
+    for rad, dz in prof:
+        ring = [
+            bm_fl.verts.new((
+                cx + rad * math.cos(2.0 * math.pi * k / n_seg),
+                cy + rad * math.sin(2.0 * math.pi * k / n_seg),
+                wick_z + dz,
+            ))
+            for k in range(n_seg)
+        ]
+        f_rings.append(ring)
+    for i in range(len(f_rings) - 1):
+        for k in range(n_seg):
+            nk = (k + 1) % n_seg
+            bm_fl.faces.new((f_rings[i][k], f_rings[i][nk], f_rings[i + 1][nk], f_rings[i + 1][k]))
+    bm_fl.faces.new(f_rings[-1])
+    bm_fl.faces.new(list(reversed(f_rings[0])))
+
+    flame_obj = _link_bmesh_object(
+        bm_fl,
+        f"{lantern_objs[0].name}_WickFlame",
+        mat=mat_flame,
+        collection=collection or bpy.context.scene.collection,
+        smooth=True,
+    )
+    flame_obj.visible_shadow = False
+    return (flame_obj, Vector((cx, cy, wick_z + 0.020)))
+
+
+def enhance_1p_rifle_materials(rifle_objs: Sequence[bpy.types.Object], wet_rain: bool = False) -> None:
     """
     [P0-2][P1-5] Sharpens 1P bolt_action_rifle_7_62 walnut wood grain & gun-oil blued steel
     so Cycles/OIDN preserves crisp close-up wood grain & scratched steel sheen (ZERO smooth clay!).
@@ -2834,7 +3229,7 @@ def enhance_1p_rifle_materials(rifle_objs: Sequence[bpy.types.Object]) -> None:
 
                         n_sb = nt.nodes.new("ShaderNodeBump")
                         n_sb.location = (n.location.x - 160, n.location.y - 320)
-                        n_sb.inputs["Strength"].default_value = 0.14
+                        n_sb.inputs["Strength"].default_value = 0.16
                         n_sb.inputs["Distance"].default_value = 0.0015
                         nt.links.new(n_sn.outputs["Fac"], n_sb.inputs["Height"])
                         n_in = n.inputs.get("Normal")
@@ -2844,6 +3239,9 @@ def enhance_1p_rifle_materials(rifle_objs: Sequence[bpy.types.Object]) -> None:
                                 nt.links.remove(n_in.links[0])
                                 nt.links.new(prev_n, n_sb.inputs["Normal"])
                             nt.links.new(n_sb.outputs["Normal"], n_in)
+                        if wet_rain:
+                            _set_input(n, "Coat Weight", 0.28)
+                            _set_input(n, "Coat Roughness", 0.09)
 
                 cloned[key] = mcopy
             sl.link = "OBJECT"
@@ -3702,42 +4100,42 @@ class HumanMeshLibrary:
             @ Euler((0.0, 0.0, math.radians(yaw_deg)), "XYZ").to_matrix().to_4x4()
         )
 
-        # 2. Faction-Authentic Matte Historical 1946/1954 Uniforms (STRICTLY Coat Weight = 0.0!)
+        # 2. Faction-Authentic Matte Historical 1946/1954 Uniforms (STRICTLY Coat Weight = 0.0, ZERO white ghost!)
         if faction == "vietminh_1954":
             mat_tunic = self.mats.make_cloth_uniform_mat(
-                "Mat_VM54_Tunic_V3", (0.17, 0.20, 0.12), roughness=0.94, wet_coat=0.0,
+                "Mat_VM54_Tunic_V6", (0.14, 0.17, 0.09), roughness=0.94, wet_coat=0.0,
                 normal_strength=2.6, ao_distance=0.08,
             )
             mat_pants = self.mats.make_cloth_uniform_mat(
-                "Mat_VM54_Trousers_V3", (0.15, 0.16, 0.10), roughness=0.95, wet_coat=0.0,
+                "Mat_VM54_Trousers_V6", (0.12, 0.14, 0.08), roughness=0.95, wet_coat=0.0,
                 normal_strength=2.4, ao_distance=0.075,
             )
             mat_webbing = self.mats.make_cloth_uniform_mat(
-                "Mat_VM54_Webbing_V3", (0.30, 0.27, 0.19), roughness=0.95, wet_coat=0.0,
+                "Mat_VM54_Webbing_V6", (0.20, 0.18, 0.12), roughness=0.95, wet_coat=0.0,
             )
         elif faction == "tuve_1946":
             mat_tunic = self.mats.make_cloth_uniform_mat(
-                "Mat_TuVe46_AoTranThu_V3", (0.18, 0.16, 0.12), roughness=0.93, quilted=True, wet_coat=0.0,
+                "Mat_TuVe46_AoTranThu_V6", (0.12, 0.11, 0.08), roughness=0.93, quilted=True, wet_coat=0.0,
                 normal_strength=2.8, ao_distance=0.085,
             )
             mat_pants = self.mats.make_cloth_uniform_mat(
-                "Mat_TuVe46_Trousers_V3", (0.19, 0.17, 0.14), roughness=0.95, wet_coat=0.0,
+                "Mat_TuVe46_Trousers_V6", (0.11, 0.10, 0.08), roughness=0.95, wet_coat=0.0,
                 normal_strength=2.4, ao_distance=0.075,
             )
             mat_webbing = self.mats.make_cloth_uniform_mat(
-                "Mat_TuVe46_Webbing_V3", (0.32, 0.28, 0.20), roughness=0.94, wet_coat=0.0,
+                "Mat_TuVe46_Webbing_V6", (0.22, 0.19, 0.13), roughness=0.94, wet_coat=0.0,
             )
         else:  # french_1946
             mat_tunic = self.mats.make_cloth_uniform_mat(
-                "Mat_French46_HBTJacket_V3", (0.18, 0.21, 0.15), roughness=0.92, wet_coat=0.0,
+                "Mat_French46_HBTJacket_V6", (0.14, 0.17, 0.12), roughness=0.92, wet_coat=0.0,
                 normal_strength=2.5, ao_distance=0.075,
             )
             mat_pants = self.mats.make_cloth_uniform_mat(
-                "Mat_French46_Trousers_V3", (0.16, 0.18, 0.14), roughness=0.93, wet_coat=0.0,
+                "Mat_French46_Trousers_V6", (0.13, 0.15, 0.11), roughness=0.93, wet_coat=0.0,
                 normal_strength=2.3, ao_distance=0.075,
             )
             mat_webbing = self.mats.make_cloth_uniform_mat(
-                "Mat_French46_Webbing_V3", (0.28, 0.26, 0.20), roughness=0.93, wet_coat=0.0,
+                "Mat_French46_Webbing_V6", (0.22, 0.20, 0.15), roughness=0.93, wet_coat=0.0,
             )
 
         mat_boots = self.mats.make_pbr(
@@ -4003,7 +4401,7 @@ class HumanMeshLibrary:
         h_cx, h_cy, h_top = head_cx, head_cy, head_z_top
         if faction == "vietminh_1954":
             mat_pith = self.mats.make_cloth_uniform_mat(
-                "Mat_VM54_MuCoiCamoNet_V3", (0.24, 0.26, 0.16), roughness=0.95, uv_scale=6.5, wet_coat=0.0
+                "Mat_VM54_MuCoiCamoNet_V6", (0.14, 0.17, 0.09), roughness=0.95, uv_scale=6.5, wet_coat=0.0
             )
             bm_h = bmesh.new()
             n_seg = 24
@@ -4054,7 +4452,7 @@ class HumanMeshLibrary:
 
         elif faction == "tuve_1946":
             mat_cap = self.mats.make_cloth_uniform_mat(
-                "Mat_TuVe46_MuCaLo_V3", (0.24, 0.26, 0.19), roughness=0.94, uv_scale=5.5, wet_coat=0.0
+                "Mat_TuVe46_MuCaLo_V6", (0.15, 0.16, 0.11), roughness=0.94, uv_scale=5.5, wet_coat=0.0
             )
             bm_c = bmesh.new()
             stations = [
@@ -4399,65 +4797,123 @@ def build_bunker_concrete_doorway(
     _apply_displace_4k(wall, cache, disp_tex_id, strength=min(0.018, disp_strength))
     _bake_modifiers_headless(wall)
 
-    # [P0-7] Heavy dark weathered timber door frame jambs with VERTICAL wood grain (ZERO Jenga horizontal stripes!)
+    # [LOOP V2-6] Battered rough timber doorway frame + SPLINTERED JAGGED DIAGONAL HANGING PLANK SHARDS (concept_01)!
+    # Kills the crisp straight theater wood doorframe look cleanly!
     jamb_mat = mat_timber_vert if mat_timber_vert is not None else mat_timber
-    y_frame_in = by - size[1] * 0.5 + 0.10
-    # Left timber jamb (intact full height, overlapping doorway concrete reveal cleanly)
+    y_frame_in = by - size[1] * 0.5 + 0.14
+    # Rough splintered vertical remnant framing tucked inside concrete jamb reveal
     build_subdivided_slab(
         name=f"{name}_DoorJamb_L",
-        center=(bx - hw + 0.03, y_frame_in, door_height * 0.5),
-        size=(0.15, 0.34, door_height + 0.08),
-        subdivs=(2, 2, 10),
+        center=(bx - hw + 0.02, y_frame_in + 0.06, door_height * 0.48),
+        size=(0.11, 0.24, door_height * 0.96),
+        subdivs=(2, 2, 12),
         mat=jamb_mat,
-        noise_amp=0.005,
+        noise_amp=0.012,
         seed=seed + 11,
         box_uv_scale=0.65,
     )
-    # Right timber jamb (lower 1.72m intact; upper 46cm splintered away exposing spalled concrete & rebar!)
     build_subdivided_slab(
         name=f"{name}_DoorJamb_R",
-        center=(bx + hw - 0.03, y_frame_in, 0.86),
-        size=(0.15, 0.34, 1.72),
-        subdivs=(2, 2, 8),
+        center=(bx + hw - 0.02, y_frame_in + 0.06, door_height * 0.47),
+        size=(0.11, 0.24, door_height * 0.94),
+        subdivs=(2, 2, 12),
         mat=jamb_mat,
-        noise_amp=0.006,
+        noise_amp=0.012,
         seed=seed + 12,
         box_uv_scale=0.65,
     )
-    # Heavy weathered timber lintel beam spanning doorway head (slightly cracked/tilted on right)
-    lintel = build_subdivided_slab(
-        name=f"{name}_TimberLintel",
-        center=(bx - 0.04, y_frame_in - 0.02, door_height + 0.06),
-        size=(door_width + 0.68, 0.36, 0.19),
-        subdivs=(14, 2, 2),
-        mat=mat_timber,
-        noise_amp=0.006,
-        seed=seed + 13,
-        box_uv_scale=0.70,
-    )
-    lintel.rotation_euler = Euler((math.radians(0.6), math.radians(-1.2), math.radians(0.4)), "XYZ")
 
-    # Stepped broken concrete masonry chunks grounded at lower jamb bases (ZERO floating rocks!)
+    # Jagged diagonal splintered timber plank shards torn off left & right jambs (exact match to concept_01!)
+    def _build_splintered_plank_shard(
+        sname: str,
+        p_anchor: Tuple[float, float, float],
+        length_z: float,
+        width_x: float,
+        thick_y: float,
+        rot_deg: Tuple[float, float, float],
+        s_seed: int,
+    ) -> bpy.types.Object:
+        srng = random.Random(s_seed)
+        bm_sp = bmesh.new()
+        nx_s, nz_s = 4, 10
+        # Build tapering plank with jagged splintered saw-tooth tip at both broken ends!
+        verts_f: List[List[bmesh.types.BMVert]] = []
+        verts_b: List[List[bmesh.types.BMVert]] = []
+        for iz in range(nz_s + 1):
+            tz = iz / float(nz_s)
+            z_base = (tz - 0.5) * length_z
+            row_f, row_b = [], []
+            for ix in range(nx_s + 1):
+                tx = (ix / float(nx_s)) - 0.5
+                x_p = tx * width_x * (1.0 - 0.30 * abs(tz - 0.5) * 2.0)
+                # Jagged splintered wood teeth at top & bottom snap points
+                jagged = 0.0
+                if iz == nz_s:
+                    jagged = srng.uniform(-0.14, 0.16) * (0.5 + abs(tx))
+                elif iz == 0:
+                    jagged = srng.uniform(-0.12, 0.10) * (0.5 + abs(tx))
+                warp = 0.008 * math.sin(tz * 9.0 + s_seed)
+                row_f.append(bm_sp.verts.new((x_p + warp, -thick_y * 0.5, z_base + jagged)))
+                row_b.append(bm_sp.verts.new((x_p + warp, +thick_y * 0.5, z_base + jagged)))
+            verts_f.append(row_f)
+            verts_b.append(row_b)
+        for iz in range(nz_s):
+            for ix in range(nx_s):
+                bm_sp.faces.new((verts_f[iz][ix], verts_f[iz][ix + 1], verts_f[iz + 1][ix + 1], verts_f[iz + 1][ix]))
+                bm_sp.faces.new((verts_b[iz][ix + 1], verts_b[iz][ix], verts_b[iz + 1][ix], verts_b[iz + 1][ix + 1]))
+        # Stitch perimeter rim faces
+        for iz in range(nz_s):
+            bm_sp.faces.new((verts_b[iz][0], verts_f[iz][0], verts_f[iz + 1][0], verts_b[iz + 1][0]))
+            bm_sp.faces.new((verts_f[iz][nx_s], verts_b[iz][nx_s], verts_b[iz + 1][nx_s], verts_f[iz + 1][nx_s]))
+        for ix in range(nx_s):
+            bm_sp.faces.new((verts_f[nz_s][ix], verts_f[nz_s][ix + 1], verts_b[nz_s][ix + 1], verts_b[nz_s][ix]))
+            bm_sp.faces.new((verts_b[0][ix], verts_b[0][ix + 1], verts_f[0][ix + 1], verts_f[0][ix]))
+        sp_obj = _link_bmesh_object(bm_sp, sname, mat=jamb_mat, smooth=False, box_uv_scale=0.85)
+        sp_obj.location = Vector(p_anchor)
+        sp_obj.rotation_euler = Euler((math.radians(rot_deg[0]), math.radians(rot_deg[1]), math.radians(rot_deg[2])), "XYZ")
+        return sp_obj
+
+    # Left jamb splintered diagonal hanging shards (upper tearing inward, lower leaning snapped board)
+    _build_splintered_plank_shard(
+        f"{name}_SplinterL_Upper", (bx - hw + 0.09, y_frame_in + 0.04, door_height - 0.42),
+        length_z=0.92, width_x=0.11, thick_y=0.042, rot_deg=(4.0, -14.0, 12.0), s_seed=seed + 31,
+    )
+    _build_splintered_plank_shard(
+        f"{name}_SplinterL_Lower", (bx - hw + 0.12, y_frame_in - 0.04, 0.46),
+        length_z=0.94, width_x=0.12, thick_y=0.045, rot_deg=(-5.0, +13.0, -8.0), s_seed=seed + 32,
+    )
+    # Right jamb splintered diagonal hanging shards (upper shattered jamb board + mid splinter)
+    _build_splintered_plank_shard(
+        f"{name}_SplinterR_Upper", (bx + hw - 0.09, y_frame_in + 0.02, door_height - 0.46),
+        length_z=0.96, width_x=0.11, thick_y=0.042, rot_deg=(3.0, +15.0, -10.0), s_seed=seed + 33,
+    )
+    _build_splintered_plank_shard(
+        f"{name}_SplinterR_Lower", (bx + hw - 0.11, y_frame_in - 0.02, 0.44),
+        length_z=0.86, width_x=0.10, thick_y=0.040, rot_deg=(-4.0, -11.0, 9.0), s_seed=seed + 34,
+    )
+
+    # Stepped broken concrete masonry chunks & flat blasted concrete slabs grounded at lower jamb bases!
     stone_vars = lib.get_variants("namaqualand_stones_01")
     if stone_vars:
         base_spots = [
-            (bx - hw - 0.14, by - 0.22, 0.30),
-            (bx - hw + 0.06, by - 0.16, 0.22),
-            (bx - hw - 0.08, by + 0.18, 0.26),
-            (bx + hw + 0.12, by - 0.20, 0.32),
-            (bx + hw - 0.08, by - 0.12, 0.20),
-            (bx + hw + 0.08, by + 0.22, 0.28),
+            (bx - hw - 0.14, by - 0.22, 0.34),
+            (bx - hw + 0.12, by - 0.16, 0.28),
+            (bx - hw + 0.28, by + 0.12, 0.30),
+            (bx - hw - 0.08, by + 0.22, 0.32),
+            (bx + hw + 0.12, by - 0.20, 0.34),
+            (bx + hw - 0.14, by - 0.12, 0.24),
+            (bx + hw + 0.08, by + 0.24, 0.30),
         ]
         for idx, (cx_r, cy_r, sc_r) in enumerate(base_spots):
             objs_r = lib.place_info(
                 stone_vars[idx % len(stone_vars)],
                 location=(cx_r, cy_r, 0.05),
                 rotation_deg=(rng.uniform(-12, 12), rng.uniform(-12, 12), rng.uniform(0, 360)),
-                scale=(sc_r * 1.15, sc_r, sc_r * 0.72),
+                scale=(sc_r * 1.25, sc_r * 1.05, sc_r * 0.52),
                 material_override=mat_rubble,
                 tag_prefix=f"DoorJambRubble_{idx}",
             )
-            ground_obj_to_z(objs_r, 0.0)
+            ground_obj_to_z(objs_r, -0.01)
 
     # ONLY 6 short natural protruding bent rebar tips emerging from the spalled upper-right & lower-left pockets!
     bm_rb = bmesh.new()
@@ -4828,13 +5284,14 @@ def build_trench_timber_shoring(
     min_cam_clearance: float = 0.85,
     trench_depth: float = 1.95,
     seed: int = 1954,
+    left_alcove_y_range: Optional[Tuple[float, float]] = None,
 ) -> None:
     """
-    [P0-4] Recessed continuous horizontal timber shoring planks & holding stakes embedded cleanly
-    INTO the curved wet red-clay trench banks!
-    - Left wall (-1): 3 courses nested solidly against exact sloped clay profile.
-    - Right wall (+1): shores ONLY the lower vertical firing-step riser (z=0.14, 0.34) + deeply
-      recessed toe-board at z=0.58 — ZERO floating handrail strip protruding in front of right clay bank!
+    [LOOP V2-6] Rugged Dien Bien Phu timber revetment stakes & recessed retaining boards (concept_02!):
+    - Left wall (-1): rough horizontal retaining boards & vertical debarked holding stakes,
+      cleanly skipping left_alcove_y_range so the recessed timber-framed dugout alcove stays 100% open!
+    - Right wall (+1): rugged vertical debarked timber logs embedded along the sloped wet clay bank
+      + low toe-retaining boards (ZERO smooth modern handrail strip!).
     """
     rng = random.Random(seed)
     bm_planks = bmesh.new()
@@ -4843,26 +5300,31 @@ def build_trench_timber_shoring(
     n_segs = 34
     dy = (y_max - y_min) / float(n_segs)
 
+    def _in_left_alcove(y_val: float) -> bool:
+        if left_alcove_y_range is None:
+            return False
+        return left_alcove_y_range[0] <= y_val <= left_alcove_y_range[1]
+
     def _exact_bank_offset(cz: float, side: float) -> float:
         if side < 0.0:
-            # Left clay bank rises smoothly from (half_w, 0.0) to (half_w+0.64, trench_depth)
             u = max(0.0, min(1.0, cz / trench_depth))
             return half_w + 0.64 * (u ** (1.0 / 0.86)) + 0.04
-        # Right wall: vertical firing-step riser at dx = half_w - 0.42 (z <= 0.45),
-        # then upper bank rises from (half_w, 0.45) to (half_w+0.64, trench_depth)!
         if cz < 0.44:
-            return (half_w - 0.42) + 0.04
+            return (half_w - 0.42) + 0.05
         u = max(0.0, min(1.0, (cz - 0.45) / max(0.1, trench_depth - 0.45)))
-        return half_w + 0.64 * (u ** (1.0 / 0.86)) + 0.08  # Deeply recessed into right clay bank!
+        return half_w + 0.64 * (u ** (1.0 / 0.86)) + 0.09
 
     for side in (-1.0, 1.0):
-        courses = ((0.18, 0.24), (0.45, 0.24), (0.72, 0.24)) if side < 0 else ((0.14, 0.20), (0.34, 0.20), (0.58, 0.20))
+        # Left wall keeps weathered lower retaining boards; right wall ONLY low recessed toe boards (no handrail!)
+        courses = ((0.22, 0.22), (0.50, 0.22)) if side < 0 else ((0.16, 0.18),)
         for cz, ch in courses:
             bank_out = _exact_bank_offset(cz, side)
             for s in range(n_segs):
                 y0 = y_min + s * dy
                 y1 = y0 + dy + 0.03
                 ym = 0.5 * (y0 + y1)
+                if side < 0.0 and (_in_left_alcove(y0) or _in_left_alcove(y1) or _in_left_alcove(ym)):
+                    continue
                 x0 = center_x_fn(y0) + side * bank_out
                 x1 = center_x_fn(y1) + side * bank_out
                 xm = 0.5 * (x0 + x1)
@@ -4874,7 +5336,7 @@ def build_trench_timber_shoring(
                 p1 = Vector((x1, y1, cz))
                 tang = (p1 - p0).normalized()
                 inward = Vector((-tang.y * side, tang.x * side, 0.0)).normalized()
-                thick = 0.052
+                thick = 0.046
                 hh = ch * 0.48
                 c_pts = [
                     p0 - inward * thick + Vector((0, 0, -hh)),
@@ -4897,25 +5359,29 @@ def build_trench_timber_shoring(
                 ):
                     bm_planks.faces.new((vs[quad[0]], vs[quad[1]], vs[quad[2]], vs[quad[3]]))
 
-        # Vertical debarked holding stakes firmly pinned against lower clay shoring
-        y_st = y_min + 0.5
+        # Tall rugged vertical debarked timber stakes pinning BOTH clay banks (matching concept_02!)
+        y_st = y_min + 0.45
         while y_st < y_max - 0.5:
+            if side < 0.0 and _in_left_alcove(y_st):
+                y_st += 0.55
+                continue
             if side < 0.0:
-                sx_bot = center_x_fn(y_st) + side * (half_w + 0.01)
-                sh_h = rng.uniform(0.90, 1.02)
-                sx_top = center_x_fn(y_st) + side * _exact_bank_offset(sh_h, side)
+                sx_bot = center_x_fn(y_st) + side * (half_w + 0.02)
+                sh_h = rng.uniform(1.18, 1.56)
+                sx_top = center_x_fn(y_st) + side * (_exact_bank_offset(sh_h, side) - 0.02)
                 z_bot = -0.06
             else:
-                # Short stout stakes bracing the vertical right firing-step riser (z = -0.05..0.52)
-                sx_bot = center_x_fn(y_st) + side * (half_w - 0.44)
-                sh_h = rng.uniform(0.46, 0.52)
-                sx_top = sx_bot + 0.04
+                # Rugged tall vertical log revetment posts leaning organically against right clay bank (concept_02!)
+                sx_bot = center_x_fn(y_st) + side * (half_w - 0.14)
+                sh_h = rng.uniform(1.32, 1.78)
+                sx_top = center_x_fn(y_st) + side * (_exact_bank_offset(sh_h, side) - 0.04)
                 z_bot = -0.05
             if math.hypot(sx_bot - camera_xy[0], y_st - camera_xy[1]) >= min_cam_clearance:
                 p_bot = Vector((sx_bot, y_st, z_bot))
-                p_top = Vector((sx_top, y_st + rng.uniform(-0.03, 0.03), sh_h))
-                _add_bent_rod_to_bmesh(bm_stakes, [p_bot, p_bot.lerp(p_top, 0.5), p_top], radius=rng.uniform(0.034, 0.044), segs=7)
-            y_st += rng.uniform(1.18, 1.44)
+                p_mid = p_bot.lerp(Vector((sx_top, y_st + rng.uniform(-0.04, 0.04), sh_h)), 0.5) + Vector((rng.uniform(-0.02, 0.02), 0.0, 0.0))
+                p_top = Vector((sx_top, y_st + rng.uniform(-0.05, 0.05), sh_h))
+                _add_bent_rod_to_bmesh(bm_stakes, [p_bot, p_mid, p_top], radius=rng.uniform(0.042, 0.058), segs=8)
+            y_st += rng.uniform(0.95, 1.32)
 
     _link_bmesh_object(bm_planks, f"{name}_HorizontalPlanks", mat=mat_planks, smooth=False, box_uv_scale=0.85)
     _link_bmesh_object(bm_stakes, f"{name}_VerticalStakes", mat=mat_stakes, smooth=True, box_uv_scale=1.2)
@@ -5143,16 +5609,16 @@ def add_barricade_fire_and_smoke(
     flame_obj.visible_shadow = False
     created.append(flame_obj)
 
-    # 2. [P1-2] Visible billowing dark charcoal-soot volumetric smoke column (z = 0.6..4.5m, density = 0.95)!
+    # 2. [LOOP V2-6] Dramatic TALL dark-soot volumetric smoke column (z = 0.65..7.8m, density = 1.65, concept_03!)
     bm_sm = bmesh.new()
     ret = bmesh.ops.create_cube(bm_sm, size=1.0)
-    bmesh.ops.scale(bm_sm, vec=(2.4, 2.1, 3.9), verts=ret["verts"])
-    # Oblique shear in +X wind drift as smoke rises across z = 0.6..4.5m
+    bmesh.ops.scale(bm_sm, vec=(3.2, 2.6, 7.15), verts=ret["verts"])
+    # Oblique curling shear as thick dark soot billows high above flames against night sky!
     for v in ret["verts"]:
-        t_up = v.co.z + 1.95  # 0..3.9
-        v.co.x += 0.22 * t_up
-        v.co.y += 0.06 * t_up
-    bmesh.ops.translate(bm_sm, vec=(fire_center.x + 0.12, fire_center.y + 0.05, 2.55), verts=ret["verts"])
+        t_up = v.co.z + 3.575  # 0..7.15
+        v.co.x += 0.16 * t_up
+        v.co.y += 0.08 * t_up
+    bmesh.ops.translate(bm_sm, vec=(fire_center.x + 0.15, fire_center.y + 0.10, 4.22), verts=ret["verts"])
 
     mat_smoke = bpy.data.materials.new(f"MatVol_{name}_DarkSmoke")
     mat_smoke.use_nodes = True
@@ -5200,18 +5666,18 @@ def add_barricade_fire_and_smoke(
     n_rfall = nt.nodes.new("ShaderNodeMapRange")
     n_rfall.location = (-80, 320)
     n_rfall.clamp = True
-    n_rfall.inputs["From Min"].default_value = 0.02
-    n_rfall.inputs["From Max"].default_value = 0.22
+    n_rfall.inputs["From Min"].default_value = 0.015
+    n_rfall.inputs["From Max"].default_value = 0.23
     n_rfall.inputs["To Min"].default_value = 1.0
     n_rfall.inputs["To Max"].default_value = 0.0
     nt.links.new(n_r2.outputs["Value"], n_rfall.inputs["Value"])
 
-    # Vertical fade: zero right at bottom edge (0..0.08), dense low-mid (0.12..0.55), tapering smoothly to 0 at top (0.95)
+    # Vertical fade: starts cleanly right above flames, billowing thick up to z=7.5m
     n_zbot = nt.nodes.new("ShaderNodeMapRange")
     n_zbot.location = (-440, 20)
     n_zbot.clamp = True
     n_zbot.inputs["From Min"].default_value = 0.02
-    n_zbot.inputs["From Max"].default_value = 0.16
+    n_zbot.inputs["From Max"].default_value = 0.14
     n_zbot.inputs["To Min"].default_value = 0.0
     n_zbot.inputs["To Max"].default_value = 1.0
     nt.links.new(n_sep.outputs["Z"], n_zbot.inputs["Value"])
@@ -5219,8 +5685,8 @@ def add_barricade_fire_and_smoke(
     n_ztop = nt.nodes.new("ShaderNodeMapRange")
     n_ztop.location = (-440, -180)
     n_ztop.clamp = True
-    n_ztop.inputs["From Min"].default_value = 0.35
-    n_ztop.inputs["From Max"].default_value = 0.96
+    n_ztop.inputs["From Min"].default_value = 0.55
+    n_ztop.inputs["From Max"].default_value = 0.98
     n_ztop.inputs["To Min"].default_value = 1.0
     n_ztop.inputs["To Max"].default_value = 0.0
     nt.links.new(n_sep.outputs["Z"], n_ztop.inputs["Value"])
@@ -5231,21 +5697,21 @@ def add_barricade_fire_and_smoke(
     nt.links.new(n_zbot.outputs["Result"], n_zenv.inputs[0])
     nt.links.new(n_ztop.outputs["Result"], n_zenv.inputs[1])
 
-    # Billowing turbulent smoke clouds
+    # Billowing turbulent smoke clouds (density = 1.65, dark charcoal 0.03, 0.03, 0.035!)
     n_sn = nt.nodes.new("ShaderNodeTexNoise")
     n_sn.location = (-560, -400)
-    n_sn.inputs["Scale"].default_value = 3.2
-    n_sn.inputs["Detail"].default_value = 5.0
-    n_sn.inputs["Roughness"].default_value = 0.65
+    n_sn.inputs["Scale"].default_value = 2.6
+    n_sn.inputs["Detail"].default_value = 6.0
+    n_sn.inputs["Roughness"].default_value = 0.66
     nt.links.new(n_tc.outputs["Generated"], n_sn.inputs["Vector"])
 
     n_smap = nt.nodes.new("ShaderNodeMapRange")
     n_smap.location = (-260, -400)
     n_smap.clamp = True
-    n_smap.inputs["From Min"].default_value = 0.28
-    n_smap.inputs["From Max"].default_value = 0.72
+    n_smap.inputs["From Min"].default_value = 0.24
+    n_smap.inputs["From Max"].default_value = 0.70
     n_smap.inputs["To Min"].default_value = 0.0
-    n_smap.inputs["To Max"].default_value = 0.95
+    n_smap.inputs["To Max"].default_value = 1.65
     nt.links.new(n_sn.outputs["Fac"], n_smap.inputs["Value"])
 
     n_d1 = nt.nodes.new("ShaderNodeMath")
@@ -5262,9 +5728,9 @@ def add_barricade_fire_and_smoke(
 
     n_vol = nt.nodes.new("ShaderNodeVolumePrincipled")
     n_vol.location = (500, 40)
-    _set_input(n_vol, "Color", (0.04, 0.04, 0.045, 1.0))  # Thick dark charcoal-soot wood-fire smoke
-    _set_input(n_vol, "Absorption Color", (0.03, 0.03, 0.035, 1.0))
-    _set_input(n_vol, "Anisotropy", 0.35)
+    _set_input(n_vol, "Color", (0.03, 0.03, 0.035, 1.0))  # Dramatic dark charcoal soot column (concept_03!)
+    _set_input(n_vol, "Absorption Color", (0.02, 0.02, 0.025, 1.0))
+    _set_input(n_vol, "Anisotropy", 0.30)
     nt.links.new(n_d2.outputs["Value"], n_vol.inputs["Density"])
 
     n_out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -5580,28 +6046,107 @@ def place_1p_rifle_rig(
         tag_prefix="1P_Rifle",
         world_matrix_override=world_mat,
     )
-    # [P1-5] Deepen walnut stock & sharpen gun-oil steel sheen so OIDN keeps crisp close-up texture!
-    enhance_1p_rifle_materials(objs)
+    # [P1-5][LOOP V2-6] Deepen walnut stock & sharpen gun-oil steel sheen (+ wet rain beads!)
+    enhance_1p_rifle_materials(objs, wet_rain=wet_rain)
 
-    # Single clean matte woven cloth sleeve material (strong fabric bump + tight AO crease shadows, Coat Weight = 0.0!)
-    dark_sleeve_rgb = (sleeve_rgb[0] * 0.72, sleeve_rgb[1] * 0.72, sleeve_rgb[2] * 0.72)
-    mat_sleeve = mats.make_cloth_uniform_mat(
-        "Mat_1P_CombatSleeve_MatteV3",
-        base_rgb=dark_sleeve_rgb,
+    rx_len = max(0.90, rifle_info["size"].x)
+
+    # [LOOP V2-6] Attach unmistakable 1954 Mosin-Nagant M44 machined steel straight bolt handle,
+    # spherical bolt knob, rear round cocking piece, front hooded circular globe sight & canvas sling!
+    mat_m44_steel = mats.make_sten_gunmetal_mat("Mat_1954_MosinM44_BoltSteel", wet_rain=wet_rain)
+    mat_m44_sling = mats.make_cloth_uniform_mat(
+        "Mat_1954_MosinM44_CanvasSling",
+        base_rgb=(0.24, 0.21, 0.14),
         roughness=0.95,
+        uv_scale=6.0,
+        wet_coat=0.0,
+    )
+    bm_m44 = bmesh.new()
+    # 1. Machined cylindrical bolt body sleeve sitting atop right side of receiver
+    bolt_x = -0.105 * rx_len
+    bolt_z = +0.044
+    r_bbody = bmesh.ops.create_cone(
+        bm_m44, cap_ends=True, cap_tris=False, segments=16, radius1=0.0115, radius2=0.0115, depth=0.115
+    )
+    bmesh.ops.rotate(bm_m44, cent=(0, 0, 0), matrix=Euler((0.0, math.radians(90.0), 0.0), "XYZ").to_matrix(), verts=r_bbody["verts"])
+    bmesh.ops.translate(bm_m44, vec=(bolt_x - 0.025, 0.0, bolt_z), verts=r_bbody["verts"])
+
+    # 2. Iconic Mosin straight steel bolt handle protruding boldly to the RIGHT (-Y) + spherical bolt knob!
+    handle_pts = [
+        Vector((bolt_x, -0.010, bolt_z)),
+        Vector((bolt_x - 0.004, -0.036, bolt_z + 0.010)),
+        Vector((bolt_x - 0.008, -0.064, bolt_z + 0.020)),
+    ]
+    _add_bent_rod_to_bmesh(bm_m44, handle_pts, radius=0.0052, segs=10)
+    r_knob = bmesh.ops.create_icosphere(bm_m44, subdivisions=2, radius=0.0118)
+    bmesh.ops.translate(bm_m44, vec=handle_pts[-1] + Vector((0.0, -0.006, +0.002)), verts=r_knob["verts"])
+
+    # 3. Iconic Mosin round rear cocking-piece button behind bolt shroud
+    r_cock = bmesh.ops.create_cone(
+        bm_m44, cap_ends=True, cap_tris=False, segments=16, radius1=0.0115, radius2=0.0105, depth=0.016
+    )
+    bmesh.ops.rotate(bm_m44, cent=(0, 0, 0), matrix=Euler((0.0, math.radians(90.0), 0.0), "XYZ").to_matrix(), verts=r_cock["verts"])
+    bmesh.ops.translate(bm_m44, vec=(bolt_x - 0.092, 0.0, bolt_z + 0.002), verts=r_cock["verts"])
+
+    # 4. Iconic Mosin-Nagant M44 front hooded circular globe sight + central post near muzzle!
+    fs_x = +0.435 * rx_len
+    fs_z = +0.056
+    # Sight base ramp
+    r_fsb = bmesh.ops.create_cube(bm_m44, size=1.0)
+    bmesh.ops.scale(bm_m44, vec=(0.028, 0.010, 0.016), verts=r_fsb["verts"])
+    bmesh.ops.translate(bm_m44, vec=(fs_x, 0.0, fs_z - 0.014), verts=r_fsb["verts"])
+    # Circular protective sight hood ring (open front/back along X!)
+    n_h = 18
+    r_ho, r_hi = 0.0115, 0.0092
+    hd_x0, hd_x1 = fs_x - 0.010, fs_x + 0.010
+    ring_f_out = [bm_m44.verts.new((hd_x1, r_ho * math.cos(2 * math.pi * k / n_h), fs_z + r_ho * math.sin(2 * math.pi * k / n_h))) for k in range(n_h)]
+    ring_b_out = [bm_m44.verts.new((hd_x0, r_ho * math.cos(2 * math.pi * k / n_h), fs_z + r_ho * math.sin(2 * math.pi * k / n_h))) for k in range(n_h)]
+    ring_f_in = [bm_m44.verts.new((hd_x1, r_hi * math.cos(2 * math.pi * k / n_h), fs_z + r_hi * math.sin(2 * math.pi * k / n_h))) for k in range(n_h)]
+    ring_b_in = [bm_m44.verts.new((hd_x0, r_hi * math.cos(2 * math.pi * k / n_h), fs_z + r_hi * math.sin(2 * math.pi * k / n_h))) for k in range(n_h)]
+    for k in range(n_h):
+        nk = (k + 1) % n_h
+        bm_m44.faces.new((ring_b_out[k], ring_b_out[nk], ring_f_out[nk], ring_f_out[k]))
+        bm_m44.faces.new((ring_f_in[k], ring_f_in[nk], ring_b_in[nk], ring_b_in[k]))
+        bm_m44.faces.new((ring_f_out[k], ring_f_out[nk], ring_f_in[nk], ring_f_in[k]))
+        bm_m44.faces.new((ring_b_in[k], ring_b_in[nk], ring_b_out[nk], ring_b_out[k]))
+    # Central front sight blade post inside hood
+    r_fsp = bmesh.ops.create_cube(bm_m44, size=1.0)
+    bmesh.ops.scale(bm_m44, vec=(0.005, 0.0024, 0.012), verts=r_fsp["verts"])
+    bmesh.ops.translate(bm_m44, vec=(fs_x, 0.0, fs_z - 0.003), verts=r_fsp["verts"])
+
+    m44_det_obj = _link_bmesh_object(bm_m44, "1P_MosinM44_BoltAndSight", mat=mat_m44_steel, collection=col_1p, smooth=True, box_uv_scale=6.0)
+    m44_det_obj.matrix_world = world_mat
+    objs.append(m44_det_obj)
+
+    # 5. Subtle canvas rifle sling strap hanging cleanly beneath forend (matching concept_01 & concept_02!)
+    bm_sl = bmesh.new()
+    sling_pts = [
+        Vector((+0.26 * rx_len, +0.012, -0.022)),
+        Vector((+0.16 * rx_len, +0.018, -0.095)),
+        Vector((+0.02 * rx_len, +0.014, -0.135)),
+        Vector((-0.14 * rx_len, +0.008, -0.105)),
+    ]
+    _add_bent_rod_to_bmesh(bm_sl, sling_pts, radius=0.0085, segs=6)
+    sling_obj = _link_bmesh_object(bm_sl, "1P_MosinM44_CanvasSling", mat=mat_m44_sling, collection=col_1p, smooth=True, box_uv_scale=5.0)
+    sling_obj.matrix_world = world_mat
+    objs.append(sling_obj)
+
+    # Readable weathered matte woven cotton sleeve (ZERO 0.72 black-crushing, Coat Weight = 0.0!)
+    mat_sleeve = mats.make_cloth_uniform_mat(
+        "Mat_1P_CombatSleeve_MatteV6",
+        base_rgb=sleeve_rgb,
+        roughness=0.94,
         uv_scale=5.0,
         wet_coat=0.0,
         use_uv=True,
-        normal_strength=3.2,
+        normal_strength=3.4,
         ao_distance=0.085,
     )
     mat_skin = mats.make_soldier_skin_mat(
-        "Mat_1P_SoldierHandSkin_V3",
-        base_rgb=(0.42, 0.27, 0.19),
+        "Mat_1P_SoldierHandSkin_V6",
+        base_rgb=(0.43, 0.27, 0.19),
         wet_coat=0.0,
     )
-
-    rx_len = max(0.90, rifle_info["size"].x)
 
     def _make_arm_basis(wrist_w: Vector, elbow_w: Vector, palm_target_w: Vector, is_right_hand: bool) -> Matrix:
         x_ax = (wrist_w - elbow_w).normalized()
@@ -5658,6 +6203,564 @@ def place_1p_rifle_rig(
         )
     )
     return objs
+
+
+def build_and_place_1p_sten_mk2_rig(
+    humans: HumanMeshLibrary,
+    mats: PBRMaterialFactory,
+    cam_obj: bpy.types.Object,
+    cam_offset: Tuple[float, float, float] = (0.145, -0.142, -0.375),
+    yaw_deg: float = -13.5,
+    pitch_deg: float = -2.0,
+    roll_deg: float = -7.5,
+    scale: float = 1.02,
+    sleeve_rgb: Tuple[float, float, float] = (0.16, 0.14, 0.10),
+    wet_rain: bool = True,
+) -> List[bpy.types.Object]:
+    """
+    [LOOP V2-6] Authentic 1946 Hanoi 3D `Sten Mk II` 9mm Submachine Gun (matching concept_03 & concept_04!):
+    - Cylindrical stamped-steel tubular receiver (r = 0.019m, len = 0.31m) with beveled welded end-cap,
+      recoil-spring lock button, top rear aperture sight lug, weld seams & right-side cocking handle knob
+    - Unmistakable horizontal 32-round box magazine & mag-housing sticking straight out LEFT (+Y, len = 0.21m,
+      chamfered steel box with center witness rib & baseplate flange!)
+    - Perforated cylindrical barrel shroud (len = 0.19m, REAL cutout cooling ports!) + protruding slender
+      steel barrel + protected front blade sight + skeletonized steel T-loop grip/stock behind trigger guard
+    - Wet scratched blued-steel / gun-oil parkerized metal (roughness 0.24..0.46, metallic = 0.88)
+    - Real CC0 Anatomical Left Hand gripping underneath horizontal mag housing/barrel shroud + Right Trigger Hand
+      + deep-creased matte cotton 1P sleeves (Coat Weight = 0.0)!
+    """
+    align_mat = Matrix(
+        (
+            (0.0, -1.0, 0.0, 0.0),
+            (0.0, 0.0, 1.0, 0.0),
+            (-1.0, 0.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0, 1.0),
+        )
+    )
+    tactical_pose = (
+        Matrix.Translation(Vector(cam_offset))
+        @ Euler(
+            (math.radians(pitch_deg), math.radians(yaw_deg), math.radians(roll_deg)),
+            "YXZ",
+        ).to_matrix().to_4x4()
+        @ align_mat
+        @ Matrix.Diagonal((scale, scale, scale, 1.0))
+    )
+    world_mat = cam_obj.matrix_world @ tactical_pose
+
+    col_1p = bpy.data.collections.new("_P54_1P_VIEWMODEL")
+    bpy.context.scene.collection.children.link(col_1p)
+    objs: List[bpy.types.Object] = []
+
+    mat_steel = mats.make_sten_gunmetal_mat(
+        "Mat_1946_StenMkII_WetSteel" if wet_rain else "Mat_1946_StenMkII_OiledSteel",
+        wet_rain=wet_rain,
+    )
+    mat_bore = mats.make_weathered_metal_mat(
+        "Mat_1946_StenMkII_DarkBore", (0.015, 0.016, 0.018), metallic=0.40, roughness=0.92, wet_coat=0.0
+    )
+
+    def _add_tube_x(bm: bmesh.types.BMesh, x0: float, x1: float, r0: float, r1: float, segs: int = 32, y_off: float = 0.0, z_off: float = 0.0, bevel_cap: float = 0.0) -> None:
+        stations: List[Tuple[float, float]] = []
+        if bevel_cap > 0.0 and (x1 - x0) > bevel_cap * 3.0:
+            stations = [
+                (x0, max(0.002, r0 - bevel_cap)),
+                (x0 + bevel_cap, r0),
+                (x1 - bevel_cap, r1),
+                (x1, max(0.002, r1 - bevel_cap)),
+            ]
+        else:
+            stations = [(x0, r0), (x1, r1)]
+        rings = []
+        for xp, rad in stations:
+            ring = [
+                bm.verts.new((xp, y_off + rad * math.cos(2 * math.pi * k / segs), z_off + rad * math.sin(2 * math.pi * k / segs)))
+                for k in range(segs)
+            ]
+            rings.append(ring)
+        for i in range(len(rings) - 1):
+            for k in range(segs):
+                nk = (k + 1) % segs
+                bm.faces.new((rings[i][k], rings[i][nk], rings[i + 1][nk], rings[i + 1][k]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+
+    # ------------------------------------------------------------------
+    # PART A: Tubular Stamped-Steel Receiver + End-Cap + Sights + Mag + Trigger + Skeleton Grip
+    # ------------------------------------------------------------------
+    bm = bmesh.new()
+
+    # 1. Main cylindrical tubular receiver (r = 0.019 m, len = 0.31 m: x = -0.170 .. +0.140)
+    _add_tube_x(bm, -0.170, +0.140, 0.0192, 0.0192, segs=36, bevel_cap=0.0022)
+    # Beveled welded rear end-cap housing + recoil-spring lock button protruding rearward!
+    _add_tube_x(bm, -0.180, -0.156, 0.0218, 0.0218, segs=36, bevel_cap=0.0025)
+    _add_tube_x(bm, -0.190, -0.178, 0.0092, 0.0085, segs=20, bevel_cap=0.0014)
+    # Front barrel-nut knurled collar (x = +0.126 .. +0.158, r = 0.0226)
+    _add_tube_x(bm, +0.126, +0.158, 0.0226, 0.0222, segs=32, bevel_cap=0.0020)
+    # Raised welded reinforcement collars & bolted weld seams along receiver
+    _add_tube_x(bm, +0.036, +0.100, 0.0206, 0.0206, segs=32, bevel_cap=0.0012)
+    _add_tube_x(bm, -0.150, -0.132, 0.0205, 0.0205, segs=32, bevel_cap=0.0012)
+    # Top weld seam ridge & subtle rivets
+    r_weld = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.275, 0.0032, 0.0020), verts=r_weld["verts"])
+    bmesh.ops.translate(bm, vec=(-0.015, 0.0, +0.0195), verts=r_weld["verts"])
+    for rx_r, ry_r, rz_r in (
+        (-0.142, +0.016, +0.009), (-0.142, -0.016, +0.009),
+        (-0.040, +0.014, -0.022), (-0.040, -0.014, -0.022),
+        (-0.118, +0.014, -0.026), (-0.118, -0.014, -0.026),
+        (+0.052, +0.024, +0.012), (+0.088, +0.024, +0.012),
+    ):
+        rv = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.0026)
+        bmesh.ops.translate(bm, vec=(rx_r, ry_r, rz_r), verts=rv["verts"])
+
+    # 2. Top Rear Aperture Peep Sight Lug (exact silhouette from concept_03 & concept_04!)
+    r_rs = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.012, 0.018, 0.021), verts=r_rs["verts"])
+    bmesh.ops.translate(bm, vec=(-0.138, 0.0, +0.026), verts=r_rs["verts"])
+    bmesh.ops.bevel(bm, geom=list({e for v in r_rs["verts"] for e in v.link_edges}), offset=0.003, segments=2, affect="EDGES")
+    # Rounded circular top peep ring
+    _add_tube_x(bm, -0.143, -0.133, 0.0085, 0.0085, segs=18, z_off=+0.036, bevel_cap=0.0012)
+
+    # 3. Right-Side (-Y) Cocking Handle Stalk & Knurled Knob!
+    ck_pts = [
+        Vector((-0.024, -0.016, +0.003)),
+        Vector((-0.024, -0.038, +0.006)),
+        Vector((-0.024, -0.055, +0.009)),
+    ]
+    _add_bent_rod_to_bmesh(bm, ck_pts, radius=0.0052, segs=12)
+    r_ck_cap = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.0072)
+    bmesh.ops.scale(bm, vec=(0.85, 1.35, 0.85), verts=r_ck_cap["verts"])
+    bmesh.ops.translate(bm, vec=ck_pts[-1], verts=r_ck_cap["verts"])
+
+    # 4. UNMISTAKABLE HORIZONTAL 32-ROUND BOX MAGAZINE & MAG-HOUSING STICKING STRAIGHT OUT LEFT (+Y)!
+    # Welded rectangular mag-well housing sleeve extending from receiver (+Y: y = +0.014 .. +0.074)
+    r_mw = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.052, 0.062, 0.034), verts=r_mw["verts"])
+    bmesh.ops.translate(bm, vec=(+0.068, +0.044, 0.0), verts=r_mw["verts"])
+    bmesh.ops.bevel(bm, geom=list({e for v in r_mw["verts"] for e in v.link_edges}), offset=0.0032, segments=2, affect="EDGES")
+    # Mag-well collar lip + circular release catch button
+    r_mwl = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.056, 0.010, 0.038), verts=r_mwl["verts"])
+    bmesh.ops.translate(bm, vec=(+0.068, +0.072, 0.0), verts=r_mwl["verts"])
+    bmesh.ops.bevel(bm, geom=list({e for v in r_mwl["verts"] for e in v.link_edges}), offset=0.002, segments=1, affect="EDGES")
+    r_mbtn = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.0052)
+    bmesh.ops.translate(bm, vec=(+0.040, +0.054, +0.004), verts=r_mbtn["verts"])
+
+    # 32-round box magazine sticking straight out LEFT (+Y, len = 0.212 m: y = +0.070 .. +0.282)!
+    r_mag = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.037, 0.212, 0.023), verts=r_mag["verts"])
+    bmesh.ops.translate(bm, vec=(+0.068, +0.176, 0.0), verts=r_mag["verts"])
+    bmesh.ops.bevel(bm, geom=list({e for v in r_mag["verts"] for e in v.link_edges}), offset=0.0026, segments=2, affect="EDGES")
+    # Stamped center longitudinal witness rib on BOTH top (+Z) and bottom (-Z) magazine faces!
+    for rz_rib in (+0.0118, -0.0118):
+        r_rib = bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=(0.0085, 0.194, 0.0030), verts=r_rib["verts"])
+        bmesh.ops.translate(bm, vec=(+0.068, +0.176, rz_rib), verts=r_rib["verts"])
+        bmesh.ops.bevel(bm, geom=list({e for v in r_rib["verts"] for e in v.link_edges}), offset=0.0008, segments=1, affect="EDGES")
+    # Stamped left-end magazine floorplate flange
+    r_mfp = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.042, 0.009, 0.027), verts=r_mfp["verts"])
+    bmesh.ops.translate(bm, vec=(+0.068, +0.283, 0.0), verts=r_mfp["verts"])
+    bmesh.ops.bevel(bm, geom=list({e for v in r_mfp["verts"] for e in v.link_edges}), offset=0.0018, segments=1, affect="EDGES")
+
+    # 5. Protruding Slender Steel Barrel (+8.5cm beyond perforated shroud) + Protected Front Blade Sight!
+    _add_tube_x(bm, +0.140, +0.418, 0.0084, 0.0080, segs=24, bevel_cap=0.0014)
+    # Front sight base & twin stamped protective ears + central blade sight atop shroud front (x = +0.312)
+    r_fs_base = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.024, 0.017, 0.010), verts=r_fs_base["verts"])
+    bmesh.ops.translate(bm, vec=(+0.310, 0.0, +0.021), verts=r_fs_base["verts"])
+    for sy_ear in (-0.0072, +0.0072):
+        r_ear = bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=(0.015, 0.0026, 0.018), verts=r_ear["verts"])
+        bmesh.ops.translate(bm, vec=(+0.312, sy_ear, +0.032), verts=r_ear["verts"])
+        bmesh.ops.bevel(bm, geom=list({e for v in r_ear["verts"] for e in v.link_edges}), offset=0.0008, segments=1, affect="EDGES")
+    r_blade = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.011, 0.0022, 0.015), verts=r_blade["verts"])
+    bmesh.ops.translate(bm, vec=(+0.313, 0.0, +0.031), verts=r_blade["verts"])
+
+    # 6. Lower Stamped Trigger Housing + Trigger Guard + Trigger + Skeletonized Steel T-Loop Grip/Stock!
+    r_th = bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(0.145, 0.027, 0.032), verts=r_th["verts"])
+    bmesh.ops.translate(bm, vec=(-0.088, 0.0, -0.028), verts=r_th["verts"])
+    bmesh.ops.bevel(bm, geom=list({e for v in r_th["verts"] for e in v.link_edges}), offset=0.0025, segments=2, affect="EDGES")
+    # Curved trigger guard strap
+    tg_pts = [
+        Vector((-0.052, 0.0, -0.042)),
+        Vector((-0.056, 0.0, -0.072)),
+        Vector((-0.088, 0.0, -0.077)),
+        Vector((-0.122, 0.0, -0.070)),
+        Vector((-0.128, 0.0, -0.042)),
+    ]
+    _add_bent_rod_to_bmesh(bm, tg_pts, radius=0.0038, segs=6)
+    # Curved steel trigger blade
+    tr_pts = [
+        Vector((-0.084, 0.0, -0.042)),
+        Vector((-0.086, 0.0, -0.056)),
+        Vector((-0.080, 0.0, -0.067)),
+    ]
+    _add_bent_rod_to_bmesh(bm, tr_pts, radius=0.0032, segs=6)
+    # Iconic Sten Mk II skeletonized steel T-loop grip/stock extending downward-rearward behind trigger guard
+    stock_main = [
+        Vector((-0.168, 0.0, -0.012)),
+        Vector((-0.195, 0.0, -0.042)),
+        Vector((-0.245, 0.0, -0.068)),
+        Vector((-0.385, 0.0, -0.098)),
+    ]
+    _add_bent_rod_to_bmesh(bm, stock_main, radius=0.0105, segs=12)
+    stock_brace = [
+        Vector((-0.145, 0.0, -0.036)),
+        Vector((-0.195, 0.0, -0.068)),
+        Vector((-0.265, 0.0, -0.075)),
+    ]
+    _add_bent_rod_to_bmesh(bm, stock_brace, radius=0.0068, segs=8)
+
+    sten_body = _link_bmesh_object(bm, "1P_StenMkII_ReceiverMagBarrel", mat=mat_steel, collection=col_1p, smooth=True, box_uv_scale=6.0)
+    sten_body.matrix_world = world_mat
+    objs.append(sten_body)
+
+    # ------------------------------------------------------------------
+    # PART B: Dark Recessed Muzzle Bore, Ejection Port & Rear Peep Hole
+    # ------------------------------------------------------------------
+    bm_dk = bmesh.new()
+    # Muzzle 9mm bore recess
+    _add_tube_x(bm_dk, +0.408, +0.4195, 0.0048, 0.0048, segs=16)
+    # Rear sight peep hole dot
+    _add_tube_x(bm_dk, -0.144, -0.132, 0.0036, 0.0036, segs=12, z_off=+0.036)
+    # Right-side ejection port & cocking slot dark recesses
+    r_ej = bmesh.ops.create_cube(bm_dk, size=1.0)
+    bmesh.ops.scale(bm_dk, vec=(0.052, 0.006, 0.014), verts=r_ej["verts"])
+    bmesh.ops.translate(bm_dk, vec=(+0.068, -0.0185, +0.003), verts=r_ej["verts"])
+    r_cs = bmesh.ops.create_cube(bm_dk, size=1.0)
+    bmesh.ops.scale(bm_dk, vec=(0.120, 0.005, 0.0065), verts=r_cs["verts"])
+    bmesh.ops.translate(bm_dk, vec=(-0.030, -0.0188, +0.003), verts=r_cs["verts"])
+    sten_dark = _link_bmesh_object(bm_dk, "1P_StenMkII_DarkPorts", mat=mat_bore, collection=col_1p, smooth=False)
+    sten_dark.matrix_world = world_mat
+    objs.append(sten_dark)
+
+    # ------------------------------------------------------------------
+    # PART C: Perforated Cylindrical Barrel Shroud (len = 0.19m, REAL cutout cooling holes!)
+    # ------------------------------------------------------------------
+    bm_sh = bmesh.new()
+    n_sh = 32
+    r_out, r_in = 0.0186, 0.0156
+    sx0, sx1 = +0.144, +0.334
+    ring_f_o = [bm_sh.verts.new((sx1, r_out * math.cos(2 * math.pi * k / n_sh), r_out * math.sin(2 * math.pi * k / n_sh))) for k in range(n_sh)]
+    ring_b_o = [bm_sh.verts.new((sx0, r_out * math.cos(2 * math.pi * k / n_sh), r_out * math.sin(2 * math.pi * k / n_sh))) for k in range(n_sh)]
+    ring_f_i = [bm_sh.verts.new((sx1, r_in * math.cos(2 * math.pi * k / n_sh), r_in * math.sin(2 * math.pi * k / n_sh))) for k in range(n_sh)]
+    ring_b_i = [bm_sh.verts.new((sx0, r_in * math.cos(2 * math.pi * k / n_sh), r_in * math.sin(2 * math.pi * k / n_sh))) for k in range(n_sh)]
+    for k in range(n_sh):
+        nk = (k + 1) % n_sh
+        bm_sh.faces.new((ring_b_o[k], ring_b_o[nk], ring_f_o[nk], ring_f_o[k]))
+        bm_sh.faces.new((ring_f_i[k], ring_f_i[nk], ring_b_i[nk], ring_b_i[k]))
+        bm_sh.faces.new((ring_f_o[k], ring_f_o[nk], ring_f_i[nk], ring_f_i[k]))
+        bm_sh.faces.new((ring_b_i[k], ring_b_i[nk], ring_b_o[nk], ring_b_o[k]))
+    shroud_obj = _link_bmesh_object(bm_sh, "1P_StenMkII_PerforatedShroud", mat=mat_steel, collection=col_1p, smooth=True, box_uv_scale=6.0)
+
+    # Boolean cutter punching 5x3 staggered circular cooling holes cleanly right through the hollow shroud!
+    bm_holes = bmesh.new()
+    hole_xs = (0.176, 0.206, 0.236, 0.266, 0.296)
+    for hi, hx in enumerate(hole_xs):
+        ang_shift = 30.0 if (hi % 2 == 1) else 0.0
+        for ang_deg in (0.0 + ang_shift, 60.0 + ang_shift, 120.0 + ang_shift):
+            rc = bmesh.ops.create_cone(
+                bm_holes, cap_ends=True, cap_tris=False, segments=14, radius1=0.0056, radius2=0.0056, depth=0.056
+            )
+            bmesh.ops.rotate(
+                bm_holes, cent=(0, 0, 0),
+                matrix=Euler((math.radians(ang_deg), 0.0, 0.0), "XYZ").to_matrix(),
+                verts=rc["verts"],
+            )
+            bmesh.ops.translate(bm_holes, vec=(hx, 0.0, 0.0), verts=rc["verts"])
+    holes_cutter = _link_bmesh_object(bm_holes, "_StenShroudHolesCutter", collection=col_1p, smooth=False)
+    bpy.context.view_layer.update()
+
+    pre_p = len(shroud_obj.data.polygons)
+    mod_h = shroud_obj.modifiers.new("StenCoolingHoles", "BOOLEAN")
+    mod_h.operation = "DIFFERENCE"
+    mod_h.solver = "EXACT"
+    mod_h.object = holes_cutter
+    _bake_modifiers_headless(shroud_obj)
+    if len(shroud_obj.data.polygons) <= pre_p + 10:
+        mod_hf = shroud_obj.modifiers.new("StenCoolingHolesFast", "BOOLEAN")
+        mod_hf.operation = "DIFFERENCE"
+        mod_hf.solver = "FAST"
+        mod_hf.object = holes_cutter
+        _bake_modifiers_headless(shroud_obj)
+    bpy.data.objects.remove(holes_cutter, do_unlink=True)
+    shroud_obj.matrix_world = world_mat
+    objs.append(shroud_obj)
+
+    # ------------------------------------------------------------------
+    # PART D: Real CC0 Anatomical Hands & Deep-Creased Matte Cotton Sleeves on Sten Mk II!
+    # ------------------------------------------------------------------
+    mat_sleeve = mats.make_cloth_uniform_mat(
+        "Mat_1P_StenSleeve_MatteV6",
+        base_rgb=sleeve_rgb,
+        roughness=0.94,
+        uv_scale=5.0,
+        wet_coat=0.0,
+        use_uv=True,
+        normal_strength=3.4,
+        ao_distance=0.085,
+    )
+    mat_skin = mats.make_soldier_skin_mat(
+        "Mat_1P_StenHandSkin_V6",
+        base_rgb=(0.43, 0.27, 0.19),
+        wet_coat=0.0,
+    )
+
+    def _make_arm_basis(wrist_w: Vector, elbow_w: Vector, palm_target_w: Vector) -> Matrix:
+        x_ax = (wrist_w - elbow_w).normalized()
+        to_gun = (palm_target_w - wrist_w).normalized()
+        z_ax = (-to_gun - x_ax * (-to_gun).dot(x_ax))
+        if z_ax.length < 1e-4:
+            z_ax = Vector((0.0, 0.0, -1.0))
+        else:
+            z_ax.normalize()
+        y_ax = z_ax.cross(x_ax).normalized()
+        z_ax = x_ax.cross(y_ax).normalized()
+        return Matrix((
+            (x_ax.x, y_ax.x, z_ax.x, wrist_w.x),
+            (x_ax.y, y_ax.y, z_ax.y, wrist_w.y),
+            (x_ax.z, y_ax.z, z_ax.z, wrist_w.z),
+            (0.0, 0.0, 0.0, 1.0),
+        ))
+
+    # Left CC0 hand gripping firmly underneath the horizontal magazine housing / front barrel shroud!
+    lh_wrist_w = world_mat @ Vector((+0.055, +0.038, -0.044))
+    lh_gun_w = world_mat @ Vector((+0.115, +0.008, -0.004))
+    lh_elbow_w = cam_obj.matrix_world @ Vector((-0.42, -0.54, -0.20))
+    lh_mat = _make_arm_basis(lh_wrist_w, lh_elbow_w, lh_gun_w) @ Matrix.Diagonal((0.95, 0.95, 0.95, 1.0))
+    objs.extend(
+        humans.build_gripping_1p_hand_and_sleeve(
+            name_prefix="1P_StenLeftSupport",
+            is_right=False,
+            grip_radius=0.026,
+            finger_curl_max_rad=2.05,
+            sleeve_mat=mat_sleeve,
+            skin_mat=mat_skin,
+            wrist_world_mat=lh_mat,
+            collection=col_1p,
+            elbow_world_pos=lh_elbow_w,
+        )
+    )
+
+    # Right CC0 hand wrapping the rear trigger grip / skeleton stock neck!
+    rh_wrist_w = world_mat @ Vector((-0.175, -0.036, -0.058))
+    rh_gun_w = world_mat @ Vector((-0.125, +0.006, -0.026))
+    rh_elbow_w = cam_obj.matrix_world @ Vector((+0.44, -0.50, -0.15))
+    rh_mat = _make_arm_basis(rh_wrist_w, rh_elbow_w, rh_gun_w) @ Matrix.Diagonal((0.95, 0.95, 0.95, 1.0))
+    objs.extend(
+        humans.build_gripping_1p_hand_and_sleeve(
+            name_prefix="1P_StenRightTrigger",
+            is_right=True,
+            grip_radius=0.024,
+            finger_curl_max_rad=2.12,
+            sleeve_mat=mat_sleeve,
+            skin_mat=mat_skin,
+            wrist_world_mat=rh_mat,
+            collection=col_1p,
+            elbow_world_pos=rh_elbow_w,
+        )
+    )
+    return objs
+
+
+def build_parachute_flare_assembly(
+    name: str,
+    flare_pos: Tuple[float, float, float],
+    mats: PBRMaterialFactory,
+    canopy_radius: float = 0.88,
+    shroud_drop: float = 1.78,
+) -> List[bpy.types.Object]:
+    """
+    [LOOP V2-6] Unmistakable 1954 Dien Bien Phu Parachute Illumination Flare (concept_02!):
+    - Real sculpted 12-gore ribbed hemispherical silk parachute canopy (r = 0.88m) softly backlit from below
+    - 6 thin taut shroud lines converging down to metallic flare canister
+    - Bright incandescent ParachuteFlare_Core
+    - Drifting wispy backlit white volumetric smoke trail curling diagonally upward-left into storm clouds!
+    """
+    created: List[bpy.types.Object] = []
+    fp = Vector(flare_pos)
+    canopy_rim_z = fp.z + shroud_drop
+
+    col_fx = bpy.data.collections.get("_P54_FX_ONLY")
+    if col_fx is None:
+        col_fx = bpy.data.collections.new("_P54_FX_ONLY")
+        bpy.context.scene.collection.children.link(col_fx)
+    col_vol = bpy.data.collections.get("_P54_VOLUMETRICS")
+    if col_vol is None:
+        col_vol = bpy.data.collections.new("_P54_VOLUMETRICS")
+        bpy.context.scene.collection.children.link(col_vol)
+
+    # 1. Ribbed 12-gore hemispherical silk parachute canopy (inflated domes + scalloped lower skirt!)
+    mat_silk = mats.make_parachute_silk_mat()
+    bm_can = bmesh.new()
+    n_gores = 12
+    segs_per_gore = 4
+    n_az = n_gores * segs_per_gore
+    n_el = 10
+    rings: List[List[bmesh.types.BMVert]] = []
+    # Slight wind tilt (~11 deg) so parachute drifts naturally with monsoon breeze
+    tilt_x, tilt_y = -0.18, 0.08
+    for ie in range(n_el + 1):
+        # phi: 0 = lower rim, pi/2 = apex dome
+        t_el = ie / float(n_el)
+        phi = t_el * (math.pi * 0.49)
+        r_base = canopy_radius * math.cos(phi)
+        z_base = canopy_radius * 0.72 * math.sin(phi)
+        ring = []
+        for k in range(n_az):
+            a = 2.0 * math.pi * k / n_az
+            # Inflated scalloped parachute gore ribs (12 billowing lobes between radial seam lines!)
+            gore_phase = (k % segs_per_gore) / float(segs_per_gore)
+            lobe = math.sin(gore_phase * math.pi)
+            r_mod = r_base * (1.0 + 0.075 * lobe * math.cos(phi))
+            z_scallop = -0.055 * (1.0 - lobe) * ((1.0 - t_el) ** 2)
+            vx = fp.x + tilt_x * (1.0 + t_el) + r_mod * math.cos(a)
+            vy = fp.y + tilt_y * (1.0 + t_el) + r_mod * math.sin(a)
+            vz = canopy_rim_z + z_base + z_scallop
+            ring.append(bm_can.verts.new((vx, vy, vz)))
+        rings.append(ring)
+    for ie in range(n_el):
+        for k in range(n_az):
+            nk = (k + 1) % n_az
+            bm_can.faces.new((rings[ie][k], rings[ie][nk], rings[ie + 1][nk], rings[ie + 1][k]))
+    bm_can.faces.new(rings[-1])
+    canopy_obj = _link_bmesh_object(bm_can, f"{name}_SilkCanopy", mat=mat_silk, collection=col_fx, smooth=True)
+    canopy_obj.visible_shadow = False
+    created.append(canopy_obj)
+
+    # 2. Six thin shroud lines + metallic flare canister right above burning magnesium core!
+    mat_shroud = mats.make_weathered_metal_mat("Mat_FlareShroudCord", (0.28, 0.26, 0.22), metallic=0.15, roughness=0.88, wet_coat=0.0)
+    bm_sh = bmesh.new()
+    can_top = fp + Vector((0.0, 0.0, 0.24))
+    for si in range(6):
+        ang = 2.0 * math.pi * si / 6.0
+        rim_pt = Vector((
+            fp.x + tilt_x + canopy_radius * 0.96 * math.cos(ang),
+            fp.y + tilt_y + canopy_radius * 0.96 * math.sin(ang),
+            canopy_rim_z + 0.02,
+        ))
+        mid_pt = rim_pt.lerp(can_top, 0.5) + Vector((-0.02, 0.0, 0.0))
+        _add_bent_rod_to_bmesh(bm_sh, [rim_pt, mid_pt, can_top], radius=0.0075, segs=5)
+    # Small cylindrical metal flare canister
+    rc = bmesh.ops.create_cone(bm_sh, cap_ends=True, cap_tris=False, segments=12, radius1=0.048, radius2=0.044, depth=0.22)
+    bmesh.ops.translate(bm_sh, vec=fp + Vector((0.0, 0.0, 0.14)), verts=rc["verts"])
+    shroud_obj = _link_bmesh_object(bm_sh, f"{name}_ShroudLinesCanister", mat=mat_shroud, collection=col_fx, smooth=True)
+    shroud_obj.visible_shadow = False
+    created.append(shroud_obj)
+
+    # 3. Bright glowing ParachuteFlare_Core
+    bm_flr = bmesh.new()
+    bmesh.ops.create_icosphere(bm_flr, subdivisions=2, radius=0.13)
+    bmesh.ops.translate(bm_flr, vec=fp, verts=bm_flr.verts)
+    mat_flare = mats.make_emissive_mat("Mat_ParachuteFlare2600K", (1.0, 0.80, 0.46), 140.0)
+    core_obj = _link_bmesh_object(bm_flr, "ParachuteFlare_Core", mat=mat_flare, collection=col_fx, smooth=True)
+    core_obj.visible_shadow = False
+    created.append(core_obj)
+
+    # 4. Drifting wispy glowing-white volumetric smoke trail curling diagonally upward-left!
+    bm_sm = bmesh.new()
+    trail_pts = [
+        fp + Vector((-0.05, 0.0, +0.18)),
+        fp + Vector((-0.65, -0.15, +0.95)),
+        fp + Vector((-1.45, -0.35, +1.85)),
+        fp + Vector((-2.35, -0.55, +2.85)),
+        fp + Vector((-3.30, -0.80, +3.90)),
+    ]
+    trail_rads = (0.16, 0.34, 0.56, 0.82, 1.05)
+    t_rings: List[List[bmesh.types.BMVert]] = []
+    n_ts = 12
+    for idx, (pt, tr) in enumerate(zip(trail_pts, trail_rads)):
+        tang = (trail_pts[min(len(trail_pts) - 1, idx + 1)] - trail_pts[max(0, idx - 1)]).normalized()
+        s1 = tang.cross(Vector((0.0, 1.0, 0.0))).normalized()
+        s2 = tang.cross(s1).normalized()
+        ring = [
+            bm_sm.verts.new(pt + (s1 * math.cos(2 * math.pi * k / n_ts) + s2 * math.sin(2 * math.pi * k / n_ts)) * tr)
+            for k in range(n_ts)
+        ]
+        t_rings.append(ring)
+    for i in range(len(t_rings) - 1):
+        for k in range(n_ts):
+            nk = (k + 1) % n_ts
+            bm_sm.faces.new((t_rings[i][k], t_rings[i][nk], t_rings[i + 1][nk], t_rings[i + 1][k]))
+    bm_sm.faces.new(list(reversed(t_rings[0])))
+    bm_sm.faces.new(t_rings[-1])
+
+    mat_trail = bpy.data.materials.new(f"MatVol_{name}_SmokeTrail")
+    mat_trail.use_nodes = True
+    nt = mat_trail.node_tree
+    nt.nodes.clear()
+    n_tc = nt.nodes.new("ShaderNodeTexCoord")
+    n_tc.location = (-860, 0)
+    n_sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    n_sep.location = (-620, 220)
+    nt.links.new(n_tc.outputs["Generated"], n_sep.inputs["Vector"])
+
+    # Soft radial + lengthwisefade so smoke trail curls organically without hard tube boundary
+    n_n = nt.nodes.new("ShaderNodeTexNoise")
+    n_n.location = (-620, -120)
+    n_n.inputs["Scale"].default_value = 3.8
+    n_n.inputs["Detail"].default_value = 6.0
+    n_n.inputs["Roughness"].default_value = 0.65
+    nt.links.new(n_tc.outputs["Generated"], n_n.inputs["Vector"])
+
+    n_nmap = nt.nodes.new("ShaderNodeMapRange")
+    n_nmap.location = (-360, -120)
+    n_nmap.clamp = True
+    n_nmap.inputs["From Min"].default_value = 0.34
+    n_nmap.inputs["From Max"].default_value = 0.78
+    n_nmap.inputs["To Min"].default_value = 0.0
+    n_nmap.inputs["To Max"].default_value = 0.95
+    nt.links.new(n_n.outputs["Fac"], n_nmap.inputs["Value"])
+
+    n_zfade = nt.nodes.new("ShaderNodeMapRange")
+    n_zfade.location = (-360, 220)
+    n_zfade.clamp = True
+    n_zfade.inputs["From Min"].default_value = 0.0
+    n_zfade.inputs["From Max"].default_value = 0.98
+    n_zfade.inputs["To Min"].default_value = 1.0
+    n_zfade.inputs["To Max"].default_value = 0.08
+    nt.links.new(n_sep.outputs["Z"], n_zfade.inputs["Value"])
+
+    n_dens = nt.nodes.new("ShaderNodeMath")
+    n_dens.location = (-100, 40)
+    n_dens.operation = "MULTIPLY"
+    nt.links.new(n_nmap.outputs["Result"], n_dens.inputs[0])
+    nt.links.new(n_zfade.outputs["Result"], n_dens.inputs[1])
+
+    # Subtle warm flare scatter glow inside smoke trail near the burning flare!
+    n_em_s = nt.nodes.new("ShaderNodeMapRange")
+    n_em_s.location = (-100, -240)
+    n_em_s.clamp = True
+    n_em_s.inputs["From Min"].default_value = 0.0
+    n_em_s.inputs["From Max"].default_value = 0.65
+    n_em_s.inputs["To Min"].default_value = 0.42
+    n_em_s.inputs["To Max"].default_value = 0.02
+    nt.links.new(n_sep.outputs["Z"], n_em_s.inputs["Value"])
+
+    n_em_m = nt.nodes.new("ShaderNodeMath")
+    n_em_m.location = (120, -200)
+    n_em_m.operation = "MULTIPLY"
+    nt.links.new(n_em_s.outputs["Result"], n_em_m.inputs[0])
+    nt.links.new(n_dens.outputs["Value"], n_em_m.inputs[1])
+
+    n_vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+    n_vol.location = (360, 40)
+    _set_input(n_vol, "Color", (0.86, 0.84, 0.80, 1.0))
+    _set_input(n_vol, "Anisotropy", 0.55)
+    _set_input(n_vol, "Emission Color", (1.0, 0.86, 0.64, 1.0))
+    nt.links.new(n_dens.outputs["Value"], n_vol.inputs["Density"])
+    nt.links.new(n_em_m.outputs["Value"], n_vol.inputs["Emission Strength"])
+
+    n_out = nt.nodes.new("ShaderNodeOutputMaterial")
+    n_out.location = (640, 40)
+    nt.links.new(n_vol.outputs["Volume"], n_out.inputs["Volume"])
+
+    smoke_obj = _link_bmesh_object(bm_sm, f"{name}_SmokeTrail", mat=mat_trail, collection=col_vol, smooth=True)
+    created.append(smoke_obj)
+    return created
 
 
 def add_volumetric_atmosphere(
@@ -6336,81 +7439,84 @@ def build_shot1_hill_a1_bunker_dawn(
     lib: PhotogrammetryLibrary,
     humans: HumanMeshLibrary,
 ) -> Dict[str, Any]:
-    log("=== Building Shot 1: Hill A1 Act 4B Bunker -> Dawn (Loop V2-3 Photorealistic Overhaul) ===")
+    log("=== Building Shot 1: Hill A1 Act 4B Bunker -> Dawn (Loop V2-6 Concept-Matched Rebuild) ===")
     grounding_records: List[Dict[str, Any]] = []
-    scene.view_settings.exposure = 0.55
+    scene.view_settings.exposure = 0.52
     hdri_used = setup_hdri_world(
         scene,
         cache.hdri_path("fouriesburg_mountain_cloudy"),
-        strength=2.7,
+        strength=2.9,
         z_rot_deg=148.0,
-        tint_rgb=(0.94, 0.97, 1.04),
+        tint_rgb=(0.95, 0.98, 1.04),
     )
 
-    # [P0-7] Pure weathered poured French reinforced concrete walls & ceiling (ZERO red-brick ghosting!)
+    # Dark weathered damp poured French reinforced concrete interior walls & ceiling (concept_01!)
     mat_bunker_wall = mats.make_blended_pbr(
-        "Mat_Bunker_PouredConcreteV3",
+        "Mat_Bunker_PouredConcreteV6",
         "concrete_wall_008",
         "concrete_floor_worn_001",
         uv_scale_a=(0.55, 0.55, 0.55),
-        uv_scale_b=(0.48, 0.48, 0.48),
+        uv_scale_b=(0.50, 0.50, 0.50),
         box_proj=True,
         blend_mode="noise",
-        noise_scale=0.62,
-        disp_scale=0.036,
-        tint_a=(0.74, 0.72, 0.68),
-        tint_b=(0.38, 0.37, 0.34),  # Damp soot & water-stain concrete patches
-        rough_scale_a=0.90,
-        rough_scale_b=0.86,
+        noise_scale=0.68,
+        disp_scale=0.038,
+        tint_a=(0.54, 0.52, 0.48),
+        tint_b=(0.24, 0.23, 0.21),  # Damp water-stained concrete shadows
+        rough_scale_a=0.92,
+        rough_scale_b=0.84,
     )
     mat_bunker_floor = mats.make_pbr(
-        "Mat_Bunker_WetFloor",
+        "Mat_Bunker_WetFloorV6",
         "concrete_floor_worn_001",
         uv_scale=(0.55, 0.55, 0.55),
         box_proj=True,
-        disp_scale=0.030,
-        rough_scale=0.72,
-        albedo_tint=(0.66, 0.62, 0.58),
-        wet_puddles=0.80,
-        puddle_noise_scale=0.55,
-        puddle_threshold=0.47,
+        disp_scale=0.032,
+        rough_scale=0.68,
+        albedo_tint=(0.56, 0.52, 0.48),
+        wet_puddles=0.84,
+        puddle_noise_scale=0.58,
+        puddle_threshold=0.45,
     )
+    # [LOOP V2-6] RICH WET RED-BROWN LATERITE CLAY MUD SLOPE (KILLS pale grey hill & flat pink floor!)
     mat_red_laterite = mats.make_pbr(
-        "Mat_HillA1_RedLaterite",
-        "red_laterite_soil_stones",
-        uv_scale=(0.28, 0.28, 0.28),
+        "Mat_HillA1_RedLateriteMudV6",
+        "brown_mud_02",
+        uv_scale=(0.48, 0.48, 0.48),
         box_proj=True,
         disp_scale=0.048,
-        rough_scale=0.82,
-        albedo_tint=(0.70, 0.39, 0.26),
-        wet_puddles=0.35,
-        puddle_noise_scale=0.35,
-        puddle_threshold=0.56,
+        normal_strength=1.28,
+        rough_scale=0.66,
+        albedo_tint=(0.58, 0.24, 0.14),  # Rich burnt-sienna terracotta Dien Bien Phu red-clay mud (concept_01!)
+        wet_puddles=0.65,
+        puddle_noise_scale=0.48,
+        puddle_threshold=0.52,
     )
     mat_doorway_mud = mats.make_pbr(
-        "Mat_Doorway_WetMudApron",
+        "Mat_Doorway_WetMudApronV6",
         "brown_mud_02",
-        uv_scale=(0.85, 0.85, 0.85),
+        uv_scale=(0.82, 0.82, 0.82),
         box_proj=True,
-        disp_scale=0.026,
+        disp_scale=0.028,
         normal_strength=1.35,
-        rough_scale=0.52,
-        albedo_tint=(0.48, 0.28, 0.20),
-        wet_puddles=0.82,
-        puddle_noise_scale=0.95,
+        rough_scale=0.50,
+        albedo_tint=(0.54, 0.23, 0.13),  # Seamless organic transition into red-brown laterite mud!
+        wet_puddles=0.84,
+        puddle_noise_scale=0.85,
         puddle_threshold=0.46,
     )
+    # Misty dark-green forested Muong Thanh mountain ridges (concept_01 — ZERO grey polygonal wall!)
     mat_distant_ridge = mats.make_pbr(
-        "Mat_MuongThanh_MistyRidge",
+        "Mat_MuongThanh_MistyGreenRidgeV6",
         "brown_mud_02",
-        uv_scale=(0.06, 0.06, 0.06),
+        uv_scale=(0.05, 0.05, 0.05),
         box_proj=True,
         disp_scale=0.0,
-        rough_scale=1.15,
-        albedo_tint=(0.24, 0.28, 0.24),  # Dark misty forested limestone ridge!
+        rough_scale=1.18,
+        albedo_tint=(0.13, 0.22, 0.15),  # Misty dark-green tropical forested mountain ridges!
     )
     mat_sandbag = mats.make_blended_pbr(
-        "Mat_Sandbag_BurlapClayV3",
+        "Mat_Sandbag_BurlapClayV6",
         "hessian_230",
         "brown_mud_02",
         uv_scale_a=(1.8, 1.8, 1.8),
@@ -6419,71 +7525,69 @@ def build_shot1_hill_a1_bunker_dawn(
         blend_mode="z_height",
         noise_scale=1.6,
         z_min=0.0,
-        z_max=0.68,
+        z_max=0.95,
         disp_scale=0.016,
-        tint_a=(0.80, 0.74, 0.64),
-        tint_b=(0.56, 0.34, 0.24),
+        tint_a=(0.56, 0.50, 0.39),
+        tint_b=(0.48, 0.22, 0.13),  # Red-clay mud soaking bottom sandbags
         rough_scale_a=0.98,
         rough_scale_b=0.76,
-        coat_b=0.08,
+        coat_b=0.06,
     )
-    # Horizontal timber ceiling beams & lintel
     mat_timber = mats.make_pbr(
-        "Mat_Bunker_TimberHoriz",
+        "Mat_Bunker_TimberHorizV6",
         "brown_planks_04",
         uv_scale=(0.75, 0.75, 0.75),
         box_proj=True,
-        disp_scale=0.026,
-        albedo_tint=(0.58, 0.49, 0.40),
+        disp_scale=0.028,
+        albedo_tint=(0.38, 0.31, 0.24),
     )
-    # [P0-7] Dedicated VERTICAL-grain timber for DoorJamb_L/R & Bunker_Post_* (ZERO Jenga stripes!)
     mat_timber_vert = mats.make_pbr(
-        "Mat_Bunker_TimberVertV3",
+        "Mat_Bunker_TimberVertV6",
         "dark_wood",
         uv_scale=(0.55, 1.35, 0.55),
         uv_rot_deg=(0.0, 0.0, 90.0),
         box_proj=False,
-        disp_scale=0.018,
-        normal_strength=1.15,
-        rough_scale=0.92,
-        albedo_tint=(0.50, 0.40, 0.31),
+        disp_scale=0.020,
+        normal_strength=1.22,
+        rough_scale=0.94,
+        albedo_tint=(0.34, 0.26, 0.19),
     )
     mat_charred_banyan = mats.make_pbr(
-        "Mat_GocCayDaCut_CharredBark",
+        "Mat_GocCayDaCut_CharredBarkV6",
         "dark_wood",
         uv_scale=(1.2, 1.2, 1.2),
         box_proj=True,
-        disp_scale=0.028,
+        disp_scale=0.030,
         rough_scale=1.12,
-        albedo_tint=(0.055, 0.042, 0.032),  # Deep artillery-charred blackened Banyan bark popping against mist!
+        albedo_tint=(0.045, 0.036, 0.028),  # Deep charred blackened Banyan bark popping against mist!
     )
     mat_rubble = mats.make_pbr(
-        "Mat_ConcreteRubble",
+        "Mat_ConcreteRubbleV6",
         "concrete_wall_008",
         uv_scale=(1.4, 1.4, 1.4),
         box_proj=True,
         disp_scale=0.028,
-        albedo_tint=(0.64, 0.62, 0.58),
+        albedo_tint=(0.58, 0.55, 0.50),
     )
     mat_rebar = mats.make_weathered_metal_mat("Mat_BentRebar", (0.28, 0.16, 0.11), metallic=0.72, roughness=0.58)
     mat_rusted_drum = mats.make_charred_steel_drum_mat()
     mat_brass = mats.make_brass_casing_mat()
     mat_flag = mats.make_vietnam_flag_mat()
-    mat_wood_pole = mats.make_pbr("Mat_FlagWood", "dark_wood", uv_scale=(1.5, 1.5, 1.5), box_proj=True, disp_scale=0.015, albedo_tint=(0.30, 0.22, 0.16))
+    mat_wood_pole = mats.make_pbr("Mat_FlagWood", "dark_wood", uv_scale=(1.5, 1.5, 1.5), box_proj=True, disp_scale=0.015, albedo_tint=(0.34, 0.26, 0.18))
 
-    # 1. Ham Ngam Concrete Bunker Shell (Pure Reinforced Concrete — ZERO Brick Ghosting!)
+    # 1. Ham Ngam Concrete Bunker Shell + 2 Rugged Longitudinal Exposed Ceiling Beams (concept_01!)
     floor = build_subdivided_slab(
         "Bunker_Floor", (0.0, -1.9, -0.10), (5.8, 6.8, 0.20), (14, 16, 2),
         mat_bunker_floor, noise_amp=0.014, seed=11,
     )
-    _apply_displace_4k(floor, cache, "concrete_floor_worn_001", strength=0.026)
+    _apply_displace_4k(floor, cache, "concrete_floor_worn_001", strength=0.028)
     _bake_modifiers_headless(floor)
 
     ceil = build_subdivided_slab(
-        "Bunker_Ceiling", (0.0, -1.9, 2.75), (6.0, 7.0, 0.42), (12, 14, 2),
-        mat_bunker_wall, noise_amp=0.018, seed=12,
+        "Bunker_Ceiling", (0.0, -1.9, 2.72), (6.0, 7.0, 0.42), (12, 14, 2),
+        mat_bunker_wall, noise_amp=0.020, seed=12,
     )
-    _apply_displace_4k(ceil, cache, "concrete_wall_008", strength=0.028)
+    _apply_displace_4k(ceil, cache, "concrete_wall_008", strength=0.032)
     _bake_modifiers_headless(ceil)
 
     for s_name, cx, cy, sx, sy in (
@@ -6493,32 +7597,26 @@ def build_shot1_hill_a1_bunker_dawn(
     ):
         w = build_subdivided_slab(
             s_name, (cx, cy, 1.32), (sx, sy, 2.75), (12, 12, 10),
-            mat_bunker_wall, noise_amp=0.018, seed=hash(s_name) % 999,
+            mat_bunker_wall, noise_amp=0.020, seed=hash(s_name) % 999,
         )
-        _apply_displace_4k(w, cache, "concrete_wall_008", strength=0.032)
+        _apply_displace_4k(w, cache, "concrete_wall_008", strength=0.036)
         _bake_modifiers_headless(w)
 
-    # Ceiling beams (horizontal planks) + vertical corner posts (VERTICAL wood grain — ZERO Jenga!)
-    for by in (-3.2, -1.6, -0.15):
+    # [LOOP V2-6] Two rugged exposed longitudinal weathered timber ceiling joists (matching concept_01 — ZERO theater curtains!)
+    for bx_j in (-0.96, +0.76):
         build_subdivided_slab(
-            f"Bunker_Beam_{by:.1f}", (0.0, by, 2.42), (5.2, 0.22, 0.24), (10, 2, 2),
-            mat_timber, noise_amp=0.010, seed=int((by + 5) * 10),
-        )
-    for px, py in ((-2.35, -0.1), (2.35, -0.1), (-2.35, -1.8), (2.35, -1.8)):
-        build_subdivided_slab(
-            f"Bunker_Post_{px:.1f}_{py:.1f}", (px, py, 1.20), (0.22, 0.22, 2.42), (2, 2, 10),
-            mat_timber_vert, noise_amp=0.008, seed=int(abs(px * 17 + py * 23)),
-            box_uv_scale=0.65,
+            f"Bunker_CeilingJoist_{bx_j:+.2f}", (bx_j, -1.85, 2.44), (0.24, 5.4, 0.24), (2, 14, 2),
+            mat_timber, noise_amp=0.012, seed=int(abs(bx_j * 100) + 41),
         )
 
-    # 2. Shell-Blasted Reinforced Concrete Bunker Doorway with Vertical Timber Jambs
+    # 2. Shell-Blasted Reinforced Concrete Bunker Doorway + Splintered Diagonal Hanging Plank Shards (concept_01!)
     build_bunker_concrete_doorway(
         name="Bunker_FrontBreachWall",
         center=(0.0, 1.10, 1.34),
         size=(5.9, 0.68, 2.78),
         door_center_x=-0.10,
-        door_width=1.85,
-        door_height=2.18,
+        door_width=2.04,
+        door_height=2.22,
         mat_wall=mat_bunker_wall,
         cache=cache,
         disp_tex_id="concrete_wall_008",
@@ -6527,41 +7625,44 @@ def build_shot1_hill_a1_bunker_dawn(
         mat_rebar=mat_rebar,
         mat_timber=mat_timber,
         mat_timber_vert=mat_timber_vert,
-        disp_strength=0.030,
+        disp_strength=0.032,
         seed=19540507,
     )
 
-    # 3. Sculpted Cratered Red-Laterite Hill A1 Exterior Terrain (y = +1.0 .. +49 m)
+    # 3. [LOOP V2-6] Sculpted Wet Red-Brown Laterite Mud Slope Rising to Hill A1 Crest (y=9.5m) then Dropping to Valley!
     def _hill_a1_z(x: float, y: float) -> float:
-        z = -0.04 + 0.042 * max(0.0, y - 3.5)
-        apron = max(0.0, min(1.0, (y - 2.2) / 3.5))
-        for cr_x, cr_y, cr_r, cr_d in ((-0.2, 6.2, 2.0, 0.36), (3.4, 11.5, 3.4, 0.80), (-5.2, 14.0, 4.2, 1.05)):
-            dist = math.hypot(x - cr_x, y - cr_y)
-            if dist < cr_r * 1.45:
-                u = dist / cr_r
-                if u < 1.0:
-                    z -= cr_d * (1.0 - u * u) * apron
-                else:
-                    rim = math.sin((u - 1.0) / 0.45 * math.pi)
-                    z += cr_d * 0.25 * rim * apron
-        # Organic crater-lip earth rise on left-third ridge for Goc Cay Da Cut (clearly visible inside doorway!)
-        d_banyan = math.hypot(x - (-0.76), y - 7.20)
-        if d_banyan < 2.2:
-            z += 0.32 * math.exp(-((d_banyan / 1.25) ** 2))
-        z += (
-            0.28 * math.sin(x * 0.24 + y * 0.16)
-            + 0.14 * math.cos(x * 0.55 - y * 0.42)
-            + 0.07 * math.sin(x * 1.1 + y * 0.9)
+        # Organic rise from concrete sill (y=1.1m, z=-0.03) up to red-clay Hill A1 crest around y=9.5m,
+        # higher on left-third crest for Goc Cay Da Cut (z~1.42m), gently lower on right (z~0.92m),
+        # then dropping down behind y>11.2m into the misty Muong Thanh valley so sky & green mountains show cleanly!
+        y_rel = max(0.0, y - 1.2)
+        t_rise = _smoothstep(0.0, 8.6, y_rel)
+        # Left side crest sits higher (~1.42m), right side gentler (~0.92m) matching concept_01!
+        crest_h = 1.14 + 0.34 * _smoothstep(1.2, -2.6, x)
+        valley_drop = 1.0 - 0.85 * _smoothstep(10.6, 22.0, y)
+        z = -0.03 + crest_h * (t_rise ** 0.92) * valley_drop
+
+        # Churned wet mud ruts, boot tracks & small shell depressions right from y=1.5m (ZERO flat pink floor!)
+        apron = _smoothstep(0.2, 2.0, y_rel)
+        ruts = (
+            0.065 * math.sin(x * 2.1 + y * 0.85)
+            + 0.042 * math.cos(x * 4.2 - y * 2.6)
+            + 0.028 * math.sin(x * 7.8 + y * 5.2)
         ) * apron
-        return z
+        # Subtle depressed wet muddy footpath leading out center of bunker doorway toward right sandbags
+        path_d = abs(x - (-0.15 + 0.06 * y_rel))
+        path_rut = -0.095 * math.exp(-((path_d / 0.85) ** 2)) * _smoothstep(0.5, 2.5, y_rel) * (1.0 - _smoothstep(7.5, 11.5, y))
+        # Natural earth mound under Goc Cay Da Cut on left-third crest (-1.90, 9.30)
+        d_banyan = math.hypot(x - (-1.90), y - 9.30)
+        banyan_mound = 0.24 * math.exp(-((d_banyan / 1.45) ** 2))
+        return z + ruts + path_rut + banyan_mound
 
     bm_ter = bmesh.new()
-    gx, gy = 90, 80
-    w_x, len_y = 46.0, 48.0
+    gx, gy = 96, 84
+    w_x, len_y = 40.0, 32.0
     verts_grid: List[List[bmesh.types.BMVert]] = []
     for iy in range(gy + 1):
         ty = iy / float(gy)
-        y = 1.0 + ty * len_y
+        y = 1.05 + ty * len_y
         row = []
         for ix in range(gx + 1):
             tx = ix / float(gx) - 0.5
@@ -6573,43 +7674,43 @@ def build_shot1_hill_a1_bunker_dawn(
             bm_ter.faces.new(
                 (verts_grid[iy][ix], verts_grid[iy][ix + 1], verts_grid[iy + 1][ix + 1], verts_grid[iy + 1][ix])
             )
-    terrain = _link_bmesh_object(bm_ter, "HillA1_CrateredTerrain", mat=mat_red_laterite, smooth=True, box_uv_scale=0.22)
-    _apply_displace_4k(terrain, cache, "red_laterite_soil_stones", strength=0.068)
+    terrain = _link_bmesh_object(bm_ter, "HillA1_CrateredTerrain", mat=mat_red_laterite, smooth=True, box_uv_scale=0.32)
+    _apply_displace_4k(terrain, cache, "brown_mud_02", strength=0.056)
     _bake_modifiers_headless(terrain)
 
-    # [P0-7] Organic Mud-Track & Broken-Concrete Threshold Apron destroying the razor-straight doorway floor seam!
+    # Organic Mud-Track & Broken-Concrete Threshold Apron blending red-clay mud right across bunker sill!
     bm_apr = bmesh.new()
-    ax_n, ay_n = 26, 20
+    ax_n, ay_n = 28, 22
     apr_grid: List[List[bmesh.types.BMVert]] = []
     for iy in range(ay_n + 1):
         ty = iy / float(ay_n)
-        py = 0.25 + ty * 1.95  # Spills from interior concrete (y=0.25) across sill (y=1.10) into mud (y=2.20)!
+        py = 0.20 + ty * 2.10
         row = []
         for ix in range(ax_n + 1):
             tx = (ix / float(ax_n)) - 0.5
-            px = -0.10 + tx * 2.55
-            # Irregular organic mud tongues & churned boot-track ruts extending inward into doorway
-            tongue = 0.35 * math.sin(px * 3.8 + 0.7) + 0.20 * math.cos(px * 7.2)
-            t_eff = max(0.0, min(1.0, (py - (0.55 + tongue)) / 1.15))
-            h_mud = 0.046 * (t_eff ** 1.3) * (1.0 - max(0.0, abs(tx) * 2.0 - 0.65) ** 2)
-            h_mud += 0.016 * t_eff * math.sin(px * 9.0 + py * 7.0) + 0.010 * t_eff * math.cos(px * 15.0 - py * 11.0)
-            pz = -0.012 + h_mud
+            px = -0.10 + tx * 2.75
+            tongue = 0.38 * math.sin(px * 3.6 + 0.7) + 0.22 * math.cos(px * 7.4)
+            t_eff = max(0.0, min(1.0, (py - (0.50 + tongue)) / 1.15))
+            h_mud = 0.048 * (t_eff ** 1.25) * (1.0 - max(0.0, abs(tx) * 2.0 - 0.65) ** 2)
+            h_mud += 0.018 * t_eff * math.sin(px * 8.5 + py * 6.8) + 0.011 * t_eff * math.cos(px * 14.0 - py * 10.5)
+            pz = -0.010 + h_mud
             row.append(bm_apr.verts.new((px, py, pz)))
         apr_grid.append(row)
     for iy in range(ay_n):
         for ix in range(ax_n):
             bm_apr.faces.new((apr_grid[iy][ix], apr_grid[iy][ix + 1], apr_grid[iy + 1][ix + 1], apr_grid[iy + 1][ix]))
-    apron_obj = _link_bmesh_object(bm_apr, "Doorway_MudSpillApron", mat=mat_doorway_mud, smooth=True, box_uv_scale=0.65)
-    _apply_displace_4k(apron_obj, cache, "brown_mud_02", strength=0.022)
+    apron_obj = _link_bmesh_object(bm_apr, "Doorway_MudSpillApron", mat=mat_doorway_mud, smooth=True, box_uv_scale=0.68)
+    _apply_displace_4k(apron_obj, cache, "brown_mud_02", strength=0.024)
     _bake_modifiers_headless(apron_obj)
 
-    # [P1-2] Multi-Layered Rugged Misty Dien Bien Phu Mountain Massif (ZERO smooth grey whale hump!)
-    for layer_idx, (y_base, y_span, x_span, h_scale, freq_x, phase) in enumerate((
-        (46.0, 26.0, 120.0, 7.2, 0.095, 1.3),
-        (78.0, 48.0, 180.0, 14.5, 0.062, 4.1),
+    # [LOOP V2-6] Soft Misty Dark-Green Forested Muong Thanh Mountain Ridges (smooth=True, lower than top sky!)
+    # Leaves upper ~30% of doorway bright overcast white dawn sky so red flag & charred Banyan pop crisply!
+    for layer_idx, (y_base, y_span, x_span, h_scale, freq_x, phase, x_bias) in enumerate((
+        (58.0, 28.0, 140.0, 5.2, 0.072, 1.1, -12.0),
+        (92.0, 44.0, 200.0, 8.8, 0.048, 3.6, -18.0),
     )):
         bm_mt = bmesh.new()
-        nx_m, ny_m = 68, 16
+        nx_m, ny_m = 64, 14
         m_rows = []
         for iy in range(ny_m):
             ty = iy / float(ny_m - 1)
@@ -6617,229 +7718,245 @@ def build_shot1_hill_a1_bunker_dawn(
             row = []
             for ix in range(nx_m):
                 x = (ix / float(nx_m - 1) - 0.5) * x_span
-                # Multi-octave rugged serrated limestone ridges
+                # Slopes higher on left (behind Banyan), gentler down to right behind flag & soldier (concept_01!)
+                slope_lr = 0.55 + 0.55 * _smoothstep(24.0, -32.0, x - x_bias)
                 r_prof = (
-                    0.55 * abs(math.sin(x * freq_x + phase))
-                    + 0.30 * abs(math.cos(x * freq_x * 2.35 - y * 0.04 + phase))
-                    + 0.18 * math.sin(x * freq_x * 5.2 + y * 0.09)
-                    + 0.08 * math.cos(x * freq_x * 11.0 - phase)
+                    0.58 * (0.5 + 0.5 * math.sin(x * freq_x + phase))
+                    + 0.28 * (0.5 + 0.5 * math.cos(x * freq_x * 2.15 - y * 0.03 + phase))
+                    + 0.14 * math.sin(x * freq_x * 4.5 + y * 0.07)
                 )
-                ridge = 1.2 + h_scale * r_prof * math.sin(ty * math.pi) ** 0.55
+                ridge = -0.5 + h_scale * slope_lr * r_prof * (math.sin(ty * math.pi) ** 0.55)
                 row.append(bm_mt.verts.new((x, y, ridge)))
             m_rows.append(row)
         for iy in range(ny_m - 1):
             for ix in range(nx_m - 1):
                 bm_mt.faces.new((m_rows[iy][ix], m_rows[iy][ix + 1], m_rows[iy + 1][ix + 1], m_rows[iy + 1][ix]))
-        _link_bmesh_object(bm_mt, f"MuongThanh_MistyMassif_{layer_idx}", mat=mat_distant_ridge, smooth=False, box_uv_scale=0.05)
+        _link_bmesh_object(bm_mt, f"MuongThanh_MistyGreenMassif_{layer_idx}", mat=mat_distant_ridge, smooth=True, box_uv_scale=0.04)
 
-    # 4. Real Draped Photogrammetry Sandbag Breastworks + Coiled Barbed Wire + Threshold Spilled Bags!
+    # 4. Muddy Sandbag Breastwork on Right Slope + Rusted Coiled Barbed Wire behind it (concept_01!)
     place_draped_sandbag_wall(
-        lib, mat_sandbag, (-3.6, 2.9, -0.02), (-0.95, 4.2, 0.02), tiers=4, curve_bulge=0.22, seed=201, tag="OuterSandbags_L",
-        z_fn=_hill_a1_z, sink_z=0.08,
+        lib, mat_sandbag, (0.28, 5.95, 0.0), (2.45, 5.20, 0.0), tiers=4, curve_bulge=-0.16, seed=202, tag="OuterSandbags_R",
+        z_fn=_hill_a1_z, sink_z=0.10,
     )
     place_draped_sandbag_wall(
-        lib, mat_sandbag, (0.92, 4.1, 0.02), (4.2, 2.7, -0.02), tiers=5, curve_bulge=-0.20, seed=202, tag="OuterSandbags_R",
-        z_fn=_hill_a1_z, sink_z=0.08,
+        lib, mat_sandbag, (1.15, 0.35, 0.0), (2.35, -0.55, 0.0), tiers=4, seed=203, tag="InnerSandbags_R",
     )
-    place_draped_sandbag_wall(
-        lib, mat_sandbag, (0.95, 0.40, 0.0), (2.25, -0.45, 0.0), tiers=4, seed=203, tag="InnerSandbags_R",
-    )
-    # 3 half-buried collapsed sandbags spilling across doorway sill edge!
-    bag_proto = lib.get_prefab("cement_bag", pivot_mode="bottom")
-    if bag_proto is not None:
-        for bi, (bx_s, by_s, byaw) in enumerate(((-0.84, 1.38, 22.0), (-0.72, 1.02, -35.0), (0.68, 1.48, -18.0))):
-            b_objs = lib.place_info(
-                bag_proto, location=(bx_s, by_s, 0.0), rotation_deg=(4.0, -3.0, byaw),
-                scale=(0.82, 0.82, 0.72), material_override=mat_sandbag, tag_prefix=f"SillBag_{bi}",
-            )
-            ground_obj_to_z(b_objs, -0.04)
+    # Rusted concertina barbed wire directly behind the right sandbags & soldier (matching concept_01!)
+    bw_z0 = _hill_a1_z(0.35, 6.75) + 0.42
+    bw_z1 = _hill_a1_z(2.85, 6.20) + 0.42
+    build_barbed_wire_concertina("HillA1_BarbedWire_R", (0.35, 6.75, bw_z0), (2.85, 6.20, bw_z1), mat_rebar, radius=0.26, coils=12, seed=542)
 
-    build_barbed_wire_concertina("HillA1_BarbedWire_L", (-3.1, 3.6, 0.62), (-1.05, 4.65, 0.64), mat_rebar, radius=0.22, coils=11, seed=541)
-    build_barbed_wire_concertina("HillA1_BarbedWire_R", (1.05, 4.55, 0.72), (3.4, 3.4, 0.68), mat_rebar, radius=0.22, coils=11, seed=542)
-
-    # 5. [P0-1][P0-7] Grounded Bunker Clutter using EXACT crate_top_z + Horizontal Stick Grenade + Thin-Glass Lamp!
-    crate_objs = lib.place("wooden_military_crate", (-1.78, -1.12, 0.0), (0, 0, 14.0), scale=1.0, tag_prefix="Bunker")
+    # 5. [LOOP V2-6] Left Crate Clutter: Weathered Hurricane Lantern (Lantern_01) + Radio + Horizontal Stick Grenade (gap=0.0!)
+    crate_objs = lib.place("wooden_military_crate", (-1.74, -1.16, 0.0), (0, 0, 16.0), scale=1.0, tag_prefix="Bunker")
     ground_obj_to_z(crate_objs, 0.0)
     crate_top_z = get_objects_world_max_z(crate_objs)
     audit_grounding(grounding_records, "Shot1_MilitaryCrate", crate_objs, 0.0)
 
-    ammo_objs = lib.place("ammo_box", (-1.62, -0.25, 0.0), (0, 0, -24.0), scale=1.0, tag_prefix="Bunker")
+    ammo_objs = lib.place("ammo_box", (-1.66, -0.22, 0.0), (0, 0, -24.0), scale=1.0, tag_prefix="Bunker")
     ground_obj_to_z(ammo_objs, 0.0)
     audit_grounding(grounding_records, "Shot1_AmmoBox", ammo_objs, 0.0)
 
-    radio_objs = lib.place("vintage_radio_transceiver", (-1.82, -1.15, crate_top_z), (0, 0, 32.0), scale=1.0, tag_prefix="Bunker")
+    radio_objs = lib.place("vintage_radio_transceiver", (-1.44, -0.96, crate_top_z), (0, 0, 26.0), scale=1.02, tag_prefix="Bunker")
     ground_obj_to_z(radio_objs, crate_top_z)
     audit_grounding(grounding_records, "Shot1_RadioTransceiver", radio_objs, crate_top_z)
 
-    # [P0-1] Stick grenade LYING FLAT HORIZONTALLY on its side (rot_x=89 deg — NEVER balanced vertically!)
-    gren_objs = lib.place("stick_grenade", (-1.38, -0.88, crate_top_z), (89.0, 5.0, 54.0), scale=1.15, tag_prefix="Bunker")
+    gren_objs = lib.place("stick_grenade", (-1.52, -1.28, crate_top_z), (89.0, 5.0, 56.0), scale=1.18, tag_prefix="Bunker")
     ground_obj_to_z(gren_objs, crate_top_z)
     audit_grounding(grounding_records, "Shot1_StickGrenade", gren_objs, crate_top_z)
 
-    ground_obj_to_z(lib.place("wooden_crate_01", (-2.02, -2.10, 0.0), (0, 0, 6.0), scale=0.95, tag_prefix="Bunker"), 0.0)
+    ground_obj_to_z(lib.place("wooden_crate_01", (-2.05, -2.12, 0.0), (0, 0, 6.0), scale=0.95, tag_prefix="Bunker"), 0.0)
 
-    # [P0-7] Thin-Glass Oil Lamp + Visible Glowing Wick Flame Seated Flush on crate_top_z!
-    lamp_objs = lib.place("vintage_oil_lamp", (-1.58, -1.48, crate_top_z), (0, 0, 20.0), scale=1.08, tag_prefix="Bunker")
+    # Swap Shot 1 left crate lamp to classic weathered metal hurricane lantern (Lantern_01 — matching concept_01!)
+    lamp_objs = lib.place("Lantern_01", (-1.92, -1.26, crate_top_z), (0, 0, 18.0), scale=1.08, tag_prefix="BunkerLantern")
     ground_obj_to_z(lamp_objs, crate_top_z)
-    setup_oil_lamp_realistic(lamp_objs, mats, weathered_metal_base=True, metal_mat=mat_rusted_drum)
-    audit_grounding(grounding_records, "Shot1_OilLamp", lamp_objs, crate_top_z)
+    _, lantern_flame_pos = setup_hurricane_lantern_realistic(lamp_objs, mats)
+    audit_grounding(grounding_records, "Shot1_HurricaneLantern", lamp_objs, crate_top_z)
     add_light(
-        "Bunker_OilLamp_WarmFill", "POINT", (-1.55, -1.45, crate_top_z + 0.26),
-        energy=82.0, color=(1.0, 0.56, 0.20), radius=0.14,
+        "Bunker_Lantern_WarmFill", "POINT",
+        (lantern_flame_pos.x + 0.06, lantern_flame_pos.y - 0.06, lantern_flame_pos.z + 0.02),
+        energy=88.0, color=(1.0, 0.56, 0.18), radius=0.12,
     )
 
-    barrel_objs = lib.place("Barrel_01", (2.02, -1.42, 0.0), (0, 0, 18.0), scale=0.96, material_override=mat_rusted_drum, tag_prefix="Bunker")
+    barrel_objs = lib.place("Barrel_01", (2.05, -1.45, 0.0), (0, 0, 18.0), scale=0.96, material_override=mat_rusted_drum, tag_prefix="Bunker")
     ground_obj_to_z(barrel_objs, 0.0)
-    ground_obj_to_z(lib.place("rusted_spade_01", (1.62, -0.68, 0.0), (14.0, 8.0, -45.0), scale=1.05, tag_prefix="Bunker"), 0.0)
-    leaning_bags = lib.get_variants("compost_bags", name_filter=["leaning", "standing"])
-    if leaning_bags:
-        ground_obj_to_z(
-            lib.place_info(leaning_bags[0], (1.72, -1.92, 0.0), (0, 0, -68.0), scale=0.82, material_override=mat_sandbag, tag_prefix="BunkerLeanBag"),
-            0.0,
-        )
+    ground_obj_to_z(lib.place("rusted_spade_01", (1.68, -0.68, 0.0), (14.0, 8.0, -45.0), scale=1.05, tag_prefix="Bunker"), 0.0)
 
-    # 6. [P0-2] Hero Exterior Landmarks: 100% Organic Photogrammetry Charred Goc Cay Da Cut on Left-Third Ridge!
-    # Moved out of crater onto left-third ridge (-0.76, 7.20) so shattered charred silhouette reads clearly inside doorway!
-    stump_x, stump_y = -0.76, 7.20
+    # 6. [LOOP V2-6] Hero Exterior Landmarks Matched 1:1 to concept_01!
+    # A. Blackened Artillery-Shattered Goc Cay Da Cut on Left-Third Red-Clay Crest (-1.90, 9.30)!
+    stump_x, stump_y = -1.90, 9.30
     stump_z = _hill_a1_z(stump_x, stump_y)
     stump_objs = lib.place(
         "tree_stump_01",
-        (stump_x, stump_y, stump_z + 0.22),
-        (6.0, -7.0, 28.0),
-        scale=(1.65, 1.65, 2.75),
+        (stump_x, stump_y, stump_z + 0.05),
+        (4.0, -6.0, 28.0),
+        scale=(1.45, 1.45, 2.25),
         material_override=mat_charred_banyan,
         tag_prefix="GocCayDaCut",
     )
-    # Flared charred banyan root collar anchoring the elevated trunk seamlessly into the crater-lip earth ridge
+    ground_obj_to_z(stump_objs, stump_z - 0.14)
     root_objs = lib.place(
         "root_cluster_01",
-        (stump_x + 0.10, stump_y - 0.28, stump_z),
-        (5.0, 8.0, -25.0),
-        scale=(1.75, 1.75, 1.85),
+        (stump_x + 0.08, stump_y - 0.22, stump_z),
+        (4.0, 6.0, -22.0),
+        scale=(1.45, 1.45, 1.35),
         material_override=mat_charred_banyan,
         tag_prefix="GocCayDaCut",
     )
-    ground_obj_to_z(root_objs, stump_z - 0.12)
-    # Second organic shattered charred trunk/fork nested naturally into crown (100% scanned bark, ZERO cylinders!)
+    ground_obj_to_z(root_objs, stump_z - 0.16)
+    # Jagged charred artillery-splintered crown prongs rising out of tree_stump_01 (exact concept_01 silhouette!)
     stump_top_z = get_objects_world_max_z(stump_objs)
-    fork_base_z = max(stump_z + 0.45, stump_top_z - 0.34)
-    stump2_objs = lib.place(
-        "tree_stump_01",
-        (stump_x - 0.16, stump_y + 0.12, fork_base_z),
-        (13.0, -14.0, 146.0),
-        scale=(1.15, 1.15, 2.20),
-        material_override=mat_charred_banyan,
-        tag_prefix="GocCayDaCut2",
-    )
-    ground_obj_to_z(stump2_objs, fork_base_z)
+    bm_sp = bmesh.new()
+    for sx_o, sy_o, sh_o, lean_x, lean_y, rad_b in (
+        (-0.18, 0.02, 0.72, -0.14, 0.02, 0.11),
+        (0.02, -0.04, 0.94, 0.04, -0.04, 0.13),
+        (0.18, 0.04, 0.62, 0.16, 0.05, 0.095),
+        (-0.06, 0.10, 0.56, -0.05, 0.10, 0.085),
+    ):
+        base_p = Vector((stump_x + sx_o, stump_y + sy_o, max(stump_z + 0.45, stump_top_z - 0.35)))
+        tip_p = base_p + Vector((lean_x, lean_y, sh_o))
+        n_s = 7
+        r0 = [bm_sp.verts.new((base_p.x + rad_b * math.cos(2 * math.pi * k / n_s), base_p.y + rad_b * math.sin(2 * math.pi * k / n_s), base_p.z)) for k in range(n_s)]
+        r1 = [bm_sp.verts.new((base_p.lerp(tip_p, 0.6).x + rad_b * 0.52 * math.cos(2 * math.pi * k / n_s), base_p.lerp(tip_p, 0.6).y + rad_b * 0.52 * math.sin(2 * math.pi * k / n_s), base_p.lerp(tip_p, 0.6).z)) for k in range(n_s)]
+        vt = bm_sp.verts.new(tip_p)
+        for k in range(n_s):
+            nk = (k + 1) % n_s
+            bm_sp.faces.new((r0[k], r0[nk], r1[nk], r1[k]))
+            bm_sp.faces.new((r1[k], r1[nk], vt))
+    _link_bmesh_object(bm_sp, "GocCayDaCut_SplinteredCrown", mat=mat_charred_banyan, smooth=False, box_uv_scale=1.6)
 
-    ground_obj_to_z(lib.place("boulder_01", (2.6, 8.2, _hill_a1_z(2.6, 8.2)), (0, 0, 42.0), scale=0.92, tag_prefix="HillA1"), _hill_a1_z(2.6, 8.2) - 0.05)
-
-    # [P0-2] Crisp backlit crimson 5-star Vietnam Flag flying IN FRONT OF distant crest & 100% UNCLIPPED in doorway sky!
-    # At y=7.20m: doorway top lintel sightline = 3.27m; ridge silhouette ~2.25m -> flag spans z=2.28..3.02m!
-    flag_x, flag_y = 0.62, 7.20
+    # B. Battle-Frayed Crimson 5-Star Flag on Crooked Bamboo Pole (100% Unclipped in Bright Dawn Sky!)
+    flag_x, flag_y = 0.12, 9.15
     flag_z = _hill_a1_z(flag_x, flag_y)
     build_vietnam_flag_on_pole(
-        (flag_x, flag_y, flag_z),
-        pole_height=2.78,
+        (flag_x, flag_y, flag_z - 0.05),
+        pole_height=2.48,
         mat_flag=mat_flag,
         mat_wood=mat_wood_pole,
-        wind_yaw_deg=172.0,
+        wind_yaw_deg=-14.0,
         fw=1.18,
         fh=0.74,
     )
 
-    # [P0-3] REAL KNEELING 3/4-Profile Viet Minh 1954 Ally crouched low behind right sandbags aiming up Hill A1!
-    ally_x, ally_y = 0.72, 5.05
+    # C. Kneeling Viet Minh 1954 Ally in Rich Dark Muddy Olive-Green Uniform (ZERO white ghost!)
+    ally_x, ally_y = 0.96, 5.45
     ally_gz = _hill_a1_z(ally_x, ally_y)
     ally_objs = humans.dress_and_pose_soldier(
         name="Shot1_VietMinh_SummitAlly",
         faction="vietminh_1954",
         location=(ally_x, ally_y, ally_gz),
-        yaw_deg=-52.0,
+        yaw_deg=68.0,
         lib=lib,
         crouch=0.78,
         ground_z=ally_gz,
-        add_iff_band=True,
+        add_iff_band=False,
         seed=19541,
         pose_style="kneel",
     )
     audit_grounding(grounding_records, "Shot1_VietMinh_SummitAlly", ally_objs, ally_gz)
 
-    # Scatter concrete rubble spilling across doorway sill + exterior crater rocks + spent brass!
+    # D. Scattered Blasted Concrete Rubble Slabs across Doorway + Grass Tufts along Red-Clay Crest!
     rng = random.Random(5401)
     stones = lib.get_variants("namaqualand_stones_01")
     rocks = lib.get_variants("rock_moss_set_01") + lib.get_variants("namaqualand_rocks_01")
-    for i in range(44):
+    grasses = lib.get_variants("grass_medium_01")
+    ferns = lib.get_variants("fern_02")
+
+    # Flat shattered concrete slab chunks across doorway mud-concrete transition (exact concept_01 foreground!)
+    for i in range(48):
         if stones:
-            # Concentrate 20 chunks right across doorway mud-concrete threshold (y in 0.55..1.95)!
-            if i < 20:
-                sx = rng.uniform(-1.05, 0.92)
-                sy = rng.uniform(0.55, 1.95)
-                sc = rng.uniform(0.14, 0.36)
+            if i < 26:
+                sx = rng.uniform(-1.22, 1.05)
+                sy = rng.uniform(0.35, 2.55)
+                sc = rng.uniform(0.16, 0.42)
+                sc_z = sc * rng.uniform(0.32, 0.58)
             else:
-                sx = rng.uniform(-2.1, 2.0)
-                sy = rng.uniform(-2.4, 2.8)
-                sc = rng.uniform(0.16, 0.44)
+                sx = rng.uniform(-2.4, 2.2)
+                sy = rng.uniform(-2.2, 4.2)
+                sc = rng.uniform(0.14, 0.36)
+                sc_z = sc * rng.uniform(0.45, 0.78)
             st_objs = lib.place_info(
                 rng.choice(stones),
                 location=(sx, sy, 0.0),
-                rotation_deg=(rng.uniform(-18, 18), rng.uniform(-18, 18), rng.uniform(0, 360)),
-                scale=sc,
-                material_override=mat_rubble if sy < 1.55 else None,
+                rotation_deg=(rng.uniform(-14, 14), rng.uniform(-14, 14), rng.uniform(0, 360)),
+                scale=(sc * 1.15, sc, sc_z),
+                material_override=mat_rubble if sy < 2.25 else None,
                 tag_prefix="FloorDebris",
             )
-            ground_obj_to_z(st_objs, -0.015 if sy < 1.35 else _hill_a1_z(sx, sy) - 0.025)
-    for i in range(14):
+            ground_obj_to_z(st_objs, -0.015 if sy < 1.30 else _hill_a1_z(sx, sy) - 0.025)
+
+    # Sparse mud-spattered grass tufts along the red-clay Hill A1 ridge & banyan crest (concept_01!)
+    for gi in range(36):
+        gx_p = rng.uniform(-3.8, 2.8)
+        gy_p = rng.uniform(4.2, 10.6)
+        gz_p = _hill_a1_z(gx_p, gy_p) - 0.04
+        if grasses and gi % 4 != 3:
+            lib.place_info(
+                rng.choice(grasses),
+                location=(gx_p, gy_p, gz_p),
+                rotation_deg=(rng.uniform(-8, 8), rng.uniform(-8, 8), rng.uniform(0, 360)),
+                scale=rng.uniform(0.55, 1.15),
+                tag_prefix="HillGrass",
+            )
+        elif ferns:
+            lib.place_info(
+                rng.choice(ferns),
+                location=(gx_p, gy_p, gz_p),
+                rotation_deg=(rng.uniform(-10, 10), rng.uniform(-10, 10), rng.uniform(0, 360)),
+                scale=rng.uniform(0.45, 0.85),
+                tag_prefix="HillFern",
+            )
+
+    for i in range(12):
         if rocks:
-            rx_p, ry_p = rng.uniform(-6.5, 6.5), rng.uniform(4.5, 18.0)
+            rx_p, ry_p = rng.uniform(-5.5, 5.5), rng.uniform(4.0, 11.0)
             ground_obj_to_z(
                 lib.place_info(
                     rng.choice(rocks),
                     location=(rx_p, ry_p, 0.0),
                     rotation_deg=(0, 0, rng.uniform(0, 360)),
-                    scale=rng.uniform(0.35, 0.90),
+                    scale=rng.uniform(0.28, 0.72),
                     tag_prefix="CraterRock",
                 ),
                 _hill_a1_z(rx_p, ry_p) - 0.05,
             )
 
-    brass_pts = [(rng.uniform(-0.85, 0.95), rng.uniform(-1.95, 0.55), 0.004) for _ in range(18)]
+    brass_pts = [(rng.uniform(-0.85, 0.95), rng.uniform(-1.95, 0.65), 0.004) for _ in range(20)]
     scatter_spent_brass_casings("Bunker_SpentBrass", brass_pts, mat_brass, seed=5401)
 
-    # 7. Cycles Light Portal + Dawn Sun + Cool Sky Bounce + Crisp Atmospheric Mist (density 0.0062!)
+    # 7. Cycles Light Portal + Dawn Sun + Cool Sky Bounce + Crisp Low-Density Valley Mist (density = 0.0018!)
     add_light_portal(
         "Bunker_Doorway_Portal",
         location=(-0.10, 1.54, 1.15),
-        size_x=2.15,
-        size_y=2.35,
+        size_x=2.30,
+        size_y=2.38,
         look_at=(-0.10, -2.5, 1.15),
     )
     add_light(
-        "Dawn_LowSun", "SUN", (3.5, 18.0, 6.8),
-        energy=7.5, color=(1.0, 0.90, 0.76), look_at=(-0.75, -1.6, 0.35), sun_angle_deg=1.8,
+        "Dawn_LowSun", "SUN", (4.5, 18.0, 8.2),
+        energy=6.2, color=(1.0, 0.92, 0.82), look_at=(-0.65, -1.6, 0.35), sun_angle_deg=2.4,
     )
     add_light(
         "Bunker_SkyBounce_Fill", "AREA", (-0.10, 1.05, 1.25),
-        energy=185.0, color=(0.78, 0.87, 1.0), look_at=(-0.15, -3.5, 1.10),
-        size_x=1.80, size_y=2.05, visible_camera=False,
+        energy=175.0, color=(0.80, 0.88, 1.0), look_at=(-0.15, -3.5, 1.10),
+        size_x=1.95, size_y=2.10, visible_camera=False,
     )
     add_light(
         "Bunker_InteriorAmbient_Soft", "AREA", (0.25, -0.85, 2.32),
-        energy=36.0, color=(0.78, 0.84, 0.92), look_at=(0.2, -0.4, 0.55),
+        energy=32.0, color=(0.78, 0.84, 0.92), look_at=(0.2, -0.4, 0.55),
         size_x=2.6, size_y=1.9, visible_camera=False,
     )
+    # [LOOP V2-6] Lowered density to 0.0018 & shifted past foreground soldier so soldier/banyan/flag stay crisp!
     add_volumetric_atmosphere(
         "Vol_BunkerDoorwayMist",
-        center=(0.0, 8.0, 3.2),
-        size=(20.0, 24.0, 8.5),
-        density=0.0028,
+        center=(0.0, 26.0, 4.5),
+        size=(44.0, 38.0, 14.0),
+        density=0.0018,
         anisotropy=0.72,
-        color=(0.86, 0.90, 0.96),
-        noise_variation=0.28,
+        color=(0.88, 0.92, 0.96),
+        noise_variation=0.26,
     )
 
-    # 8. [P0-3] 14mm f/7.1 Bodycam Camera + Matte Deep-Creased Dark-Khaki 1P Arms + GoPro Vignette Optics!
+    # 8. 14mm f/7.1 Bodycam Camera + Upgraded 1954 Mosin-Nagant M44 + Readable Khaki Creased 1P Arms!
     cam = create_bodycam_camera(
         scene,
         location=(0.10, -3.15, 1.40),
@@ -6847,21 +7964,26 @@ def build_shot1_hill_a1_bunker_dawn(
         lens_mm=14.0,
         focus_distance=5.0,
         aperture_fstop=7.1,
-        roll_deg=-1.6,
+        roll_deg=-1.2,
     )
     place_1p_rifle_rig(
         lib, humans, mats, cam,
-        cam_offset=(0.165, -0.155, -0.44),
-        yaw_deg=-9.2, pitch_deg=-2.2, roll_deg=-11.0,
-        sleeve_rgb=(0.08, 0.10, 0.055), wet_rain=True,
+        cam_offset=(0.160, -0.152, -0.43),
+        yaw_deg=-9.6, pitch_deg=-2.0, roll_deg=-10.5,
+        sleeve_rgb=(0.21, 0.19, 0.12), wet_rain=True,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=0.98, glare_mix=-0.46, glare_size=8,
         lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.56,
-        saturation=0.88, grain_strength=0.0055,
+        saturation=0.90, grain_strength=0.0055,
     )
 
-    return {"hdri": hdri_used, "glb_name": "hill_a1_bunker_v2.glb", "grounding_audit": grounding_records}
+    return {
+        "hdri": hdri_used,
+        "glb_name": "hill_a1_bunker_v2.glb",
+        "weapon_1p_id": "mosin_m44_1954",
+        "grounding_audit": grounding_records,
+    }
 
 
 # ===========================================================================
@@ -6874,34 +7996,33 @@ def build_shot2_hill_a1_night_trench(
     lib: PhotogrammetryLibrary,
     humans: HumanMeshLibrary,
 ) -> Dict[str, Any]:
-    log("=== Building Shot 2: Hill A1 Act 1 Wet Red-Clay Night Trench (Loop V2-3 Masterpiece Overhaul) ===")
+    log("=== Building Shot 2: Hill A1 Act 1 Wet Red-Clay Night Trench (Loop V2-6 Concept-Matched Rebuild) ===")
     grounding_records: List[Dict[str, Any]] = []
-    scene.view_settings.exposure = 0.25
-    # [P1-3] Dark stormy overcast monsoon night sky (paired with turbulent overhead storm cloud dome!)
+    scene.view_settings.exposure = 0.30
     hdri_used = setup_hdri_world(
         scene,
         cache.hdri_path("dikhololo_night"),
-        strength=0.42,
+        strength=0.38,
         z_rot_deg=45.0,
-        tint_rgb=(0.44, 0.54, 0.72),
+        tint_rgb=(0.40, 0.50, 0.70),
     )
 
-    # [P0-4] Smooth wet Dien Bien Phu red-clay mud with vertical rain-runoff wetness streaks (ZERO sandpaper gravel!)
-    mat_trench_clay = mats.make_wet_red_clay_trench_mat()
+    # Rich wet dark-red Dien Bien Phu laterite clay mud (matching concept_02!)
+    mat_trench_clay = mats.make_wet_red_clay_trench_mat("Mat_Trench_WetRedClayV6")
     mat_mud_puddles = mats.make_pbr(
-        "Mat_TrenchFloor_MudPuddles",
+        "Mat_TrenchFloor_MudPuddlesV6",
         "brown_mud_02",
         uv_scale=(0.55, 0.55, 0.55),
         box_proj=True,
         disp_scale=0.018,
-        rough_scale=0.40,
+        rough_scale=0.36,
+        albedo_tint=(0.48, 0.21, 0.12),  # Rich reflective wet dark-red Dien Bien Phu mud puddles!
         wet_puddles=0.95,
         puddle_noise_scale=0.65,
-        puddle_threshold=0.42,
+        puddle_threshold=0.40,
     )
-    # Matte wet mud-soaked burlap sandbags (coat_b = 0.10, roughness 0.68-0.88 — ZERO plastic leather bags!)
     mat_sandbag = mats.make_blended_pbr(
-        "Mat_Trench_SandbagsV3",
+        "Mat_Trench_SandbagsV6",
         "hessian_230",
         "brown_mud_02",
         uv_scale_a=(1.8, 1.8, 1.8),
@@ -6912,15 +8033,14 @@ def build_shot2_hill_a1_night_trench(
         z_min=1.74,
         z_max=2.45,
         disp_scale=0.014,
-        tint_a=(0.72, 0.66, 0.56),
-        tint_b=(0.42, 0.22, 0.15),
+        tint_a=(0.56, 0.50, 0.40),
+        tint_b=(0.38, 0.18, 0.11),
         rough_scale_a=0.98,
         rough_scale_b=0.76,
         coat_b=0.10,
     )
-    # [P1-3] Mud-caked worn wooden duckboards (brown_planks_04 blended with brown_mud_02!)
     mat_duckboard = mats.make_blended_pbr(
-        "Mat_Trench_MuddyDuckboardsV3",
+        "Mat_Trench_MuddyDuckboardsV6",
         "brown_planks_04",
         "brown_mud_02",
         uv_scale_a=(0.95, 0.95, 0.95),
@@ -6929,37 +8049,48 @@ def build_shot2_hill_a1_night_trench(
         blend_mode="noise",
         noise_scale=1.9,
         disp_scale=0.014,
-        tint_a=(0.40, 0.33, 0.26),
-        tint_b=(0.30, 0.18, 0.13),
-        rough_scale_a=0.88,
-        rough_scale_b=0.54,
-        coat_b=0.18,
+        tint_a=(0.34, 0.27, 0.20),
+        tint_b=(0.28, 0.14, 0.09),
+        rough_scale_a=0.84,
+        rough_scale_b=0.48,
+        coat_b=0.22,
     )
     mat_shoring_planks = mats.make_pbr(
-        "Mat_Trench_ShoringPlanks",
+        "Mat_Trench_ShoringPlanksV6",
         "brown_planks_04",
         uv_scale=(0.80, 0.80, 0.80),
         box_proj=True,
         disp_scale=0.014,
-        rough_scale=0.92,
-        albedo_tint=(0.38, 0.30, 0.24),
+        rough_scale=0.90,
+        albedo_tint=(0.30, 0.23, 0.17),
     )
     mat_shoring_stakes = mats.make_pbr(
-        "Mat_Trench_ShoringStakes",
+        "Mat_Trench_ShoringStakesV6",
         "dark_wood",
         uv_scale=(1.2, 1.2, 1.2),
         box_proj=True,
+        disp_scale=0.014,
+        rough_scale=0.90,
+        albedo_tint=(0.26, 0.19, 0.14),
+    )
+    mat_dugout_dark = mats.make_pbr(
+        "Mat_Trench_DugoutInteriorDark",
+        "brown_mud_02",
+        uv_scale=(0.75, 0.75, 0.75),
+        box_proj=True,
         disp_scale=0.012,
-        rough_scale=0.92,
-        albedo_tint=(0.32, 0.24, 0.19),
+        rough_scale=0.96,
+        albedo_tint=(0.06, 0.035, 0.025),
     )
     mat_wire = mats.make_weathered_metal_mat("Mat_TrenchBarbedWire", (0.24, 0.14, 0.10), metallic=0.68, roughness=0.64)
     mat_brass = mats.make_brass_casing_mat()
     mat_rain = mats.make_rain_streak_mat()
 
-    # 1. [P0-1][P0-4] Single Source-of-Truth Zigzag Red-Clay Trench Height Function!
+    # 1. Zigzag Red-Clay Trench Height Function WITH Carved Left Dugout Shelter Alcove (y in [-1.15, +0.65])!
     trench_depth = 1.95
     half_w = 0.96
+    alcove_y0, alcove_y1 = -1.12, +0.62
+    alcove_ym = 0.5 * (alcove_y0 + alcove_y1)
 
     def _trench_center_x(y: float) -> float:
         return 1.25 * math.sin(y * 0.24 - 0.35)
@@ -6967,28 +8098,42 @@ def build_shot2_hill_a1_night_trench(
     def _trench_ground_z(x: float, y: float) -> float:
         tcx = _trench_center_x(y)
         dx = x - tcx
-        adx = abs(dx)
-        if adx < half_w:
-            z = 0.0
-            if dx > half_w - 0.42:
-                t_step = min(1.0, (dx - (half_w - 0.42)) / 0.14)
-                z = 0.45 * t_step
-        elif adx < half_w + 0.64:
-            u = (adx - half_w) / 0.64
-            z_base = 0.45 if dx > 0 else 0.0
-            z = z_base + (trench_depth - z_base) * (u ** 0.86)
+        # Carve recessed dark dugout alcove pocket cleanly into left mud bank (y in [alcove_y0..alcove_y1])!
+        alc_w = _smoothstep(alcove_y0 - 0.28, alcove_y0 + 0.08, y) * (1.0 - _smoothstep(alcove_y1 - 0.08, alcove_y1 + 0.28, y))
+        left_w = half_w + 0.95 * alc_w
+        if dx < 0.0:
+            adx = -dx
+            if adx < left_w:
+                z = 0.0
+            elif adx < left_w + 0.64:
+                u = (adx - left_w) / 0.64
+                z = trench_depth * (u ** 0.86)
+            else:
+                z = (
+                    trench_depth
+                    + 0.20 * math.sin(x * 0.35 + y * 0.25)
+                    + 0.10 * math.cos(x * 0.8 - y * 0.5)
+                    + 0.03 * max(0.0, y - 8.0)
+                )
         else:
-            z = (
-                trench_depth
-                + 0.20 * math.sin(x * 0.35 + y * 0.25)
-                + 0.10 * math.cos(x * 0.8 - y * 0.5)
-                + 0.03 * max(0.0, y - 8.0)
-            )
+            adx = dx
+            if adx < half_w:
+                z = 0.0
+            elif adx < half_w + 0.64:
+                u = (adx - half_w) / 0.64
+                z = trench_depth * (u ** 0.88)
+            else:
+                z = (
+                    trench_depth
+                    + 0.20 * math.sin(x * 0.35 + y * 0.25)
+                    + 0.10 * math.cos(x * 0.8 - y * 0.5)
+                    + 0.03 * max(0.0, y - 8.0)
+                )
         z += 0.024 * math.sin(x * 1.4 + y * 1.2) * math.cos(x * 0.7 - y * 0.9)
         return z
 
     bm_tr = bmesh.new()
-    gx, gy = 128, 140
+    gx, gy = 132, 144
     w_x, y_min, y_max = 26.0, -7.0, 29.0
     grid: List[List[bmesh.types.BMVert]] = []
     for iy in range(gy + 1):
@@ -7003,25 +8148,25 @@ def build_shot2_hill_a1_night_trench(
             bm_tr.faces.new((grid[iy][ix], grid[iy][ix + 1], grid[iy + 1][ix + 1], grid[iy + 1][ix]))
 
     trench_mesh = _link_bmesh_object(bm_tr, "HillA1_ZigzagTrench", mat=mat_trench_clay, smooth=True, box_uv_scale=0.35)
-    # [P0-4] Smooth wet mud displacement (brown_mud_02 @ 0.024 — ZERO sandpaper pebble gravel!)
     _apply_displace_4k(trench_mesh, cache, "brown_mud_02", strength=0.024)
     _bake_modifiers_headless(trench_mesh)
 
-    # Mirror-wet rainwater drainage floor directly beneath slatted duckboards
+    # Mirror-wet dark-red rainwater drainage floor directly beneath slatted duckboards (and into alcove!)
     bm_fl = bmesh.new()
     fl_rows = []
     for iy in range(48):
         y = -5.5 + iy * 0.65
         tcx = _trench_center_x(y)
+        ext_l = 1.80 if (alcove_y0 - 0.2 <= y <= alcove_y1 + 0.2) else 0.92
         fl_rows.append([
-            bm_fl.verts.new((tcx - 0.88, y, 0.024)),
-            bm_fl.verts.new((tcx + 0.50, y, 0.024)),
+            bm_fl.verts.new((tcx - ext_l, y, 0.024)),
+            bm_fl.verts.new((tcx + 0.88, y, 0.024)),
         ])
     for iy in range(len(fl_rows) - 1):
         bm_fl.faces.new((fl_rows[iy][0], fl_rows[iy][1], fl_rows[iy + 1][1], fl_rows[iy + 1][0]))
     _link_bmesh_object(bm_fl, "Trench_MudWaterFloor", mat=mat_mud_puddles, smooth=True, box_uv_scale=0.55)
 
-    # [P1-3] Dark Overcast Monsoon Storm Cloud Canopy overhead (masks starry sky!)
+    # Dark Overcast Monsoon Storm Cloud Canopy overhead (masks starry sky!)
     mat_storm = mats.make_monsoon_storm_cloud_mat()
     bm_cld = bmesh.new()
     ret_c = bmesh.ops.create_grid(bm_cld, x_segments=12, y_segments=12, size=85.0)
@@ -7036,7 +8181,99 @@ def build_shot2_hill_a1_night_trench(
     cam_x = _trench_center_x(cam_y) - 0.06
     look_x = _trench_center_x(8.5) + 0.20
 
-    # 2. [P1-3] Battle-Worn Muddy Crooked Wooden Duckboards + Recessed Clay Shoring (ZERO Floating Rail!)
+    # 2. [LOOP V2-6] BUILD THE LEFT TIMBER-FRAMED DUGOUT ALCOVE (exact match to concept_02 left wall!)
+    alc_x_front_0 = _trench_center_x(alcove_y0) - (half_w + 0.04)
+    alc_x_front_1 = _trench_center_x(alcove_y1) - (half_w + 0.04)
+    alc_x_mid = 0.5 * (alc_x_front_0 + alc_x_front_1)
+    alc_yaw = math.atan2(alc_x_front_1 - alc_x_front_0, alcove_y1 - alcove_y0)
+
+    # Recessed dark earthen/timber interior alcove box (back wall + side cheeks + overhead ceiling slab)
+    alc_back = build_subdivided_slab(
+        "DugoutAlcove_DarkBacking",
+        (alc_x_mid - 0.94, alcove_ym, 0.78),
+        (0.18, 1.92, 1.62),
+        (1, 4, 4),
+        mat_dugout_dark,
+        noise_amp=0.015,
+        seed=54201,
+    )
+    alc_back.rotation_euler = Euler((0.0, 0.0, -alc_yaw), "XYZ")
+    alc_roof_earth = build_subdivided_slab(
+        "DugoutAlcove_EarthOverburden",
+        (alc_x_mid - 0.55, alcove_ym, 1.72),
+        (1.25, 2.08, 0.44),
+        (4, 6, 2),
+        mat_trench_clay,
+        noise_amp=0.025,
+        seed=54202,
+    )
+    alc_roof_earth.rotation_euler = Euler((0.0, 0.0, -alc_yaw), "XYZ")
+
+    # Two rugged vertical timber posts + horizontal timber log lintel + overhead log roof poles!
+    bm_alc = bmesh.new()
+    post_z_top = 1.48
+    p_near_bot = Vector((alc_x_front_0, alcove_y0, -0.06))
+    p_near_top = Vector((alc_x_front_0 - 0.08, alcove_y0, post_z_top))
+    p_far_bot = Vector((alc_x_front_1, alcove_y1, -0.06))
+    p_far_top = Vector((alc_x_front_1 - 0.08, alcove_y1, post_z_top))
+    _add_bent_rod_to_bmesh(bm_alc, [p_near_bot, p_near_bot.lerp(p_near_top, 0.5), p_near_top], radius=0.072, segs=10)
+    _add_bent_rod_to_bmesh(bm_alc, [p_far_bot, p_far_bot.lerp(p_far_top, 0.5), p_far_top], radius=0.072, segs=10)
+    # Horizontal timber log lintel resting cleanly atop both vertical posts!
+    lintel_dir = (p_far_top - p_near_top).normalized()
+    l_p0 = p_near_top - lintel_dir * 0.24 + Vector((0.0, 0.0, 0.04))
+    l_p1 = p_far_top + lintel_dir * 0.24 + Vector((0.0, 0.0, 0.04))
+    _add_bent_rod_to_bmesh(bm_alc, [l_p0, l_p0.lerp(l_p1, 0.5), l_p1], radius=0.074, segs=10)
+    # 7 protruding cross-timber roof logs supporting the earth & sandbags above the dugout opening (concept_02!)
+    for li in range(7):
+        tl = li / 6.0
+        lp_front = p_near_top.lerp(p_far_top, tl) + Vector((0.12, 0.0, 0.125))
+        lp_back = lp_front + Vector((-1.05, 0.0, 0.02))
+        _add_bent_rod_to_bmesh(bm_alc, [lp_front, lp_front.lerp(lp_back, 0.5), lp_back], radius=0.056, segs=8)
+    _link_bmesh_object(bm_alc, "DugoutAlcove_TimberFrame", mat=mat_shoring_stakes, smooth=True, box_uv_scale=1.2)
+
+    # Hanging weathered metal hurricane lantern (Lantern_01) suspended from dugout timber lintel!
+    lan_x = alc_x_mid - 0.34
+    lan_y = alcove_ym + 0.06
+    lan_z = 0.88
+    lan_objs = lib.place("Lantern_01", (lan_x, lan_y, lan_z), (0, 0, 22.0), scale=1.08, tag_prefix="AlcoveLantern")
+    _, lan_flame_pos = setup_hurricane_lantern_realistic(lan_objs, mats)
+    # Thin rusted iron hanging chain/hook from lintel beam straight down to lantern bail ring
+    bm_hk = bmesh.new()
+    _add_bent_rod_to_bmesh(
+        bm_hk,
+        [Vector((lan_x, lan_y, post_z_top + 0.02)), Vector((lan_x, lan_y, lan_z + 0.30))],
+        radius=0.006,
+        segs=6,
+    )
+    _link_bmesh_object(bm_hk, "AlcoveLantern_HangWire", mat=mat_wire, smooth=True)
+    add_light(
+        "Trench_AlcoveLantern_Warm", "POINT",
+        (lan_flame_pos.x + 0.12, lan_flame_pos.y, lan_flame_pos.z + 0.02),
+        energy=115.0, color=(1.0, 0.54, 0.16), radius=0.09,
+    )
+
+    # Stacked wooden_military_crate + ammo_box tucked inside dugout alcove underneath the glowing lantern (gap == 0.0!)
+    alc_cr_objs = lib.place("wooden_military_crate", (alc_x_mid - 0.38, alcove_ym - 0.12, 0.02), (0, 0, -math.degrees(alc_yaw) + 8.0), scale=0.80, tag_prefix="AlcoveCrate")
+    ground_obj_to_z(alc_cr_objs, 0.024)
+    alc_cr_top = get_objects_world_max_z(alc_cr_objs)
+    audit_grounding(grounding_records, "Shot2_AlcoveMilitaryCrate", alc_cr_objs, 0.024)
+
+    alc_ab_objs = lib.place("ammo_box", (alc_x_mid - 0.42, alcove_ym + 0.24, 0.02), (0, 0, -math.degrees(alc_yaw) - 14.0), scale=0.95, tag_prefix="AlcoveAmmo")
+    ground_obj_to_z(alc_ab_objs, 0.024)
+    audit_grounding(grounding_records, "Shot2_AlcoveAmmoBox", alc_ab_objs, 0.024)
+
+    alc_ab2_objs = lib.place("ammo_box", (alc_x_mid - 0.36, alcove_ym - 0.10, alc_cr_top), (0, 0, -math.degrees(alc_yaw) + 18.0), scale=0.82, tag_prefix="AlcoveTopAmmo")
+    ground_obj_to_z(alc_ab2_objs, alc_cr_top)
+    audit_grounding(grounding_records, "Shot2_AlcoveTopAmmoBox", alc_ab2_objs, alc_cr_top)
+
+    # Weathered rusty shovel (rusted_spade_01) leaning right against the foreground-left dugout timber post (concept_02!)
+    spade_x = alc_x_front_0 + 0.10
+    spade_y = alcove_y0 - 0.22
+    spade_objs = lib.place("rusted_spade_01", (spade_x, spade_y, 0.02), (12.0, -18.0, 26.0), scale=1.08, tag_prefix="AlcoveSpade")
+    ground_obj_to_z(spade_objs, 0.020)
+    audit_grounding(grounding_records, "Shot2_ForegroundSpade", spade_objs, 0.020)
+
+    # 3. Splintered Crooked Muddy Wooden Duckboards + Rugged Vertical Timber Stakes (skipping alcove!)
     rng = random.Random(19540506)
     duckboards: List[Tuple[float, bpy.types.Object]] = []
     for k in range(18):
@@ -7046,9 +8283,9 @@ def build_shot2_hill_a1_night_trench(
         yaw_rad = -math.atan2(nxt_x - tcx, 1.0)
         db = build_duckboard_section(
             name=f"Duckboard_{k}",
-            location=(tcx - 0.14 + rng.uniform(-0.04, 0.04), y, 0.022),
-            yaw_rad=yaw_rad + rng.uniform(-0.04, 0.04),
-            tilt_xy=(rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04)),
+            location=(tcx - 0.08 + rng.uniform(-0.05, 0.05), y, 0.022),
+            yaw_rad=yaw_rad + rng.uniform(-0.05, 0.05),
+            tilt_xy=(rng.uniform(-0.045, 0.045), rng.uniform(-0.045, 0.045)),
             mat=mat_duckboard,
             width=0.76,
             length=1.18,
@@ -7069,9 +8306,16 @@ def build_shot2_hill_a1_night_trench(
         min_cam_clearance=0.85,
         trench_depth=trench_depth,
         seed=195405,
+        left_alcove_y_range=(alcove_y0 - 0.18, alcove_y1 + 0.18),
     )
 
-    # 3. [P0-4] SEALED CURVED SANDBAG PARAPETS (Tracked to _trench_center_x + Sunk 16cm into _trench_ground_z -> 0% SKY GAPS!)
+    # 4. Sealed Curved Muddy Sandbag Parapets + Rusted Barbed Wire Coils along BOTH Rims!
+    def _parapet_z(px: float, py: float) -> float:
+        # Above dugout alcove, sandbags sit cleanly atop the alcove timber roof overburden (~1.95m)!
+        if alcove_y0 - 0.35 <= py <= alcove_y1 + 0.35 and px < _trench_center_x(py):
+            return trench_depth
+        return _trench_ground_z(px, py)
+
     for side in (-1.0, 1.0):
         place_draped_sandbag_wall(
             lib,
@@ -7083,28 +8327,28 @@ def build_shot2_hill_a1_night_trench(
             tag=f"TrenchParapet_{'L' if side < 0 else 'R'}",
             center_x_fn=_trench_center_x,
             side_offset=side * (half_w + 0.62),
-            z_fn=_trench_ground_z,
+            z_fn=_parapet_z,
             sink_z=0.16,
         )
-        for seg_i in (1, 2, 3):
-            y0 = -2.2 + seg_i * 3.8
+        for seg_i in (0, 1, 2, 3):
+            y0 = -2.4 + seg_i * 3.8
             y1 = y0 + 3.8
             bx0 = _trench_center_x(y0) + side * (half_w + 0.88)
             bx1 = _trench_center_x(y1) + side * (half_w + 0.88)
-            bw0 = (bx0, y0, _trench_ground_z(bx0, y0) + 0.30)
-            bw1 = (bx1, y1, _trench_ground_z(bx1, y1) + 0.30)
+            bw0 = (bx0, y0, _parapet_z(bx0, y0) + 0.32)
+            bw1 = (bx1, y1, _parapet_z(bx1, y1) + 0.32)
             build_barbed_wire_concertina(
                 f"TrenchBarbedWire_{seg_i}_{side:+.0f}", bw0, bw1, mat_wire, radius=0.22, coils=10, seed=600 + seg_i
             )
 
-    # 4. [P1-3] 3x Dense Overhanging Wet Monsoon Tropical Foliage (115 ferns & grasses!) along BOTH Trench Rims!
+    # 5. Overhanging Wet Tropical Ferns (115 rim ferns/grasses + 4 HERO Upper-Right Corner Fronds matching concept_02!)
     ferns = lib.get_variants("fern_02")
     grasses = lib.get_variants("grass_medium_01")
     for k in range(115):
         fy = rng.uniform(-2.2, 19.0)
         side = -1.0 if k % 2 == 0 else 1.0
         fx = _trench_center_x(fy) + side * rng.uniform(half_w + 0.42, half_w + 1.48)
-        fz = _trench_ground_z(fx, fy) - rng.uniform(0.06, 0.16)
+        fz = _parapet_z(fx, fy) - rng.uniform(0.06, 0.16)
         if ferns and k % 3 != 2:
             lib.place_info(
                 rng.choice(ferns),
@@ -7122,55 +8366,53 @@ def build_shot2_hill_a1_night_trench(
                 tag_prefix="TrenchGrass",
             )
 
-    # 5. [P0-1] Grounded Trench Props seated strictly on _trench_ground_z!
-    cr_x, cr_y = _trench_center_x(1.35) - (half_w - 0.16), 1.35
-    cr_objs = lib.place("wooden_military_crate", (cr_x, cr_y, 0.04), (0, 0, 8.0), scale=0.76, tag_prefix="Trench")
-    ground_obj_to_z(cr_objs, 0.02)
-    audit_grounding(grounding_records, "Shot2_MilitaryCrate", cr_objs, 0.02)
+    # [LOOP V2-6] Hero Upper-Right Foreground Wet Tropical Fern Fronds framing camera upper-right (concept_02!)
+    if ferns:
+        for fi, (fy_h, off_x, off_z, sc_h, pitch_h, roll_h, yaw_h) in enumerate((
+            (-1.95, +0.18, +0.26, 1.38, 18.0, -44.0, 145.0),
+            (-1.42, +0.24, +0.22, 1.52, 12.0, -38.0, 168.0),
+            (-0.82, +0.28, +0.16, 1.44, 14.0, -34.0, 195.0),
+            (-0.22, +0.34, +0.12, 1.32, 10.0, -28.0, 215.0),
+        )):
+            fx_h = _trench_center_x(fy_h) + half_w + off_x
+            fz_h = trench_depth + off_z
+            lib.place_info(
+                ferns[fi % len(ferns)],
+                location=(fx_h, fy_h, fz_h),
+                rotation_deg=(pitch_h, roll_h, yaw_h),
+                scale=sc_h,
+                tag_prefix=f"UpperRightHeroFern_{fi}",
+            )
 
-    ab_x, ab_y = _trench_center_x(1.85) + (half_w - 0.22), 1.85
-    ab_gz = _trench_ground_z(ab_x, ab_y)
-    ab_objs = lib.place("ammo_box", (ab_x, ab_y, ab_gz), (0, 0, -18.0), scale=0.95, tag_prefix="Trench")
-    ground_obj_to_z(ab_objs, ab_gz)
-    audit_grounding(grounding_records, "Shot2_AmmoBox", ab_objs, ab_gz)
-
-    gr_x, gr_y = _trench_center_x(1.55) + (half_w - 0.22), 1.55
+    # Grounded grenade + boulder + scattered trench stones & brass casings
+    gr_x, gr_y = _trench_center_x(1.55) + (half_w - 0.18), 1.55
     gr_gz = _trench_ground_z(gr_x, gr_y)
     gr_objs = lib.place("stick_grenade", (gr_x, gr_y, gr_gz), (89.0, -5.0, 42.0), scale=1.15, tag_prefix="Trench")
     ground_obj_to_z(gr_objs, gr_gz)
     audit_grounding(grounding_records, "Shot2_StickGrenade", gr_objs, gr_gz)
 
-    ground_obj_to_z(
-        lib.place("rusted_spade_01", (_trench_center_x(2.7) - (half_w - 0.10), 2.7, 0.0), (16.0, 18.0, 22.0), scale=1.02, tag_prefix="Trench"),
-        -0.02,
-    )
     b_x, b_y = _trench_center_x(9.5) + 2.4, 9.5
     ground_obj_to_z(
         lib.place("boulder_01", (b_x, b_y, _trench_ground_z(b_x, b_y)), (0, 0, 35.0), scale=0.85, tag_prefix="Trench"),
         _trench_ground_z(b_x, b_y) - 0.12,
     )
 
-    # Warm Lantern_01 hung on left timber shoring post illuminating muddy duckboards & wet clay!
-    lx = _trench_center_x(2.15) - (half_w - 0.05)
-    lib.place("Lantern_01", (lx, 2.15, 0.96), (0, 0, 25.0), scale=1.05, tag_prefix="TrenchLantern")
-    add_light("Trench_Lantern_Warm", "POINT", (lx + 0.18, 2.15, 1.12), energy=72.0, color=(1.0, 0.56, 0.20), radius=0.08)
-
-    # [P0-1][P0-3] REAL DEEP-CROUCHED Viet Minh 1954 Pointman Seated 0.000m FLUSH on Duckboard Surface!
-    pt_y = 4.45
-    pt_x = _trench_center_x(pt_y) - 0.04
+    # Real Sprinting/Crouched Viet Minh 1954 Comrade Seated 0.000m FLUSH on Duckboard Surface!
+    pt_y = 3.85
+    pt_x = _trench_center_x(pt_y) - 0.06
     nearest_db = min(duckboards, key=lambda item: abs(item[0] - pt_y))[1]
-    pt_support_z = get_objects_world_max_z([nearest_db]) - 0.004  # Exact top of wet duckboard slats (~0.075m)!
+    pt_support_z = get_objects_world_max_z([nearest_db]) - 0.004
     pt_objs = humans.dress_and_pose_soldier(
         name="Shot2_VietMinh_TrenchPointman",
         faction="vietminh_1954",
         location=(pt_x, pt_y, pt_support_z),
-        yaw_deg=-26.0,
+        yaw_deg=-24.0,
         lib=lib,
-        crouch=0.78,
+        crouch=0.72,
         ground_z=pt_support_z,
         add_iff_band=True,
         seed=19542,
-        pose_style="crouch",
+        pose_style="sprint_lean",
     )
     audit_grounding(grounding_records, "Shot2_VietMinh_PointMan", pt_objs, pt_support_z)
 
@@ -7184,7 +8426,7 @@ def build_shot2_hill_a1_night_trench(
                     rng.choice(stones),
                     location=(sx, sy, 0.02),
                     rotation_deg=(0, 0, rng.uniform(0, 360)),
-                    scale=rng.uniform(0.14, 0.38),
+                    scale=rng.uniform(0.14, 0.36),
                     tag_prefix="TrenchStone",
                 ),
                 0.015,
@@ -7196,46 +8438,54 @@ def build_shot2_hill_a1_night_trench(
     ]
     scatter_spent_brass_casings("Trench_SpentBrass", brass_pts, mat_brass, seed=5402)
 
-    # 6. [P1-3] Off-Center Drifting 2600K Parachute Flare Under Storm Clouds + 380 Crisp Oblique Monsoon Rain Streaks!
-    flare_pos = (_trench_center_x(20.0) - 2.6, 20.0, 11.5)
-    bm_flr = bmesh.new()
-    bmesh.ops.create_icosphere(bm_flr, subdivisions=2, radius=0.14)
-    bmesh.ops.translate(bm_flr, vec=flare_pos, verts=bm_flr.verts)
-    mat_flare = mats.make_emissive_mat("Mat_ParachuteFlare2600K", (1.0, 0.74, 0.38), 110.0)
-    _link_bmesh_object(bm_flr, "ParachuteFlare_Core", mat=mat_flare, smooth=True)
+    # 6. [LOOP V2-6] REAL 1954 PARACHUTE ILLUMINATION FLARE: Silk Parachute Canopy + 6 Shroud Lines + Smoke Trail!
+    # Exact upper-left camera projection so silk canopy, shroud lines, glowing flare & smoke trail read unmistakably!
+    cam_v = Vector((cam_x, cam_y, 1.42))
+    fwd_v = (Vector((look_x, 8.5, 1.56)) - cam_v).normalized()
+    right_v = fwd_v.cross(Vector((0.0, 0.0, 1.0))).normalized()
+    up_v = right_v.cross(fwd_v).normalized()
+    flare_vec = cam_v + fwd_v * 14.5 + right_v * (-4.15) + up_v * (+4.05)
+    flare_pos = (flare_vec.x, flare_vec.y, flare_vec.z)
 
+    build_parachute_flare_assembly(
+        name="HillA1_ParachuteFlare",
+        flare_pos=flare_pos,
+        mats=mats,
+        canopy_radius=0.88,
+        shroud_drop=1.78,
+    )
     add_light(
         "ParachuteFlare_2600K", "POINT", flare_pos,
-        energy=22000.0, color=(1.0, 0.70, 0.34), radius=0.35,
+        energy=18500.0, color=(1.0, 0.72, 0.38), radius=0.32,
     )
     add_light(
         "Trench_StormRim_Cool", "SUN", (-12.0, 16.0, 22.0),
-        energy=1.05, color=(0.48, 0.65, 0.98), look_at=(0.0, 4.0, 0.5), sun_angle_deg=6.0,
+        energy=0.95, color=(0.44, 0.62, 0.96), look_at=(0.0, 4.0, 0.5), sun_angle_deg=6.0,
     )
     add_volumetric_atmosphere(
         "Vol_TrenchRainMist",
         center=(0.0, 9.0, 4.8),
         size=(24.0, 34.0, 15.0),
-        density=0.0085,
+        density=0.0072,
         anisotropy=0.72,
-        color=(0.44, 0.56, 0.76),
-        noise_variation=0.30,
+        color=(0.42, 0.54, 0.74),
+        noise_variation=0.28,
     )
     add_rain_streaks(
         "Trench_MonsoonRainStreaks",
         bounds_min=(-2.6, -1.2, 0.35),
         bounds_max=(3.6, 14.0, 5.2),
-        count=320,
+        count=340,
         mat_rain=mat_rain,
-        wind_tilt_deg=(11.0, -8.5),
+        wind_tilt_deg=(10.5, -8.0),
         seed=195408,
         radius_range=(0.0012, 0.0022),
         exclude_cam_pos=(cam_x, cam_y, 1.42),
         exclude_flare_pos=flare_pos,
-        exclude_cone_radius=1.2,
+        exclude_cone_radius=1.5,
     )
 
-    # 7. [P0-3] 14mm f/7.1 Bodycam Camera + Matte Deep-Creased 1P Arms + GoPro Vignette Optics!
+    # 7. 14mm f/7.1 Bodycam Camera + Upgraded 1954 Mosin-Nagant M44 + Readable Wet Olive Creased 1P Arms!
     cam = create_bodycam_camera(
         scene,
         location=(cam_x, cam_y, 1.42),
@@ -7247,17 +8497,22 @@ def build_shot2_hill_a1_night_trench(
     )
     place_1p_rifle_rig(
         lib, humans, mats, cam,
-        cam_offset=(0.165, -0.155, -0.44),
-        yaw_deg=-9.0, pitch_deg=-2.4, roll_deg=-10.8,
-        sleeve_rgb=(0.17, 0.20, 0.12), wet_rain=True,
+        cam_offset=(0.160, -0.152, -0.43),
+        yaw_deg=-9.2, pitch_deg=-2.2, roll_deg=-10.6,
+        sleeve_rgb=(0.19, 0.18, 0.11), wet_rain=True,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=1.05, glare_mix=-0.48, glare_size=8,
         lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.56,
-        saturation=0.88, grain_strength=0.0055,
+        saturation=0.90, grain_strength=0.0055,
     )
 
-    return {"hdri": hdri_used, "glb_name": "hill_a1_trench_v2.glb", "grounding_audit": grounding_records}
+    return {
+        "hdri": hdri_used,
+        "glb_name": "hill_a1_trench_v2.glb",
+        "weapon_1p_id": "mosin_m44_1954",
+        "grounding_audit": grounding_records,
+    }
 
 
 # ===========================================================================
@@ -7376,13 +8631,15 @@ def _build_hanoi_1946_street_core(
         coat_b=0.10,
     )
     mat_iron = mats.make_weathered_metal_mat("Mat_Hanoi_WroughtIron", (0.12, 0.13, 0.14), metallic=0.82, roughness=0.44)
-    mat_rail = mats.make_weathered_metal_mat("Mat_TramRailSteel", (0.36, 0.38, 0.40), metallic=0.92, roughness=0.22, wet_coat=0.6)
+    # Rain-slicked polished iron Hanoi tramway rails catching warm fire & M8 headlight specular glints!
+    mat_rail = mats.make_weathered_metal_mat("Mat_TramRailSteelV6", (0.42, 0.44, 0.47), metallic=0.94, roughness=0.14, wet_coat=0.88)
+    mat_rail_trough = mats.make_weathered_metal_mat("Mat_TramRailTroughV6", (0.04, 0.04, 0.045), metallic=0.45, roughness=0.65, wet_coat=0.45)
     mat_rusted_drum = mats.make_charred_steel_drum_mat()
     mat_dark_int = mats.make_pbr("Mat_DarkInteriorBack", "damaged_plaster", uv_scale=(0.5, 0.5, 0.5), box_proj=True, albedo_tint=(0.12, 0.11, 0.10))
     mat_charred_wood = mats.make_pbr("Mat_CharredTimber", "brown_planks_04", uv_scale=(0.9, 0.9, 0.9), box_proj=True, disp_scale=0.025, albedo_tint=(0.22, 0.16, 0.12))
-    mat_ember = mats.make_emissive_mat("Mat_FireEmbers_2100K", (1.0, 0.32, 0.04), 26.0)
+    mat_ember = mats.make_emissive_mat("Mat_FireEmbers_2100K", (1.0, 0.30, 0.03), 18.0)
     # [P0-6] Controlled fiery orange-red tiny wind sparks (emission 12.0 — ZERO yellow polka-dot orbs!)
-    mat_spark = mats.make_emissive_mat("Mat_DriftingEmberSparkV3", (1.0, 0.38, 0.06), 12.0)
+    mat_spark = mats.make_emissive_mat("Mat_DriftingEmberSparkV3", (1.0, 0.36, 0.05), 11.0)
     mat_gold_sign = mats.make_gold_sign_letter_mat()
     mat_rain = mats.make_rain_streak_mat()
     grounding_records: List[Dict[str, Any]] = []
@@ -7394,11 +8651,11 @@ def _build_hanoi_1946_street_core(
         (11.6, 52.0, 0.16),
         (24, 36, 1),
         mat_cobble,
-        noise_amp=0.012,
+        noise_amp=0.008,
         seed=1946,
         box_uv_scale=0.45,
     )
-    _apply_displace_4k(road, cache, "cobblestone_floor_02", strength=0.038)
+    _apply_displace_4k(road, cache, "cobblestone_floor_02", strength=0.024)
     _bake_modifiers_headless(road)
 
     for side in (-1.0, 1.0):
@@ -7412,14 +8669,41 @@ def _build_hanoi_1946_street_core(
             seed=1946 + int(side),
         )
 
-    # Twin recessed 1946 Hanoi meter-gauge tramway rails catching warm fire & headlamp reflections!
-    for rx in (-0.52, 0.52):
+    # [LOOP V2-6] Twin rain-slicked iron 1946 Hanoi tramway rails (gauge = 1.00 m -> x = -0.50, +0.50,
+    # beveled top flange z = 0.014 m + dark inset wheel-flange trough & outer guard lip matching concept_03!)
+    for side_r, rx in ((-1.0, -0.50), (+1.0, +0.50)):
+        bm_tr = bmesh.new()
+        # Beveled iron rail head with top running surface cleanly at z = +0.014 m (unburied above cobbles!)
+        prof_pts = [
+            (rx - 0.034, -0.018),
+            (rx - 0.032, +0.009),
+            (rx - 0.024, +0.014),
+            (rx + 0.024, +0.014),
+            (rx + 0.032, +0.009),
+            (rx + 0.034, -0.018),
+        ]
+        n_ys = 28
+        y0_r, y1_r = -10.0, 38.0
+        r_rings = []
+        for iy in range(n_ys + 1):
+            py = y0_r + (y1_r - y0_r) * (iy / float(n_ys))
+            r_rings.append([bm_tr.verts.new((px, py, pz)) for px, pz in prof_pts])
+        np = len(prof_pts)
+        for iy in range(n_ys):
+            for k in range(np):
+                nk = (k + 1) % np
+                bm_tr.faces.new((r_rings[iy][k], r_rings[iy][nk], r_rings[iy + 1][nk], r_rings[iy + 1][k]))
+        bm_tr.faces.new(list(reversed(r_rings[0])))
+        bm_tr.faces.new(r_rings[-1])
+        _link_bmesh_object(bm_tr, f"Hanoi_TramRail_{rx:+.2f}", mat=mat_rail, smooth=True, box_uv_scale=0.5)
+
+        # Narrow dark grooved iron flange trough running along inner side of each rail
         build_subdivided_slab(
-            f"Hanoi_TramRail_{rx:+.2f}",
-            (rx, 14.0, 0.015),
-            (0.065, 50.0, 0.035),
-            (1, 16, 1),
-            mat_rail,
+            f"Hanoi_TramTrough_{rx:+.2f}",
+            (rx - side_r * 0.048, 14.0, 0.002),
+            (0.032, 48.0, 0.014),
+            (1, 14, 1),
+            mat_rail_trough,
             noise_amp=0.0,
         )
 
@@ -7582,8 +8866,8 @@ def _build_hanoi_1946_street_core(
     # Colonial Courtyard Large Iron Gate recessed between right-side shophouses!
     lib.place("large_iron_gate", (5.52, 8.5, 0.16), (0.0, 0.0, 90.0), scale=1.05, tag_prefix="HanoiGate")
 
-    # 3. Real Photogrammetry modular_electricity_poles (shifted past Shot 4 breach sightline & excluding stray guy-wires!)
-    pole0_y = 4.6 if skip_left_bay_near_camera else 2.4
+    # 3. Real Photogrammetry modular_electricity_poles (shifted past Shot 4 breach sightline so breach is 100% clear!)
+    pole0_y = 8.4 if skip_left_bay_near_camera else 2.4
     pole_coords = [(-4.85, pole0_y), (4.85, 7.6), (-4.85, 14.8), (4.85, 22.5)]
     for pi, (px, py) in enumerate(pole_coords):
         preset_key = f"preset_0{(pi % 3) + 1}_"
@@ -7684,7 +8968,7 @@ def _build_hanoi_1946_street_core(
     ground_obj_to_z(arm_objs, 0.005)
     weather_prop_materials(arm_objs, albedo_mult=(0.42, 0.37, 0.32), min_roughness=0.78, coat_weight=0.0, tag_suffix="CharChair")
 
-    ground_obj_to_z(lib.place("wooden_ladder", (-1.78, 1.72, 0.05), (22.0, 10.0, 48.0), scale=1.02, tag_prefix="Barricade"), 0.005)
+    ground_obj_to_z(lib.place("wooden_ladder", (-3.25, 1.72, 0.05), (22.0, 10.0, 48.0), scale=1.02, tag_prefix="Barricade"), 0.005)
     ground_obj_to_z(lib.place("Barrel_01", (3.55, 1.95, 0.05), (90.0, 0.0, 32.0), scale=1.0, material_override=mat_rusted_drum, tag_prefix="Barricade"), 0.005)
     ground_obj_to_z(lib.place("Barrel_01", (-3.75, 2.65, 0.05), (0.0, 0.0, 12.0), scale=1.0, material_override=mat_rusted_drum, tag_prefix="Barricade"), 0.005)
     ground_obj_to_z(lib.place("wooden_military_crate", (-3.15, 0.65, 0.05), (0.0, 0.0, 22.0), scale=0.95, tag_prefix="Barricade"), 0.005)
@@ -7697,7 +8981,7 @@ def _build_hanoi_1946_street_core(
         lib, mat_sandbag, (1.45, 2.55, 0.01), (4.3, 1.95, 0.01), tiers=3, curve_bulge=-0.16, seed=19462, tag="HanoiSandbags_R"
     )
 
-    # [P0-6] REAL Burning Barricade Timbers + Translucent Licking Flames + Rising Dark Volumetric Smoke Column!
+    # [P0-6][LOOP V2-6] REAL Burning Barricade Timbers + Rich Amber Flames (emission 9.5) + Tall Dark-Soot Smoke Column (density 1.65)!
     rng = random.Random(19461219)
     fire_center = Vector((0.35, 2.65, 0.08))
     for fi in range(7):
@@ -7735,20 +9019,20 @@ def _build_hanoi_1946_street_core(
 
     add_light(
         "BarricadeFire_Core", "POINT", (fire_center.x, fire_center.y - 0.15, 0.55),
-        energy=920.0, color=(1.0, 0.40, 0.09), radius=0.26,
+        energy=680.0, color=(1.0, 0.36, 0.06), radius=0.28,
     )
     add_light(
         "BarricadeFire_HighGlow", "POINT", (fire_center.x - 0.45, fire_center.y + 0.30, 1.15),
-        energy=380.0, color=(1.0, 0.50, 0.15), radius=0.40,
+        energy=300.0, color=(1.0, 0.44, 0.10), radius=0.42,
     )
-    # [P1-4] Warm road-reflection bounce lifting left foreground barricade & crouched Tu Ve out of pitch black!
+    # Warm road-reflection bounce lifting left foreground barricade & crouched Tu Ve naturally
     add_light(
         "Barricade_LeftBounce", "POINT", (-1.65, -0.35, 0.95),
-        energy=210.0, color=(1.0, 0.56, 0.24), radius=0.75, visible_camera=False,
+        energy=165.0, color=(1.0, 0.52, 0.20), radius=0.75, visible_camera=False,
     )
     add_light(
         "DistantStreetFire_Rim", "POINT", (-2.2, 19.5, 1.65),
-        energy=1550.0, color=(1.0, 0.44, 0.14), radius=0.50,
+        energy=1450.0, color=(1.0, 0.42, 0.12), radius=0.50,
     )
     add_light(
         "Hanoi_MoonRain_Rim", "SUN", (-14.0, 18.0, 24.0),
@@ -7766,15 +9050,15 @@ def _build_hanoi_1946_street_core(
             )
             ground_obj_to_z(st_objs, 0.005)
 
-    # 5. [P1-1] M8 GREYHOUND HERO READABILITY (Closer y=11.4m, 3/4 yaw=28 deg, 1800W lamps + armor rim catchlight!)
+    # 5. M8 GREYHOUND HERO READABILITY (Down-center y=11.4m, yaw=16 deg, flanked by 2 crouching French M1 soldiers!)
     mat_m8_armor = mats.make_weathered_metal_mat("Mat_M8_OliveArmor", (0.20, 0.24, 0.17), metallic=0.62, roughness=0.38, wet_coat=0.65)
     mat_m8_tire = mats.make_pbr("Mat_M8_RubberTire", "brown_mud_02", uv_scale=(1.5, 1.5, 1.5), box_proj=True, rough_scale=0.72, albedo_tint=(0.14, 0.14, 0.14))
     mat_m8_gun = mats.make_weathered_metal_mat("Mat_M8_Gunmetal", (0.14, 0.15, 0.16), metallic=0.88, roughness=0.28, wet_coat=0.60)
     mat_m8_hl = mats.make_emissive_mat("Mat_M8_HeadlampV3", (1.0, 0.88, 0.66), 22.0)
 
     build_m8_greyhound_armored_car(
-        location=(0.38, 11.4, 0.0),
-        yaw_deg=28.0,
+        location=(0.18, 11.4, 0.0),
+        yaw_deg=16.0,
         mat_armor=mat_m8_armor,
         mat_tire=mat_m8_tire,
         mat_gunmetal=mat_m8_gun,
@@ -7785,7 +9069,7 @@ def _build_hanoi_1946_street_core(
     # Motivated wet-armor rain-moon & warm fire rim catchlights so M8 hull, 6 wheels, hex turret & 37mm barrel pop!
     add_light(
         "M8_MoonArmor_Rim", "AREA", (-2.8, 9.2, 4.8),
-        energy=320.0, color=(0.64, 0.78, 1.0), look_at=(0.38, 11.4, 1.45),
+        energy=320.0, color=(0.64, 0.78, 1.0), look_at=(0.18, 11.4, 1.45),
         size_x=2.2, size_y=1.6, visible_camera=False,
     )
     add_light(
@@ -7793,25 +9077,25 @@ def _build_hanoi_1946_street_core(
         energy=180.0, color=(1.0, 0.56, 0.24), radius=0.55, visible_camera=False,
     )
 
-    # [P0-3][P1-6] DYNAMIC COMBAT-CROUCHED 1946 SOLDIERS (ZERO stiff mannequins!)
+    # [LOOP V2-6] Kneeling Young Tu Ve Defender in Quilted Ao Tran Thu + Mu Ca-Lo behind left barricade (concept_03!)
     tuve_objs = humans.dress_and_pose_soldier(
         name="Hanoi46_TuVe_BarricadeDefender",
         faction="tuve_1946",
-        location=(-2.22, 0.88, 0.0),
+        location=(-1.95, 1.20, 0.0),
         yaw_deg=-18.0,
         lib=lib,
         crouch=0.82,
         ground_z=0.005,
         add_iff_band=False,
         seed=19463,
-        pose_style="crouch",
+        pose_style="kneel",
     )
     audit_grounding(grounding_records, "Hanoi_TuVe_Defender", tuve_objs, 0.005)
 
     fr_l_objs = humans.dress_and_pose_soldier(
         name="Hanoi46_FrenchInfantry_L",
         faction="french_1946",
-        location=(-1.45, 10.85, 0.0),
+        location=(-1.55, 10.85, 0.0),
         yaw_deg=168.0,
         lib=lib,
         crouch=0.72,
@@ -7825,10 +9109,10 @@ def _build_hanoi_1946_street_core(
     fr_r_objs = humans.dress_and_pose_soldier(
         name="Hanoi46_FrenchInfantry_R",
         faction="french_1946",
-        location=(2.10, 11.95, 0.0),
-        yaw_deg=198.0,
+        location=(2.05, 11.85, 0.0),
+        yaw_deg=196.0,
         lib=lib,
-        crouch=0.58,
+        crouch=0.62,
         ground_z=0.005,
         add_iff_band=False,
         seed=19465,
@@ -7836,12 +9120,12 @@ def _build_hanoi_1946_street_core(
     )
     audit_grounding(grounding_records, "Hanoi_FrenchInfantry_R", fr_r_objs, 0.005)
 
-    # 6. Crisp Winter Rain-Mist + Backlit Rain Streaks + Tiny Low Wind-Streaked Fire Sparks (z <= 2.0m!)
+    # 6. Crisp Winter Rain-Mist (0.0046 so M8 & tall smoke column stay super crisp!) + Rain Streaks + Fire Sparks
     add_volumetric_atmosphere(
         "Vol_HanoiBlackoutRain",
         center=(0.0, 12.0, 3.8),
         size=(13.5, 36.0, 9.0),
-        density=0.0068,
+        density=0.0046,
         anisotropy=0.70,
         color=(0.52, 0.65, 0.85),
         noise_variation=0.28,
@@ -7884,32 +9168,40 @@ def build_shot3_hanoi_1946_blackout_street(
     lib: PhotogrammetryLibrary,
     humans: HumanMeshLibrary,
 ) -> Dict[str, Any]:
-    log("=== Building Shot 3: Hanoi 20:03 Dec 19, 1946 Pho Hang Dao Blackout Street (Loop V2-4) ===")
-    scene.view_settings.exposure = 0.58
+    log("=== Building Shot 3: Hanoi 20:03 Dec 19, 1946 Pho Hang Dao Blackout Street (Loop V2-6 Concept-Matched) ===")
+    scene.view_settings.exposure = 0.56
     info = _build_hanoi_1946_street_core(scene, cache, mats, lib, humans, skip_left_bay_near_camera=False)
 
     cam = create_bodycam_camera(
         scene,
         location=(-0.68, -4.55, 1.38),
-        look_at=(0.25, 11.4, 1.48),
+        look_at=(0.18, 11.4, 1.48),
         lens_mm=14.0,
         focus_distance=6.8,
         aperture_fstop=7.1,
-        roll_deg=-1.2,
+        roll_deg=-1.0,
     )
-    place_1p_rifle_rig(
-        lib, humans, mats, cam,
-        cam_offset=(0.165, -0.155, -0.44),
-        yaw_deg=-8.8, pitch_deg=-2.4, roll_deg=-10.8,
-        sleeve_rgb=(0.19, 0.17, 0.13), wet_rain=True,
+    # [LOOP V2-6] 100% Historically Era-Locked 1946 3D `Sten Mk II` SMG (Left horizontal 32-rd magazine!)
+    build_and_place_1p_sten_mk2_rig(
+        humans, mats, cam,
+        cam_offset=(0.145, -0.142, -0.375),
+        yaw_deg=-13.8, pitch_deg=-1.8, roll_deg=-7.2,
+        scale=1.02,
+        sleeve_rgb=(0.17, 0.15, 0.10),
+        wet_rain=True,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=1.05, glare_mix=-0.48, glare_size=8,
         lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.56,
-        saturation=0.88, grain_strength=0.0055,
+        saturation=0.90, grain_strength=0.0055,
     )
 
-    return {"hdri": info["hdri"], "glb_name": "hanoi_1946_v2.glb", "grounding_audit": info.get("grounding_audit", [])}
+    return {
+        "hdri": info["hdri"],
+        "glb_name": "hanoi_1946_v2.glb",
+        "weapon_1p_id": "sten_mk2_1946",
+        "grounding_audit": info.get("grounding_audit", []),
+    }
 
 
 # ===========================================================================
@@ -7922,8 +9214,8 @@ def build_shot4_hanoi_1946_wall_breach(
     lib: PhotogrammetryLibrary,
     humans: HumanMeshLibrary,
 ) -> Dict[str, Any]:
-    log("=== Building Shot 4: Hanoi 1946 Shophouse Interior -> Stepped 14cm Brick Wall Breach (Loop V2-3) ===")
-    scene.view_settings.exposure = 0.72
+    log("=== Building Shot 4: Hanoi 1946 Shophouse Interior -> Stepped 14cm Brick Wall Breach (Loop V2-6 Concept-Matched) ===")
+    scene.view_settings.exposure = 0.70
     info = _build_hanoi_1946_street_core(scene, cache, mats, lib, humans, skip_left_bay_near_camera=True)
     grounding_records: List[Dict[str, Any]] = list(info.get("grounding_audit", []))
 
@@ -7974,15 +9266,28 @@ def build_shot4_hanoi_1946_wall_breach(
 
     mat_plaster_dust = mats.make_plaster_dust_mat()
     mat_timber = mats.make_pbr("Mat_RoomTimber", "brown_planks_04", uv_scale=(0.8, 0.8, 0.8), box_proj=True, disp_scale=0.020, rough_scale=0.90, albedo_tint=(0.46, 0.38, 0.30))
-    mat_win_frame = mats.make_pbr(
-        "Mat_Colonial_WindowFrameWood",
+    # [LOOP V2-6] Heavily weathered, dust-caked, peeling dark colonial hardwood window frame (ZERO clean smooth plastic trim!)
+    mat_win_frame = mats.make_blended_pbr(
+        "Mat_Colonial_WindowFrameWoodV6",
         "dark_wood",
-        uv_scale=(1.1, 1.1, 1.1),
+        "damaged_plaster",
+        uv_scale_a=(1.4, 1.4, 1.4),
+        uv_scale_b=(1.8, 1.8, 1.8),
         box_proj=True,
-        disp_scale=0.010,
-        rough_scale=0.84,
-        albedo_tint=(0.24, 0.17, 0.12),  # Dark weathered French-Indochina hardwood window frame!
+        blend_mode="noise",
+        noise_scale=2.8,
+        disp_scale=0.016,
+        tint_a=(0.14, 0.10, 0.07),   # Rough soot-stained dark colonial teak
+        tint_b=(0.24, 0.21, 0.17),   # Chipped flaking lime-dust grime along weathered edges
+        rough_scale_a=1.22,
+        rough_scale_b=1.30,
+        coat_b=0.0,
     )
+    for nd in mat_win_frame.node_tree.nodes:
+        if nd.type == "BSDF_PRINCIPLED":
+            _set_input(nd, "Specular IOR Level", 0.18)
+            _set_input(nd, "Coat Weight", 0.0)
+    mat_shattered_glass = mats.make_shattered_glass_mat()
     mat_brass = mats.make_brass_casing_mat()
 
     # 1946 Colonial Shophouse Room on Left sidewalk edge (X in [-9.65..-5.30], Y in [-5.65..-0.05], floor z=0.20)
@@ -8010,29 +9315,93 @@ def build_shot4_hanoi_1946_wall_breach(
     build_subdivided_slab("Room_WinPierS", (wx, -4.02, 1.70), (0.28, 3.44, 1.44), (2, 5, 5), mat_room_wall, noise_amp=0.010, seed=407)
     build_subdivided_slab("Room_WinPierN", (wx, -0.40, 1.70), (0.28, 0.80, 1.44), (2, 3, 5), mat_room_wall, noise_amp=0.010, seed=408)
 
-    # [P0-8] Complete Dark Weathered French Colonial INTERIOR Wooden Window Frame, Sill, Jambs & Casement Mullions!
-    # Fully wraps wall reveal thickness (size_x=0.38) so ZERO raw pink-lit plaster stripe shows inside the dark timber frame!
-    build_subdivided_slab("Room_WinInteriorSill", (wx - 0.03, -1.55, 1.00), (0.42, 1.72, 0.075), (2, 6, 1), mat_win_frame, noise_amp=0.003, seed=411)
-    build_subdivided_slab("Room_WinInteriorHead", (wx - 0.01, -1.55, 2.39), (0.38, 1.72, 0.095), (2, 6, 1), mat_win_frame, noise_amp=0.003, seed=412)
-    build_subdivided_slab("Room_WinInteriorJamb_S", (wx - 0.01, -2.30, 1.70), (0.38, 0.105, 1.46), (2, 1, 6), mat_win_frame, noise_amp=0.003, seed=413)
-    build_subdivided_slab("Room_WinInteriorJamb_N", (wx - 0.01, -0.80, 1.70), (0.38, 0.105, 1.46), (2, 1, 6), mat_win_frame, noise_amp=0.003, seed=414)
-    # Swung-inward interior wooden colonial casement sash with glazing mullions (framing street view authentically!)
-    bm_sash = bmesh.new()
-    sash_w, sash_h = 0.68, 1.30
-    def _sash_bar(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float) -> None:
-        r = bmesh.ops.create_cube(bm_sash, size=1.0)
-        bmesh.ops.scale(bm_sash, vec=(sx, sy, sz), verts=r["verts"])
-        bmesh.ops.translate(bm_sash, vec=(cx, cy, cz), verts=r["verts"])
-    # Perimeter frame + 2 horizontal glazing muntin bars (shattered panes)
-    _sash_bar(0.0, 0.022, sash_h * 0.5, 0.042, 0.044, sash_h)
-    _sash_bar(0.0, sash_w - 0.022, sash_h * 0.5, 0.042, 0.044, sash_h)
-    _sash_bar(0.0, sash_w * 0.5, 0.024, 0.042, sash_w, 0.048)
-    _sash_bar(0.0, sash_w * 0.5, sash_h - 0.024, 0.042, sash_w, 0.048)
-    for mz in (sash_h * 0.34, sash_h * 0.67):
-        _sash_bar(0.0, sash_w * 0.5, mz, 0.028, sash_w - 0.06, 0.026)
-    sash_obj = _link_bmesh_object(bm_sash, "Room_InteriorCasementSash", mat=mat_win_frame, smooth=False, box_uv_scale=1.6)
-    sash_obj.location = Vector((wx - 0.14, -2.26, 1.04))
-    sash_obj.rotation_euler = Euler((0.0, 0.0, math.radians(-115.0)), "XYZ")
+    # [LOOP V2-6] Roughened Dark Weathered Interior Window Frame + TWO Inward-Swung Casement Sashes with Broken Glass (concept_04!)
+    build_subdivided_slab("Room_WinInteriorSill", (wx - 0.03, -1.55, 1.00), (0.42, 1.72, 0.075), (3, 10, 2), mat_win_frame, noise_amp=0.008, seed=411)
+    build_subdivided_slab("Room_WinInteriorHead", (wx - 0.01, -1.55, 2.39), (0.38, 1.72, 0.095), (3, 10, 2), mat_win_frame, noise_amp=0.008, seed=412)
+    build_subdivided_slab("Room_WinInteriorJamb_S", (wx - 0.01, -2.30, 1.70), (0.38, 0.105, 1.46), (3, 2, 10), mat_win_frame, noise_amp=0.008, seed=413)
+    build_subdivided_slab("Room_WinInteriorJamb_N", (wx - 0.01, -0.80, 1.70), (0.38, 0.105, 1.46), (3, 2, 10), mat_win_frame, noise_amp=0.008, seed=414)
+
+    def _build_inward_casement_sash(
+        sname: str,
+        hinge_loc: Tuple[float, float, float],
+        sash_w: float,
+        sash_h: float,
+        extend_dir_y: float,
+        swing_z_deg: float,
+        s_seed: int,
+    ) -> None:
+        srng = random.Random(s_seed)
+        bm_sash = bmesh.new()
+        bm_gl = bmesh.new()
+
+        def _sbar(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float) -> None:
+            r = bmesh.ops.create_cube(bm_sash, size=1.0)
+            bmesh.ops.scale(bm_sash, vec=(sx, sy, sz), verts=r["verts"])
+            for v in r["verts"]:
+                v.co.x += srng.uniform(-0.0018, 0.0018)
+                v.co.y += srng.uniform(-0.0018, 0.0018)
+                v.co.z += srng.uniform(-0.0018, 0.0018)
+            bmesh.ops.translate(bm_sash, vec=(cx, cy, cz), verts=r["verts"])
+
+        mid_y = extend_dir_y * sash_w * 0.5
+        # Outer wooden stiles & rails
+        _sbar(0.0, extend_dir_y * 0.024, sash_h * 0.5, 0.044, 0.048, sash_h)
+        _sbar(0.0, extend_dir_y * (sash_w - 0.024), sash_h * 0.5, 0.044, 0.048, sash_h)
+        _sbar(0.0, mid_y, 0.025, 0.044, sash_w, 0.050)
+        _sbar(0.0, mid_y, sash_h - 0.025, 0.044, sash_w, 0.050)
+        # 1 vertical muntin + 2 horizontal glazing muntin bars (classic 6-pane colonial casement grid!)
+        _sbar(0.0, mid_y, sash_h * 0.5, 0.026, 0.024, sash_h - 0.08)
+        z_bars = (0.045, sash_h * 0.34, sash_h * 0.67, sash_h - 0.045)
+        for mz in (sash_h * 0.34, sash_h * 0.67):
+            _sbar(0.0, mid_y, mz, 0.026, sash_w - 0.08, 0.024)
+
+        # Jagged shattered glass shards clinging to wooden muntin corners inside broken panes (concept_04!)
+        y_cells = ((0.046, sash_w * 0.5 - 0.012), (sash_w * 0.5 + 0.012, sash_w - 0.046))
+        for ci, (ya, yb) in enumerate(y_cells):
+            for ri in range(3):
+                za, zb = z_bars[ri] + 0.012, z_bars[ri + 1] - 0.012
+                if (ci + ri + s_seed) % 2 == 0:
+                    # Jagged broken shard triangle wedged into lower-outer corner of pane
+                    y0 = extend_dir_y * ya
+                    y1 = extend_dir_y * (ya + (yb - ya) * srng.uniform(0.35, 0.72))
+                    z1 = za + (zb - za) * srng.uniform(0.32, 0.68)
+                    v0 = bm_gl.verts.new((0.0, y0, za))
+                    v1 = bm_gl.verts.new((0.0, y1, za))
+                    v2 = bm_gl.verts.new((0.0, extend_dir_y * (ya + (yb - ya) * 0.22), z1))
+                    v3 = bm_gl.verts.new((0.0, y0, zb * 0.35 + za * 0.65))
+                    bm_gl.faces.new((v0, v1, v2, v3))
+
+        sash_obj = _link_bmesh_object(bm_sash, sname, mat=mat_win_frame, smooth=False, box_uv_scale=1.6)
+        sash_obj.location = Vector(hinge_loc)
+        sash_obj.rotation_euler = Euler((0.0, 0.0, math.radians(swing_z_deg)), "XYZ")
+
+        if len(bm_gl.faces) > 0:
+            gl_obj = _link_bmesh_object(bm_gl, f"{sname}_BrokenGlass", mat=mat_shattered_glass, smooth=False)
+            gl_obj.location = Vector(hinge_loc)
+            gl_obj.rotation_euler = Euler((0.0, 0.0, math.radians(swing_z_deg)), "XYZ")
+        else:
+            bm_gl.free()
+
+    # Left-of-window (North jamb, y = -0.82) casement sash swung INWARD (-X) into room!
+    _build_inward_casement_sash(
+        "Room_InteriorCasementSash_L",
+        hinge_loc=(wx - 0.14, -0.82, 1.04),
+        sash_w=0.66,
+        sash_h=1.32,
+        extend_dir_y=-1.0,
+        swing_z_deg=-72.0,
+        s_seed=421,
+    )
+    # Right-of-window (South jamb, y = -2.28) casement sash swung INWARD (-X) wide open!
+    _build_inward_casement_sash(
+        "Room_InteriorCasementSash_R",
+        hinge_loc=(wx - 0.14, -2.28, 1.04),
+        sash_w=0.66,
+        sash_h=1.32,
+        extend_dir_y=+1.0,
+        swing_z_deg=+108.0,
+        s_seed=422,
+    )
 
     # Exterior 30-slat weathered teal-green louvered shutters swung ajar
     _build_louvered_shutter_leaf(
@@ -8060,10 +9429,9 @@ def build_shot4_hanoi_1946_wall_breach(
         seed=194614,
     )
 
-    # [P0-1][P0-7][P0-8] 100% Grounded Aged Interior Props (EXACT crate_top_z — ZERO 25cm floating lamp/grenade!)
+    # [P0-1][LOOP V2-6] Grounded Interior Props: Weathered Hurricane Lantern (Lantern_01) + Horizontal Stick Grenade (gap=0.0!)
     chair_objs = lib.place("chinese_armchair", (-8.58, -0.88, 0.20), (0.0, 0.0, 38.0), scale=1.0, tag_prefix="RoomProp")
     ground_obj_to_z(chair_objs, 0.20)
-    # Darken & age Ikea-blond armchair into weathered dark Hanoi rosewood!
     weather_prop_materials(chair_objs, albedo_mult=(0.40, 0.34, 0.28), min_roughness=0.74, coat_weight=0.0, tag_suffix="AgedHanoiChair")
     audit_grounding(grounding_records, "Shot4_ChineseArmchair", chair_objs, 0.20)
 
@@ -8076,17 +9444,20 @@ def build_shot4_hanoi_1946_wall_breach(
     ground_obj_to_z(ammo_objs, 0.20)
     audit_grounding(grounding_records, "Shot4_AmmoBox", ammo_objs, 0.20)
 
-    # [P0-1] Stick grenade LYING FLAT HORIZONTALLY on crate_top_z (gap == 0.000m!)
-    gren_objs = lib.place("stick_grenade", (-7.72, -1.24, crate_top_z), (89.0, 6.0, -38.0), scale=1.12, tag_prefix="RoomProp")
+    gren_objs = lib.place("stick_grenade", (-7.68, -1.24, crate_top_z), (89.0, 6.0, -38.0), scale=1.14, tag_prefix="RoomProp")
     ground_obj_to_z(gren_objs, crate_top_z)
     audit_grounding(grounding_records, "Shot4_StickGrenade", gren_objs, crate_top_z)
 
-    # [P0-1][P0-7] Vintage Oil Lamp Seated Flush on crate_top_z + True Cycles Thin-Glass Chimney + Glowing Wick Flame!
-    lamp_objs = lib.place("vintage_oil_lamp", (-7.94, -1.12, crate_top_z), (0.0, 0.0, 15.0), scale=1.15, tag_prefix="RoomLamp")
+    # Swap Shot 4 floral porcelain lamp -> weathered dark metal hurricane lantern (Lantern_01 matching concept_04!)
+    lamp_objs = lib.place("Lantern_01", (-7.96, -1.12, crate_top_z), (0.0, 0.0, 18.0), scale=1.10, tag_prefix="RoomLantern")
     ground_obj_to_z(lamp_objs, crate_top_z)
-    setup_oil_lamp_realistic(lamp_objs, mats, weathered_metal_base=False)
-    audit_grounding(grounding_records, "Shot4_OilLamp", lamp_objs, crate_top_z)
-    add_light("Room_OilLamp_WarmFill", "POINT", (-7.88, -1.14, crate_top_z + 0.24), energy=95.0, color=(1.0, 0.55, 0.18), radius=0.14)
+    _, rlan_flame_pos = setup_hurricane_lantern_realistic(lamp_objs, mats)
+    audit_grounding(grounding_records, "Shot4_HurricaneLantern", lamp_objs, crate_top_z)
+    add_light(
+        "Room_Lantern_WarmFill", "POINT",
+        (rlan_flame_pos.x + 0.06, rlan_flame_pos.y - 0.06, rlan_flame_pos.z + 0.02),
+        energy=105.0, color=(1.0, 0.54, 0.16), radius=0.12,
+    )
 
     # Scattered metallic spent brass shell casings on dusty wooden floor
     rng = random.Random(194644)
@@ -8110,16 +9481,16 @@ def build_shot4_hanoi_1946_wall_breach(
     )
     add_light(
         "Room_WindowSkyBounce", "AREA", (-4.82, -1.55, 1.72),
-        energy=360.0, color=(0.58, 0.72, 1.0), look_at=(-7.9, -1.8, 1.35),
+        energy=320.0, color=(0.56, 0.72, 1.0), look_at=(-7.9, -1.8, 1.35),
         size_x=1.45, size_y=1.35, visible_camera=False,
     )
     add_light(
         "Room_BreachFireBounce", "AREA", (-6.12, 0.48, 1.35),
-        energy=220.0, color=(1.0, 0.56, 0.24), look_at=(-7.2, -2.5, 1.05),
+        energy=210.0, color=(1.0, 0.54, 0.22), look_at=(-7.2, -2.5, 1.05),
         size_x=1.08, size_y=1.28, visible_camera=False,
     )
 
-    # [P0-3] 14mm f/7.1 Bodycam Framing + Matte Deep-Creased 1P Arms + GoPro Vignette Optics!
+    # [LOOP V2-6] 14mm f/7.1 Bodycam Framing + 1946 3D `Sten Mk II` (Left horizontal magazine!) + Dark Indigo Sleeves!
     cam = create_bodycam_camera(
         scene,
         location=(-7.68, -3.45, 1.50),
@@ -8127,21 +9498,28 @@ def build_shot4_hanoi_1946_wall_breach(
         lens_mm=14.0,
         focus_distance=5.6,
         aperture_fstop=7.1,
-        roll_deg=-1.6,
+        roll_deg=-1.2,
     )
-    place_1p_rifle_rig(
-        lib, humans, mats, cam,
-        cam_offset=(0.165, -0.155, -0.44),
-        yaw_deg=-9.0, pitch_deg=-2.2, roll_deg=-11.0,
-        sleeve_rgb=(0.19, 0.17, 0.13), wet_rain=False,
+    build_and_place_1p_sten_mk2_rig(
+        humans, mats, cam,
+        cam_offset=(0.145, -0.142, -0.375),
+        yaw_deg=-14.2, pitch_deg=-1.8, roll_deg=-6.8,
+        scale=1.02,
+        sleeve_rgb=(0.09, 0.11, 0.14),
+        wet_rain=False,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=0.98, glare_mix=-0.46, glare_size=8,
         lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.56,
-        saturation=0.88, grain_strength=0.0055,
+        saturation=0.90, grain_strength=0.0055,
     )
 
-    return {"hdri": info["hdri"], "glb_name": None, "grounding_audit": grounding_records}
+    return {
+        "hdri": info["hdri"],
+        "glb_name": None,
+        "weapon_1p_id": "sten_mk2_1946",
+        "grounding_audit": grounding_records,
+    }
 
 
 # ===========================================================================
@@ -8341,7 +9719,7 @@ def main() -> int:
         requested_shots = [1, 2, 3, 4]
 
     log("=" * 78)
-    log("Project: 54 v2.3 Cloud Photogrammetry & Cycles OptiX Masterpiece Factory")
+    log("Project: 54 v2.6 Concept-Matched Cloud Photogrammetry & Cycles OptiX Factory")
     log(f"Blender : {bpy.app.version_string}")
     log(f"GPU     : {gpu_name} (count={gpu_count})")
     log(f"Cache   : {args.cache}")
@@ -8434,6 +9812,7 @@ def main() -> int:
             "build_sec": build_sec,
             "render_sec": render_sec,
             "scene_triangles": scene_tris,
+            "weapon_1p_id": shot_meta.get("weapon_1p_id", "unknown"),
             "has_1p_clothed_hands": humans.hands_1p_placed,
             "soldiers_3p_count": humans.soldiers_placed,
             "all_grounded": all_grounded,
@@ -8454,8 +9833,8 @@ def main() -> int:
 
     total_sec = round(time.perf_counter() - t_total, 2)
     telemetry = {
-        "schema_version": "2.3",
-        "pipeline": "Project54-v2.3-Cycles-OptiX-Factory",
+        "schema_version": "2.6",
+        "pipeline": "Project54-v2.6-ConceptMatched-Cycles-OptiX-Factory",
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "zero_primitive_rule_enforced": True,
         "gpu_name": gpu_name,
