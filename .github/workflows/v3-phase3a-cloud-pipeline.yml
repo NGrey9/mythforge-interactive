@@ -1,0 +1,260 @@
+name: Project 54 V3 Phase 3A Cloud Photoreal Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      cycles_samples:
+        description: "Cycles OIDN samples for 1080p Shot 1"
+        required: false
+        default: "96"
+      ads_samples:
+        description: "Cycles OIDN samples for ADS Close-Up"
+        required: false
+        default: "48"
+      lightmap_samples:
+        description: "Cycles samples for UV2 Lightmap"
+        required: false
+        default: "24"
+  push:
+    branches: [main]
+    paths:
+      - "v3-cloud-pipeline/v3_asset_foundry_t4x2.py"
+      - "v3-cloud-pipeline/v3_mpfb2_character_rig_factory.py"
+      - "v3-cloud-pipeline/v3_assemble_shot1_diorama.py"
+      - "v3-cloud-pipeline/.v3_loop_trigger"
+      - ".github/workflows/v3-phase3a-cloud-pipeline.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: p54-v3-phase3a-cloud
+  cancel-in-progress: true
+
+env:
+  BLENDER_VERSION: "4.2.3"
+  RELEASE_TAG: "v3-cloud-loop-latest"
+
+jobs:
+  foundry_and_shot1_cycles:
+    name: V3 Zero-Procedural Foundry & Shot 1 Cycles Asset-Gate (Cloud Linux 4-vCPU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Free extra runner disk space (0% local laptop load)
+        run: |
+          df -h / /tmp
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+          df -h / /tmp
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lightweight clean-room Python deps
+        run: |
+          python -m pip install --upgrade pip -q
+          python -m pip install --no-cache-dir -q pillow opencv-python-headless trimesh scipy numpy
+
+      - name: Cache portable Blender 4.2.3 LTS
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: /tmp/blender42
+          key: blender-4.2.3-linux-x64-v1
+
+      - name: Download portable Blender 4.2.3 LTS (cache miss only)
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/blender42 /tmp/blender42_ext
+          ARCHIVE=/tmp/blender-4.2.3-linux-x64.tar.xz
+          for URL in \
+            "https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz" \
+            "https://mirror.clarkson.edu/blender/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz" \
+            "https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz"; do
+            if curl -fsSL --retry 3 "$URL" -o "$ARCHIVE"; then
+              break
+            fi
+          done
+          tar -xf "$ARCHIVE" -C /tmp/blender42_ext
+          mv /tmp/blender42_ext/blender-4.2.3-linux-x64/* /tmp/blender42/
+          rm -rf "$ARCHIVE" /tmp/blender42_ext
+          chmod +x /tmp/blender42/blender
+          /tmp/blender42/blender --version
+
+      - name: Cache V3 Hero Asset Foundry Bank (12 Objaverse Museum GLBs + CC0 PBR + MPFB2 Rigs)
+        id: cache-foundry
+        uses: actions/cache@v4
+        with:
+          path: /tmp/v3_assets
+          key: p54-v3-foundry-v1-${{ hashFiles('v3-cloud-pipeline/v3_asset_foundry_t4x2.py', 'v3-cloud-pipeline/v3_mpfb2_character_rig_factory.py') }}
+
+      - name: Run V3 Asset Foundry (Cloud CPU Mode — Zero Procedural Heroes)
+        if: steps.cache-foundry.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/v3_assets /tmp/p54_v3_cache
+          python v3-cloud-pipeline/v3_asset_foundry_t4x2.py \
+            --cloud-cpu-mode \
+            --out-dir /tmp/v3_assets \
+            --cache-dir /tmp/p54_v3_cache \
+            --repo-dir "$GITHUB_WORKSPACE" \
+            --blender-bin /tmp/blender42/blender \
+            --update-repo-provenance
+          rm -rf /tmp/p54_v3_cache /tmp/v3_assets/_tmp /tmp/v3_assets/heroes/_baked_textures || true
+          find /tmp/v3_assets -maxdepth 3 -ls
+
+      - name: Stage & Upload Foundry Turntables + Provenance to GitHub Release immediately
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/v3_release_stage
+          for F in \
+            /tmp/v3_assets/heroes/3p_pavn_1954_v3_turntable.png \
+            /tmp/v3_assets/heroes/1p_hands_arms_v3_turntable.png \
+            /tmp/v3_assets/foundry_manifest_v3.json \
+            /tmp/v3_assets/ASSET_PROVENANCE.json \
+            /tmp/v3_assets/THIRD_PARTY_LICENSES.md; do
+            if [ -f "$F" ]; then
+              cp -f "$F" /tmp/v3_release_stage/
+            fi
+          done
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --title "Project 54 V3 Phase 3A Cloud Loop Artifacts (Latest)" \
+              --notes "Automated V3 Phase 3A zero-procedural museum/MPFB2/CC0 cloud renders, 6-crop sheets, provenance, and Phase 3A runtime asset bundle." \
+              --prerelease
+          fi
+          shopt -s nullglob
+          FILES=(/tmp/v3_release_stage/*)
+          if [ ${#FILES[@]} -gt 0 ]; then
+            gh release upload "$RELEASE_TAG" "${FILES[@]}" --clobber
+          fi
+
+      - name: Assemble Shot 1 Diorama + Cycles OIDN 1080p + ADS Close-Up + 6-Crop + Lightmap + Static GLB
+        run: |
+          mkdir -p /tmp/v3_shot1_out
+          SAMPLES="${{ inputs.cycles_samples || '96' }}"
+          ADS_SAMPLES="${{ inputs.ads_samples || '48' }}"
+          LM_SAMPLES="${{ inputs.lightmap_samples || '24' }}"
+          /tmp/blender42/blender -b --factory-startup \
+            -P v3-cloud-pipeline/v3_assemble_shot1_diorama.py -- \
+            --cloud-cpu-mode \
+            --assets-dir /tmp/v3_assets \
+            --out-dir /tmp/v3_shot1_out \
+            --repo-dir "$GITHUB_WORKSPACE" \
+            --samples "$SAMPLES" \
+            --ads-samples "$ADS_SAMPLES" \
+            --lightmap-samples "$LM_SAMPLES" \
+            --lightmap-res 2048
+          ls -lh /tmp/v3_shot1_out
+
+      - name: Ensure 6-Crop 1:1 Contact Sheet & Package Phase 3A Asset Bundle (<= 180 MB)
+        run: |
+          python - <<'PY'
+          import json, shutil, subprocess, sys, zipfile
+          from pathlib import Path
+
+          repo = Path(".").resolve()
+          assets_dir = Path("/tmp/v3_assets")
+          out_dir = Path("/tmp/v3_shot1_out")
+          stage = Path("/tmp/v3_release_stage")
+          stage.mkdir(parents=True, exist_ok=True)
+
+          cycles_png = out_dir / "shot1_v3_cycles_1080p.png"
+          cs_png = out_dir / "shot1_v3_cycles_6crop_contact_sheet.png"
+          cs_json = out_dir / "shot1_v3_cycles_6crop_metrics.json"
+          alt_cs = out_dir / "shot1_v3_6crop_contact_sheet.png"
+          alt_mj = out_dir / "shot1_v3_6crop_metrics.json"
+          if alt_cs.is_file() and not cs_png.is_file():
+              shutil.copy2(alt_cs, cs_png)
+          if alt_mj.is_file() and not cs_json.is_file():
+              shutil.copy2(alt_mj, cs_json)
+          if cycles_png.is_file() and not cs_png.is_file():
+              subprocess.run([
+                  sys.executable,
+                  str(repo / "qa/realism-eval/generate_6crop_contact_sheet.py"),
+                  "--concept", str(repo / "art-pipeline/concept-references/concept_01_hill_a1_bunker_dawn.jpg"),
+                  "--render", str(cycles_png),
+                  "--out", str(cs_png),
+                  "--metrics-out", str(cs_json),
+                  "--preset", "hill_a1_shot1",
+              ], check=True)
+
+          # Package runtime bundle <= 180 MB for Godot 4.4.1 Forward+ Vulkan
+          zip_path = stage / "project54_v3_phase3a_assets.zip"
+          candidates = []
+          for name, p, req in [
+              ("hill_a1_shot1_static_v3.glb", out_dir / "hill_a1_shot1_static_v3.glb", True),
+              ("ASSET_PROVENANCE.json", assets_dir / "ASSET_PROVENANCE.json", True),
+              ("THIRD_PARTY_LICENSES.md", assets_dir / "THIRD_PARTY_LICENSES.md", True),
+              ("foundry_manifest_v3.json", assets_dir / "foundry_manifest_v3.json", True),
+              ("shot1_v3_telemetry.json", out_dir / "shot1_v3_telemetry.json", True),
+              ("hill_a1_shot1_lightmap_4k.exr", out_dir / "hill_a1_shot1_lightmap_4k.exr", False),
+          ]:
+              if p.is_file():
+                  candidates.append((name, p, req))
+          prefabs_dir = out_dir / "prefabs"
+          if prefabs_dir.is_dir():
+              for g in sorted(prefabs_dir.glob("*.glb")):
+                  candidates.append((f"prefabs/{g.name}", g, True))
+          hdri_dir = assets_dir / "polyhaven" / "hdris"
+          if hdri_dir.is_dir():
+              for exr in sorted(hdri_dir.rglob("*.exr")):
+                  candidates.append((f"hdris/{exr.name}", exr, False))
+
+          max_bytes = 180 * 1024 * 1024
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+              for arc, src, req in candidates:
+                  cur = zip_path.stat().st_size if zip_path.is_file() else 0
+                  est = int(src.stat().st_size * 0.92)
+                  if not req and (cur + est) > max_bytes:
+                      continue
+                  zf.write(src, arcname=arc)
+
+          for src in [
+              out_dir / "shot1_v3_cycles_1080p.png",
+              out_dir / "shot1_v3_ads_closeup.png",
+              cs_png,
+              cs_json,
+              out_dir / "shot1_v3_telemetry.json",
+              assets_dir / "heroes" / "3p_pavn_1954_v3_turntable.png",
+              assets_dir / "heroes" / "1p_hands_arms_v3_turntable.png",
+              assets_dir / "foundry_manifest_v3.json",
+              assets_dir / "ASSET_PROVENANCE.json",
+              assets_dir / "THIRD_PARTY_LICENSES.md",
+          ]:
+              if src.is_file():
+                  shutil.copy2(src, stage / src.name)
+
+          summary = {
+              "git_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "bundle_mb": round(zip_path.stat().st_size / (1024 * 1024), 2),
+              "staged_files": sorted(p.name for p in stage.iterdir() if p.is_file()),
+          }
+          (stage / "cloud_loop_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, indent=2))
+          PY
+
+      - name: Upload Shot 1 Cycles Renders, 6-Crop Sheet & Phase 3A Bundle to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          FILES=(/tmp/v3_release_stage/*)
+          gh release upload "$RELEASE_TAG" "${FILES[@]}" --clobber
+          echo "PUBLISHED TO https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
+
+      - name: Upload Workflow Artifact Backup
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v3-phase3a-shot1-cloud-outputs
+          path: /tmp/v3_release_stage/
+          retention-days: 7
