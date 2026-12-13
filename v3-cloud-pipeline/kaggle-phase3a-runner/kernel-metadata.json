@@ -1,0 +1,15 @@
+{
+  "id": "nhannt910/project54-v3-phase3a-gate",
+  "title": "Project 54 V3 Phase 3A Gate",
+  "code_file": "run_v3_phase3a_kaggle.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

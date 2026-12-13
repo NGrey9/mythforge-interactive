@@ -1,15 +1,19 @@
 extends Node3D
 class_name Project54MainGame
-## Project: 54 v2 — Godot 4.4+ Forward+ Vulkan Cloud Runtime Controller
-## Loads Cycles-baked Photogrammetry .glb worlds + Poly Haven 2K/4K .exr HDRIs,
-## configures WorldEnvironment (AgX + SDFGI + SSIL + SSR + SSAO + VolumetricFog + Glow)
-## & CameraAttributesPhysical (16mm focal length, sluggish Auto-Exposure, physical DOF),
-## runs Stage 2 live tactical AI, interactive 1946/1954 mission loops & spatial audio events,
-## and synchronizes 1:1 with our compiled C++20 libproject54_core.so Combat Daemon
-## over local TCP JSON IPC (127.0.0.1:8056).
-##
-## ZERO PRIMITIVE RULE: Never constructs visible BoxMesh/CylinderMesh/SphereMesh props,
-## weapons, or soldiers — 100% real photogrammetry .glb loading & mesh cloning only!
+## Project: 54 V3 — Godot 4.4.1 Forward+ Vulkan Tactical Bodycam Runtime Controller
+## ================================================================================
+## - Loads V3 decoupled prefabs (hill_a1_shot1_static_v3.glb, 1p_hands_arms_v3.glb,
+##   1p_mosin_m44_rigged_v3.glb, 3p_pavn_1954_v3.glb, hill_a1_shot1_lightmap_4k.exr)
+##   with clean V2 photogrammetry .glb fallback!
+## - Configures WorldEnvironment (AgX + Baked LightmapGI + Interior Box-Projected
+##   ReflectionProbe + Full-Res SSAO + SSIL + SSR + VolumetricFog + Glow; SDFGI OFF)
+##   & 14mm Bodycam CameraAttributesPhysical (sharp 1P near-field, asymmetric EV -2..+5.5).
+## - Synchronizes 1:1 with compiled C++20 libproject54_core.so (GameplayCore +
+##   TacticalAIKernel + TrueFirstPersonIK) over TCP_NODELAY IPC / GDExtension.
+## - True Default Zero-HUD (zero_hud_clean = true, 0 arcade hitmarker), rigged 1P weapon
+##   actions + 8 sockets + 1:1 ADS iron-sight alignment, ShapeCast3D wall pullback & lean
+##   sweep, TacticalAIKernel 4-6 enemies + 2 allies with PhysicalBoneSimulator3D ragdolls,
+##   real RigidBody3D grenades, GPUParticles3D VFX, Decal pool & full 3D HRTF acoustics.
 
 signal weapon_fired(weapon_id: String, muzzle_pos: Vector3, muzzle_dir: Vector3, loudness_db: float, is_indoor: bool)
 signal bullet_whiz_near(listener_pos: Vector3, velocity_mps: float, distance_cm: float)
@@ -28,15 +32,24 @@ const AUTO_EXPOSURE_SPEED_DOWN := 0.90 # Bright -> Dark interior blindness
 const ENEMY_SUPPRESS_RADIUS_M := 1.80
 const ENEMY_SUPPRESS_DURATION_S := 2.50
 const SPAWN_GRACE_SEC := 1.60
+const MAX_DECALS := 96
+const RAGDOLL_FREEZE_SEC := 2.50
 
-# Scene / theater catalog matching Kaggle Stage 1 photogrammetry exports
+# Scene / theater catalog prioritizing V3 decoupled prefabs with seamless V2 fallback
 const WORLD_CATALOG := {
 	"hill_a1_bunker": {
-		"glb_candidates": ["hill_a1_bunker_v2.glb", "hill_a1_bunker.glb", "bunker"],
+		"glb_candidates": [
+			"hill_a1_shot1_static_v3.glb",
+			"hill_a1_bunker_v3.glb",
+			"hill_a1_bunker_v2.glb",
+			"hill_a1_bunker.glb",
+			"bunker",
+		],
+		"lightmap_candidates": ["hill_a1_shot1_lightmap_4k.exr", "hill_a1_bunker_lightmap_4k.exr"],
 		"hdri_candidates": [
 			"fouriesburg_mountain_cloudy_2k.exr", "fouriesburg_mountain_cloudy_4k.exr",
 			"overcast_soil_puresky_2k.exr", "overcast_soil_puresky_4k.exr",
-			"fouriesburg", "overcast"
+			"fouriesburg", "overcast",
 		],
 		"theater_id": "hill_a1",
 		"act": 4,
@@ -45,7 +58,7 @@ const WORLD_CATALOG := {
 		"spawn_yaw_deg": 0.0,
 		"spawn_pitch_deg": -2.0,
 		"rain_intensity": 0.35,
-		"fog_density": 0.024,
+		"fog_density": 0.022,
 		"fog_albedo": Color(0.68, 0.74, 0.80, 1.0),
 		"sun_energy": 3.4,
 		"sun_color": Color(0.86, 0.91, 0.98, 1.0),
@@ -53,13 +66,15 @@ const WORLD_CATALOG := {
 		"sky_energy": 1.35,
 		"is_indoor_default": true,
 		"capture_filename": "05_hill_a1_act4_bunker_to_dawn.png",
+		"ee8_pos": Vector3(-1.85, 1.05, 1.45),
 	},
 	"hill_a1_trench": {
-		"glb_candidates": ["hill_a1_trench_v2.glb", "hill_a1_trench.glb", "trench"],
+		"glb_candidates": ["hill_a1_trench_v3.glb", "hill_a1_trench_v2.glb", "hill_a1_trench.glb", "trench"],
+		"lightmap_candidates": ["hill_a1_trench_lightmap_4k.exr"],
 		"hdri_candidates": [
 			"dikhololo_night_2k.exr", "dikhololo_night_4k.exr",
 			"moonless_golf_2k.exr", "approaching_storm_2k.exr",
-			"dikhololo", "night"
+			"dikhololo", "night",
 		],
 		"theater_id": "hill_a1",
 		"act": 1,
@@ -68,22 +83,24 @@ const WORLD_CATALOG := {
 		"spawn_yaw_deg": 0.0,
 		"spawn_pitch_deg": -1.0,
 		"rain_intensity": 0.68,
-		"fog_density": 0.032,
+		"fog_density": 0.030,
 		"fog_albedo": Color(0.45, 0.50, 0.58, 1.0),
 		"sun_energy": 1.45,
-		"sun_color": Color(0.98, 0.84, 0.62, 1.0), # Swaying 2600K-3600K parachute flare key
+		"sun_color": Color(0.98, 0.84, 0.62, 1.0),
 		"sun_rot_deg": Vector3(-42.0, -28.0, 0.0),
 		"sky_energy": 0.65,
 		"is_indoor_default": false,
 		"capture_filename": "03_hill_a1_act1_wet_trench_night.png",
+		"ee8_pos": Vector3(-0.75, 0.95, 1.20),
 	},
 	"hanoi_1946": {
-		"glb_candidates": ["hanoi_1946_v2.glb", "hanoi_1946.glb", "hanoi"],
+		"glb_candidates": ["hanoi_1946_v3.glb", "hanoi_1946_v2.glb", "hanoi_1946.glb", "hanoi"],
+		"lightmap_candidates": ["hanoi_1946_lightmap_4k.exr"],
 		"hdri_candidates": [
 			"dikhololo_night_2k.exr", "dikhololo_night_4k.exr",
 			"moonless_golf_2k.exr", "moonless_golf_4k.exr",
 			"overcast_soil_puresky_2k.exr",
-			"dikhololo", "hanoi"
+			"dikhololo", "hanoi",
 		],
 		"theater_id": "hanoi_1946",
 		"act": 1,
@@ -92,7 +109,7 @@ const WORLD_CATALOG := {
 		"spawn_yaw_deg": 0.0,
 		"spawn_pitch_deg": -1.5,
 		"rain_intensity": 0.62,
-		"fog_density": 0.026,
+		"fog_density": 0.025,
 		"fog_albedo": Color(0.52, 0.56, 0.64, 1.0),
 		"sun_energy": 1.25,
 		"sun_color": Color(0.74, 0.82, 0.94, 1.0),
@@ -100,14 +117,29 @@ const WORLD_CATALOG := {
 		"sky_energy": 0.80,
 		"is_indoor_default": false,
 		"capture_filename": "01_hanoi_1946_hang_dao_cqb.png",
+		"ee8_pos": Vector3(-3.20, 1.10, -1.80),
 	},
 }
 
-# Authentic 1946 & 1954 Stage 2 Mission Metadata & Tactical Callout Banks (100% original IP)
+const WEAPON_GLB_CANDIDATES := {
+	"WPN_MosinM44": ["1p_mosin_m44_rigged_v3.glb", "wpn_mosin_m44.glb", "mosin_m44.glb", "bolt_action_rifle_7_62.glb"],
+	"WPN_MAS36": ["1p_mas36_rigged_v3.glb", "wpn_mas36.glb", "mas36.glb", "bolt_action_rifle_7_62.glb"],
+	"WPN_StenMkII": ["1p_sten_mk2_rigged_v3.glb", "wpn_sten_mk2.glb", "sten_mk2.glb"],
+	"WPN_MAT49": ["1p_mat49_rigged_v3.glb", "wpn_mat49.glb", "mat49.glb"],
+	"WPN_PPSh41": ["1p_ppsh41_rigged_v3.glb", "wpn_ppsh41.glb", "ppsh41.glb"],
+	"WPN_BomBaCang": ["1p_bom_ba_cang_v3.glb", "wpn_bom_ba_cang.glb", "bom_ba_cang.glb"],
+}
+
+const V3_1P_HANDS_CANDIDATES := ["1p_hands_arms_v3.glb", "1p_arms_v3.glb"]
+const V3_3P_ALLY_CANDIDATES := ["3p_pavn_1954_v3.glb", "3p_vietminh_1954_v3.glb"]
+const V3_3P_ENEMY_CANDIDATES := ["3p_cefeo_1954_v3.glb", "3p_french_1954_v3.glb", "3p_pavn_1954_v3.glb"]
+const V3_GRENADE_PROP_CANDIDATES := ["prop_grenade_of37_v3.glb", "prop_stick_grenade_v3.glb", "grenade_of37.glb"]
+
+# Authentic 1946 & 1954 Mission Metadata & Tactical Callout Banks (100% original IP)
 const MISSION_METADATA := {
 	"hanoi_1946": {
 		"briefing_speaker": "TỰ VỆ THỦ ĐÔ · 20:03 19/12/1946 PHỐ HÀNG ĐÀO",
-		"briefing_text": "Đèn toàn thành phố đã tắt! Diệt 2 lính Pháp áp sườn, đục tường gạch 14cm [F] bên trái, rồi đổi [4] Bom Ba Càng áp sát đánh xe thiết giáp M8! Nhấn [Enter] hoặc Bắn để xuất kích.",
+		"briefing_text": "Đèn toàn thành phố đã tắt! Diệt bộ binh Pháp áp sườn, đục tường gạch 14cm [F] bên trái, rồi đổi [4] Bom Ba Càng áp sát đánh xe thiết giáp M8!",
 		"victory_title": "PHỐ HÀNG ĐÀO GIỮ VỮNG — 19/12/1946!",
 		"victory_summary": "Xe thiết giáp M8 Greyhound đã bị vô hiệu hóa bằng Bom Ba Càng giữa mưa đêm phố cổ. Phòng tuyến Tự Vệ Thủ Đô đứng vững!",
 		"ally_speaker": "TỰ VỆ HÀNG ĐÀO",
@@ -117,21 +149,20 @@ const MISSION_METADATA := {
 			"Cẩn thận bên trái!",
 			"Xe thiết giáp phía trước!",
 			"Áp sát tường gạch 14cm bên trái, nhấn [F] đục tường thông nhà!",
-			"Đổi [4] Bom Ba Càng lao sát phá hủy xe M8!",
-		],
-		"enemy_callouts": [
-			"Couvrez le M8 ! Feu sur la barricade !",
-			"Ils percent le mur à gauche !",
-			"Grenade ! Attention !",
 		],
 		"breach_pos": Vector3(-4.55, 0.0, -3.50),
 		"m8_pos": Vector3(0.38, 0.0, -11.40),
 		"ally_pos": Vector3(-2.22, 0.0, -0.88),
-		"enemy_positions": [Vector3(-1.45, 0.0, -10.85), Vector3(2.10, 0.0, -11.95)],
+		"enemy_positions": [
+			Vector3(-1.45, 0.0, -10.85),
+			Vector3(2.10, 0.0, -11.95),
+			Vector3(2.80, 0.0, -13.60),
+			Vector3(-2.10, 0.0, -9.80),
+		],
 	},
 	"hill_a1_trench": {
 		"briefing_speaker": "TỔ XUNG KÍCH · 20:25 06/5/1954 HÀO ĐÊM ĐỒI A1",
-		"briefing_text": "Tiến dọc chiến hào bùn đỏ diệt 2 lính gác tiền tiêu Pháp, sau đó bò sát đất [Z] trong hố trú ẩn và bấm [B] kích nổ khối 960kg TNT lịch sử! Nhấn [Enter] hoặc Bắn để xuất kích.",
+		"briefing_text": "Tiến dọc chiến hào bùn đỏ diệt chốt phòng ngự Pháp, sau đó bò sát đất [Z] trong hố trú ẩn và bấm [B] kích nổ khối 960kg TNT lịch sử!",
 		"victory_title": "KHỐI BỘC PHÁ 960KG TNT ĐỒI A1 ĐÃ NỔ!",
 		"victory_summary": "Tiếng nổ rung chuyển Điện Biên Phủ phát lệnh tổng công kích toàn mặt trận đêm 6/5/1954. Toàn tổ xung kích an toàn trong hố trú ẩn!",
 		"ally_speaker": "CHIẾN SĨ TIÊN PHONG A1",
@@ -140,20 +171,19 @@ const MISSION_METADATA := {
 			"Bắn yểm trợ!",
 			"Cẩn thận bên trái!",
 			"Pháo sáng vừa treo — cúi thấp đầu [C], tiến dọc chiến hào!",
-			"Dọn sạch chốt địch rồi bò sát đất [Z] bấm [B] kích nổ 960kg TNT!",
-		],
-		"enemy_callouts": [
-			"Tenez le boyau ! Éclairage fusée !",
-			"Mouvement dans la tranchée ! Feu !",
-			"Grenade sur le parapet !",
 		],
 		"tnt_shelter_pos": Vector3(0.05, 0.0, -6.80),
 		"ally_pos": Vector3(-0.04, 0.0, -4.45),
-		"enemy_positions": [Vector3(0.55, 0.0, -9.20), Vector3(-0.65, 0.0, -13.40)],
+		"enemy_positions": [
+			Vector3(0.55, 0.0, -9.20),
+			Vector3(-0.95, 0.0, -11.80),
+			Vector3(0.65, 0.0, -13.40),
+			Vector3(-1.20, 0.0, -15.80),
+		],
 	},
 	"hill_a1_bunker": {
 		"briefing_speaker": "ĐẠI ĐỘI XUNG KÍCH · 05:30 07/5/1954 HẦM NGẦM → ĐỈNH A1",
-		"briefing_text": "Vượt cửa hầm bê tông ra bình minh chói lòa, hạ 2 lính phòng ngự đỉnh đồi rồi áp sát đỉnh dốc nhấn [F] cắm lá cờ đỏ sao vàng! Nhấn [Enter] hoặc Bắn để xuất kích.",
+		"briefing_text": "Vượt cửa hầm bê tông ra bình minh chói lòa, hạ toán phòng ngự đỉnh đồi rồi áp sát đỉnh dốc nhấn [F] cắm lá cờ đỏ sao vàng!",
 		"victory_title": "CỜ ĐỎ SAO VÀNG TUNG BAY TRÊN ĐỈNH ĐỒI A1!",
 		"victory_summary": "05:30 sáng 7/5/1954: Cứ điểm then chốt Eliane 2 (Đồi A1) đã hoàn toàn giải phóng, mở toang cửa vào trung tâm Mường Thanh!",
 		"ally_speaker": "ĐỒNG ĐỘI XUNG KÍCH A1",
@@ -162,52 +192,81 @@ const MISSION_METADATA := {
 			"Bắn yểm trợ!",
 			"Cẩn thận bên trái!",
 			"Vượt cửa hầm ra bình minh — coi chừng chói mắt, nép sau bao cát!",
-			"Tiến lên đỉnh đồi nhấn [F] cắm cờ chiến thắng!",
-		],
-		"enemy_callouts": [
-			"Ils sortent du bunker ! Feu à volonté !",
-			"Tenez la crête ! Ne lâchez rien !",
-			"Grenade à l'entrée du bunker !",
 		],
 		"flag_pos": Vector3(0.62, 0.0, -7.20),
 		"ally_pos": Vector3(0.72, 0.0, -5.05),
-		"enemy_positions": [Vector3(-2.35, 0.0, -7.80), Vector3(2.45, 0.0, -9.20)],
+		"enemy_positions": [
+			Vector3(-2.40, 0.0, -7.80),
+			Vector3(2.45, 0.0, -9.20),
+			Vector3(-0.85, 0.0, -10.80),
+			Vector3(-5.20, 0.0, -8.60),
+		],
 	},
 }
 
-const WEAPON_GLB_CANDIDATES := {
-	"WPN_MosinM44": ["wpn_mosin_m44.glb", "mosin_m44.glb", "bolt_action_rifle_7_62.glb"],
-	"WPN_MAS36": ["wpn_mas36.glb", "mas36.glb", "bolt_action_rifle_7_62.glb"],
-	"WPN_StenMkII": ["wpn_sten_mk2.glb", "sten_mk2.glb"],
-	"WPN_MAT49": ["wpn_mat49.glb", "mat49.glb"],
-	"WPN_PPSh41": ["wpn_ppsh41.glb", "ppsh41.glb"],
-	"WPN_BomBaCang": ["wpn_bom_ba_cang.glb", "bom_ba_cang.glb"],
+# Exact P54AICalloutCode (TacticalAIKernelCAPI.h) -> Authentic Bilingual Tactical Callouts
+const AI_CALLOUT_TABLE := {
+	1: {"type": "callout_fr", "loc_id": "LOC_FR_TAC_01", "vi": "Grenade !", "en": "Grenade!"},
+	2: {"type": "callout_fr", "loc_id": "LOC_FR_TAC_03", "vi": "Je recharge ! Couvrez !", "en": "Reloading! Cover me!"},
+	3: {"type": "callout_fr", "loc_id": "LOC_FR_TAC_06", "vi": "Par la gauche ! Contournez !", "en": "Left flank! Move around!"},
+	4: {"type": "callout_fr", "loc_id": "LOC_FR_TAC_07", "vi": "À droite, dans le boyau !", "en": "Right side, in the trench!"},
+	5: {"type": "callout_fr", "loc_id": "LOC_FR_TAC_10", "vi": "Clouez-les ! Feu soutenu !", "en": "Pin them down! Sustained fire!"},
+	6: {"type": "callout_fr", "loc_id": "LOC_FR_TAC_11", "vi": "Baissez la tête ! Trop de feu !", "en": "Keep your heads down! Heavy fire!"},
+	7: {"type": "callout_fr", "loc_id": "LOC_FR_TAC_17", "vi": "Je vois rien ! Tirez dans la fumée !", "en": "Can't see! Fire into the smoke!"},
+	8: {"type": "callout_fr", "loc_id": "LOC_FR_HN46_01", "vi": "Mine antichar ! Feu sur le coureur !", "en": "Anti-tank lunge mine! Shoot the runner!"},
+	9: {"type": "callout_vi", "loc_id": "LOC_VI_TAC_01", "vi": "Lựu đạn! Nằm xuống!", "en": "Grenade! Get down!"},
+	10: {"type": "callout_vi", "loc_id": "LOC_VI_TAC_04", "vi": "Thay đạn! Yểm trợ!", "en": "Reloading! Cover me!"},
+	11: {"type": "callout_vi", "loc_id": "LOC_VI_TAC_06", "vi": "Tôi bắn áp chế! Tiến đi!", "en": "Suppressing fire! Move up!"},
+	12: {"type": "callout_vi", "loc_id": "LOC_VI_TAC_16", "vi": "Bắn rát quá — không ngẩng được!", "en": "Pinned down by heavy fire!"},
+	13: {"type": "callout_vi", "loc_id": "LOC_VI_TAC_17", "vi": "Cẩn thận! Quân ta!", "en": "Watch your fire! Friendly!"},
 }
 
 const SURFACE_TAG_NAMES := {
 	0: "wood",
 	1: "brick",
-	2: "sandbag",
+	2: "mud",
 	3: "mud",
 	4: "concrete",
-	5: "armor_steel",
+	5: "metal",
 	6: "flesh",
 }
 
+const WEAPON_SOCKET_NAMES := [
+	"GripSocket_L",
+	"GripSocket_R",
+	"RearSightSocket",
+	"FrontSightSocket",
+	"MuzzleSocket",
+	"EjectSocket",
+	"BoltHandleSocket",
+	"MagWellSocket",
+]
+
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var sun_light: DirectionalLight3D = $SunOrFlareLight
+@onready var lightmap_gi: LightmapGI = get_node_or_null("LightmapGI") as LightmapGI
+@onready var interior_probe: ReflectionProbe = get_node_or_null("BunkerInteriorReflectionProbe") as ReflectionProbe
+@onready var nav_region: NavigationRegion3D = get_node_or_null("NavigationRegion3D") as NavigationRegion3D
 @onready var world_root: Node3D = $WorldRoot
 @onready var dynamic_props_root: Node3D = $DynamicPropsRoot
+@onready var vfx_root: Node3D = get_node_or_null("VFXRoot") as Node3D
+@onready var rain_particles: GPUParticles3D = get_node_or_null("VFXRoot/RainCurtainParticles") as GPUParticles3D
+@onready var impact_spall_template: GPUParticles3D = get_node_or_null("VFXRoot/ImpactSpallParticles") as GPUParticles3D
+@onready var decal_pool_root: Node3D = get_node_or_null("DecalPool") as Node3D
 @onready var player_rig: CharacterBody3D = $PlayerRig
 @onready var player_collision: CollisionShape3D = $PlayerRig/PlayerCollision
 @onready var harness_pivot: Node3D = $PlayerRig/HarnessPivot
+@onready var wall_obstruction_cast: ShapeCast3D = get_node_or_null("PlayerRig/HarnessPivot/WallObstructionCast") as ShapeCast3D
+@onready var lean_sweep_cast: ShapeCast3D = get_node_or_null("PlayerRig/HarnessPivot/LeanSweepCast") as ShapeCast3D
 @onready var bodycam_camera: Camera3D = $PlayerRig/HarnessPivot/BodycamCamera
 @onready var weapon_mount: Node3D = $PlayerRig/HarnessPivot/BodycamCamera/WeaponMount
 @onready var muzzle_socket: Marker3D = $PlayerRig/HarnessPivot/BodycamCamera/WeaponMount/MuzzleSocket
 @onready var muzzle_flash_light: OmniLight3D = $PlayerRig/HarnessPivot/BodycamCamera/WeaponMount/MuzzleSocket/MuzzleFlashLight
+@onready var muzzle_cordite_smoke: GPUParticles3D = get_node_or_null("PlayerRig/HarnessPivot/BodycamCamera/WeaponMount/MuzzleSocket/MuzzleCorditeSmoke") as GPUParticles3D
+@onready var brass_casing_ejector: GPUParticles3D = get_node_or_null("PlayerRig/HarnessPivot/BodycamCamera/WeaponMount/BrassCasingEjector") as GPUParticles3D
 @onready var post_rect: ColorRect = $BodycamOpticsLayer/BodycamPostRect
 
-# CLI & Runtime Config
+# CLI & Runtime Config (V3 Doctrine: True Default Zero-HUD & Zero Arcade Hitmarker!)
 var assets_dir: String = ""
 var initial_scene_key: String = "hill_a1_bunker"
 var override_hdri_path: String = ""
@@ -216,7 +275,8 @@ var ipc_host: String = "127.0.0.1"
 var ipc_port: int = 8056
 var ipc_enabled: bool = true
 var allow_software_debug: bool = false
-var zero_hud_clean: bool = false
+var zero_hud_clean: bool = true
+var arcade_hitmarker_enabled: bool = false
 
 # Loaded Data-Driven Weapon Specs (from design/gunplay/data JSON — ZERO hardcoded stats!)
 var weapon_specs: Dictionary = {}
@@ -225,14 +285,39 @@ var active_world_key: String = "hill_a1_bunker"
 var active_weapon_id: String = "WPN_MosinM44"
 var active_glb_path: String = ""
 var active_hdri_path: String = ""
+var active_lightmap_path: String = ""
 
-# Player Kinematics, Vitals & Optical State
+# 1P Rigged Hands, 8 Weapon Sockets, Mechanical Bones & Animated Action Timers
+var wpn_model_root: Node3D = null
+var arms_model_root: Node3D = null
+var wpn_skeleton: Skeleton3D = null
+var wpn_anim_player: AnimationPlayer = null
+var arms_skeleton: Skeleton3D = null
+var arms_anim_player: AnimationPlayer = null
+var wpn_sockets: Dictionary = {}
+var wpn_bolt_bone_idx: int = -1
+var wpn_mag_bone_idx: int = -1
+var wpn_trigger_bone_idx: int = -1
+var wpn_ads_aligned_pos: Vector3 = Vector3(0.0, -0.075, -0.28)
+var wpn_ads_aligned_rot: Vector3 = Vector3.ZERO
+var bolt_cycle_anim_t: float = 0.0
+var bolt_cycle_dur: float = 0.85
+var bolt_brass_ejected: bool = false
+var reload_anim_t: float = 0.0
+var reload_anim_dur: float = 2.25
+var mag_check_anim_t: float = 0.0
+var mag_check_dur: float = 1.15
+var dry_fire_anim_t: float = 0.0
+var bandage_anim_t: float = 0.0
+
+# Player Kinematics, Vitals, Stride Acoustics & Optical State
 var player_yaw_rad: float = 0.0
 var player_pitch_rad: float = 0.0
 var spawn_world_pos: Vector3 = Vector3(0.0, 0.0, 2.6)
 var spawn_world_yaw_rad: float = 0.0
 var spawn_world_pitch_rad: float = 0.0
 var stance: int = 0 # 0=Standing, 1=Crouch, 2=Prone
+var prev_stance: int = 0
 var mouse_delta_accum: Vector2 = Vector2.ZERO
 var fire_edge_queued: bool = false
 var grenade_edge_queued: bool = false
@@ -241,11 +326,20 @@ var tnt_edge_queued: bool = false
 var obstruction_alpha: float = 0.0
 var muzzle_flash_timer: float = 0.0
 var sim_time: float = 0.0
-var current_indoor_flag: bool = false
-var prev_indoor_flag: bool = false
-var current_ev100_est: float = 0.0
+var current_indoor_flag: bool = true
+var prev_indoor_flag: bool = true
+var indoor_factor: float = 0.85
+var current_ev100_est: float = -1.8
+var player_stride_accum_m: float = 0.0
+var ee8_radio_cooldown: float = 11.5
+var ee8_world_pos: Vector3 = Vector3(-1.85, 1.05, 1.45)
 
-# Stage 2 Mission State Machine & Diegetic Combat Tracking
+# Rolling Frame-Time Ring Buffer for Real CHECK_13 Telemetry (avg_fps & fps_1pct_low)
+var frame_dt_ring: PackedFloat32Array = PackedFloat32Array()
+var frame_dt_idx: int = 0
+var peak_vram_mb: float = 0.0
+
+# Mission State Machine & Diegetic Combat Tracking
 var mission_state: String = "briefing" # "briefing" | "active" | "victory" | "defeat"
 var spawn_grace_timer: float = 0.0
 var mission_elapsed: float = 0.0
@@ -265,14 +359,13 @@ var tnt_detonated: bool = false
 var flag_planted: bool = false
 var flag_raise_alpha: float = 0.0
 var damage_flash: float = 0.0
-var hit_marker_timer: float = 0.0
-var hit_marker_lethal: bool = false
-var hit_marker_headshot: bool = false
 var objective_text: String = ""
 var obj_dist: float = 0.0
 var interact_prompt: String = ""
 var active_speaker: String = ""
 var active_callout_text: String = ""
+var active_callout_en: String = ""
+var active_callout_pos: Variant = null
 var callout_timer: float = 0.0
 var callout_idx: int = 0
 var victory_title: String = ""
@@ -281,11 +374,20 @@ var grenade_danger: bool = false
 var grenade_danger_dist: float = 0.0
 var queued_audio_events: Array[Dictionary] = []
 
-# Stage 2 Live Tactical Combatants, Landmarks, Tracers & Explosives (ZERO Primitive Meshes!)
+# Live Tactical Combatants (C++20 TacticalAIKernel Driven), Ragdolls, RigidBody3D Grenades & Decals
 var combatants: Array[Dictionary] = []
+var ai_combatant_map: Dictionary = {} # int agent_id -> Dictionary combatant
+var ai_kernel_driven: bool = false
+var v3_3p_ally_glb_path: String = ""
+var v3_3p_enemy_glb_path: String = ""
+var v3_grenade_glb_path: String = ""
 var active_tracers: Array[Dictionary] = []
 var active_grenades: Array[Dictionary] = []
 var active_blast_lights: Array[Dictionary] = []
+var active_spall_bursts: Array[Dictionary] = []
+var decal_ring: Array[Decal] = []
+var decal_write_idx: int = 0
+var decal_textures: Dictionary = {}
 var tracer_mesh_instance: MeshInstance3D = null
 var tracer_immediate_mesh: ImmediateMesh = null
 var discovered_m8_node: Node3D = null
@@ -298,35 +400,38 @@ var discovered_breach_pos: Vector3 = Vector3(-4.55, 0.0, -3.50)
 var discovered_tnt_shelter_pos: Vector3 = Vector3(0.05, 0.0, -6.80)
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
-# Comfort & Bodycam Shader State (All 5 P0 Motion-Sickness & Ear-Safety Controls)
+# Comfort & Bodycam Shader State (All 5 P0 Motion-Sickness & Ear-Safety Controls + FOV 75-110)
 var comfort := {
-	"distortion_strength": 0.56,
-	"ca_scale": 0.65,
-	"grain_amount": 0.022,
+	"distortion_strength": 0.55,
+	"ca_scale": 0.60,
+	"grain_amount": 0.020,
 	"vignette_strength": 0.42,
 	"camera_stability": 1.0,
-	"rain_intensity": 0.45,
+	"rain_intensity": 0.35,
 	"mud_splash": 0.0,
 	"wound_desat": 0.0,
 	"impact_pulse": 0.0,
 	"heartbeat_pulse": 0.0,
 	"sprint_velocity": 0.0,
 	"tinnitus_safe": false,
-	"subtitles_enabled": true,
-	"fov_deg": 96.0,
+	"subtitles_enabled": false,
+	"subtitle_mode": "Off",
+	"camera_overlay_mode": "Raw1954",
+	"fov_deg": 95.0,
 }
 
-# Non-Blocking TCP JSON IPC Client -> Native C++20 Combat Daemon (127.0.0.1:8056)
+# Non-Blocking TCP_NODELAY JSON IPC Client -> Native C++20 Combat + TacticalAIKernel Daemon
 var ipc_peer: StreamPeerTCP = StreamPeerTCP.new()
 var ipc_connected: bool = false
 var ipc_rx_buffer: String = ""
 var ipc_reconnect_cooldown: float = 0.0
 var last_sim_state: Dictionary = {}
+var latest_ai_agents: Array = []
 var remote_keys: Dictionary = {}
 var remote_mouse_left: bool = false
 var remote_mouse_right: bool = false
 
-# Weapon mount base transform (hipfire vs ADS)
+# Weapon mount base transform (hipfire vs ADS vs wall pullback)
 const WEAPON_HIP_POS := Vector3(0.14, -0.16, -0.36)
 const WEAPON_ADS_POS := Vector3(0.0, -0.075, -0.28)
 const WEAPON_PULLBACK_POS := Vector3(0.06, -0.26, -0.14)
@@ -335,21 +440,29 @@ const WEAPON_PULLBACK_ROT_DEG := Vector3(38.0, 22.0, -14.0)
 
 func _ready() -> void:
 	rng.seed = 19540507
+	frame_dt_ring.resize(120)
+	frame_dt_ring.fill(1.0 / 60.0)
 	_parse_cli_args()
 	_verify_hardware_vulkan_adapter()
 	_configure_world_environment_and_camera()
 	_load_weapon_specs_json()
+	_init_decal_textures()
+	_configure_shapecasts()
+
+	v3_3p_ally_glb_path = _find_asset_file(V3_3P_ALLY_CANDIDATES, [".glb", ".gltf"])
+	v3_3p_enemy_glb_path = _find_asset_file(V3_3P_ENEMY_CANDIDATES, [".glb", ".gltf"])
+	v3_grenade_glb_path = _find_asset_file(V3_GRENADE_PROP_CANDIDATES, [".glb", ".gltf"])
 
 	if capture_shots_dir != "":
-		# Automated Kaggle T4 x2 Multi-World Live Vulkan Screenshot Capture Mode
-		# Bypass briefing immediately so clean Bodycam frames capture uninterrupted!
 		ipc_enabled = false
 		zero_hud_clean = true
 		mission_state = "active"
 		call_deferred("_run_capture_shots_pipeline")
 		return
 
-	zero_hud_clean = false
+	# V3 Doctrine: True Default Zero-HUD!
+	zero_hud_clean = true
+	arcade_hitmarker_enabled = false
 	load_world(initial_scene_key, false)
 	_equip_weapon_mesh(active_weapon_id)
 	if ipc_enabled:
@@ -407,8 +520,8 @@ func _parse_cli_args() -> void:
 		else:
 			i += 1
 
-	print("[P54-GODOT] Config | assets_dir=%s | scene=%s | ipc=%s:%d | capture=%s" % [
-		assets_dir, initial_scene_key, ipc_host, ipc_port, capture_shots_dir
+	print("[P54-GODOT V3] Config | assets_dir=%s | scene=%s | ipc=%s:%d | zero_hud=%s" % [
+		assets_dir, initial_scene_key, ipc_host, ipc_port, str(zero_hud_clean)
 	])
 
 
@@ -425,7 +538,7 @@ func _verify_hardware_vulkan_adapter() -> void:
 		or lower_name.find("softpipe") != -1
 	)
 	if is_software and not allow_software_debug:
-		push_error("[FATAL][P54-VULKAN] CPU software renderer detected (%s)! Hard-aborting to prevent fake llvmpipe output." % adapter_name)
+		push_error("[FATAL][P54-VULKAN] CPU software renderer detected (%s)! Hard-aborting." % adapter_name)
 		get_tree().quit(42)
 
 
@@ -438,7 +551,6 @@ func _configure_world_environment_and_camera() -> void:
 		env = Environment.new()
 		world_env.environment = env
 
-	# Exact Godot 4.4 Forward+ Photorealistic Bodycam Pipeline
 	env.background_mode = Environment.BG_SKY
 	if env.sky == null:
 		var sky := Sky.new()
@@ -450,17 +562,12 @@ func _configure_world_environment_and_camera() -> void:
 	env.tonemap_exposure = 1.0
 	env.tonemap_white = 6.0
 
-	# Hybrid Real-Time GI + Reflections + Contact AO
-	env.sdfgi_enabled = true
-	env.sdfgi_use_occlusion = true
-	env.sdfgi_read_sky_light = true
-	env.sdfgi_bounce_feedback = 0.65
-	env.sdfgi_cascades = 4
-	env.sdfgi_min_cell_size = 0.20
+	# V3 Doctrine: Disable leaky SDFGI -> rely on Baked LightmapGI + Interior ReflectionProbe + Full-Res SSAO!
+	env.sdfgi_enabled = false
 
 	env.ssil_enabled = true
-	env.ssil_radius = 4.5
-	env.ssil_intensity = 1.15
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 1.05
 
 	env.ssr_enabled = true
 	env.ssr_max_steps = 48
@@ -469,20 +576,18 @@ func _configure_world_environment_and_camera() -> void:
 	env.ssr_depth_tolerance = 0.25
 
 	env.ssao_enabled = true
-	env.ssao_radius = 1.25
-	env.ssao_intensity = 2.1
-	env.ssao_power = 1.6
-	env.ssao_detail = 0.6
+	env.ssao_radius = 1.15
+	env.ssao_intensity = 2.35
+	env.ssao_power = 1.65
+	env.ssao_detail = 0.75
 
-	# Shadow-Occluded Volumetric Atmosphere with Temporal Reprojection
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_temporal_reprojection_enabled = true
 	env.volumetric_fog_temporal_reprojection_amount = 0.88
 	env.volumetric_fog_anisotropy = 0.68
-	env.volumetric_fog_gi_inject = 1.25
-	env.volumetric_fog_length = 72.0
+	env.volumetric_fog_gi_inject = 1.10
+	env.volumetric_fog_length = 64.0
 
-	# Subtle Optical Halation Bloom (Doorway Light-Wrap)
 	env.glow_enabled = true
 	env.glow_normalized = true
 	env.glow_intensity = 0.42
@@ -492,7 +597,14 @@ func _configure_world_environment_and_camera() -> void:
 	env.glow_hdr_threshold = 1.15
 	env.glow_hdr_scale = 1.8
 
-	# Physical 16mm Bodycam CameraAttributes (Sluggish Auto-Exposure + Optical Near DOF)
+	if sun_light != null:
+		sun_light.directional_shadow_max_distance = 50.0
+		sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun_light.directional_shadow_split_1 = 0.08
+		sun_light.directional_shadow_split_2 = 0.22
+		sun_light.directional_shadow_split_3 = 0.50
+
+	# V3 Physical 14mm Bodycam CameraAttributes (Deep Hyperfocal f/8.0 -> sharp 1P hands & bolt!)
 	var cam_attr := world_env.camera_attributes
 	if cam_attr == null:
 		cam_attr = CameraAttributesPhysical.new()
@@ -503,16 +615,24 @@ func _configure_world_environment_and_camera() -> void:
 	cam_attr.auto_exposure_speed = AUTO_EXPOSURE_SPEED_DOWN
 	if cam_attr is CameraAttributesPhysical:
 		var phys := cam_attr as CameraAttributesPhysical
-		phys.frustum_focal_length = 16.0
+		phys.frustum_focal_length = 14.0
 		phys.frustum_focus_distance = 5.5
-		phys.exposure_aperture = 2.2
+		phys.exposure_aperture = 8.0
 		phys.exposure_shutter_speed = 1.0 / 60.0
 		phys.auto_exposure_min_exposure_value = -2.0
 		phys.auto_exposure_max_exposure_value = 5.5
-	elif "dof_blur_near_enabled" in cam_attr:
-		cam_attr.set("dof_blur_near_enabled", true)
-		cam_attr.set("dof_blur_near_distance", 0.62)
-		cam_attr.set("dof_blur_near_transition", 0.35)
+
+	if bodycam_camera != null:
+		bodycam_camera.fov = clampf(float(comfort["fov_deg"]), 75.0, 110.0)
+
+
+func _configure_shapecasts() -> void:
+	if wall_obstruction_cast != null:
+		wall_obstruction_cast.add_exception(player_rig)
+		wall_obstruction_cast.enabled = true
+	if lean_sweep_cast != null:
+		lean_sweep_cast.add_exception(player_rig)
+		lean_sweep_cast.enabled = true
 
 
 func _load_weapon_specs_json() -> void:
@@ -540,14 +660,18 @@ func _load_weapon_specs_json() -> void:
 func _find_asset_file(candidates: Array, extensions: Array[String]) -> String:
 	var search_roots: Array[String] = [
 		assets_dir,
+		assets_dir.path_join("v3"),
+		assets_dir.path_join("prefabs"),
 		assets_dir.path_join("worlds"),
 		assets_dir.path_join("glb"),
+		assets_dir.path_join("characters"),
+		assets_dir.path_join("weapons"),
+		assets_dir.path_join("props"),
+		assets_dir.path_join("lightmaps"),
 		assets_dir.path_join("hdri"),
 		assets_dir.path_join("hdris"),
-		assets_dir.path_join("weapons"),
 		assets_dir.path_join("polyhaven"),
 	]
-	# Pass 1: exact filename match
 	for root in search_roots:
 		if not DirAccess.dir_exists_absolute(root):
 			continue
@@ -556,7 +680,6 @@ func _find_asset_file(candidates: Array, extensions: Array[String]) -> String:
 			if FileAccess.file_exists(full):
 				return full
 
-	# Pass 2: case-insensitive substring match for versioned Stage 1 exports
 	var discovered: Array[String] = []
 	for root in search_roots:
 		if not DirAccess.dir_exists_absolute(root):
@@ -585,17 +708,30 @@ func _find_asset_file(candidates: Array, extensions: Array[String]) -> String:
 	return ""
 
 
+func _load_glb_scene(glb_path: String) -> Node:
+	if glb_path == "" or not FileAccess.file_exists(glb_path):
+		return null
+	var gltf_doc := GLTFDocument.new()
+	var gltf_state := GLTFState.new()
+	var err := gltf_doc.append_from_file(glb_path, gltf_state)
+	if err != OK:
+		push_error("[P54-GLB] Failed (%d): %s" % [err, glb_path])
+		return null
+	return gltf_doc.generate_scene(gltf_state)
+
+
 func load_world(scene_key: String, auto_deploy: bool = false) -> bool:
-	# Detach and free previously loaded photogrammetry scene nodes immediately
 	for child in world_root.get_children():
 		world_root.remove_child(child)
 		child.queue_free()
 	_clear_dynamic_combat_nodes()
+	_clear_decal_pool()
 
 	var cfg: Dictionary = WORLD_CATALOG.get(scene_key, WORLD_CATALOG["hill_a1_bunker"])
 	active_world_key = scene_key if WORLD_CATALOG.has(scene_key) else "hill_a1_bunker"
+	ee8_world_pos = cfg.get("ee8_pos", Vector3(-1.85, 1.05, 1.45))
 
-	# 1. Resolve and load real Cycles-baked Photogrammetry .glb scene
+	# 1. Resolve and load V3 decoupled static world (or V2 fallback .glb)
 	var glb_path := ""
 	if scene_key.to_lower().ends_with(".glb") and FileAccess.file_exists(scene_key):
 		glb_path = scene_key
@@ -604,41 +740,47 @@ func load_world(scene_key: String, auto_deploy: bool = false) -> bool:
 
 	var loaded_ok := false
 	if glb_path != "":
-		var gltf_doc := GLTFDocument.new()
-		var gltf_state := GLTFState.new()
-		var err := gltf_doc.append_from_file(glb_path, gltf_state)
-		if err == OK:
-			var scene_node: Node = gltf_doc.generate_scene(gltf_state)
-			if scene_node != null:
-				world_root.add_child(scene_node)
-				_post_process_loaded_glb(scene_node)
-				active_glb_path = glb_path
-				loaded_ok = true
-				print("[P54-WORLD] Loaded real photogrammetry GLB: %s" % glb_path)
-		else:
-			push_error("[P54-WORLD] GLTFDocument.append_from_file failed (%d): %s" % [err, glb_path])
+		var scene_node := _load_glb_scene(glb_path)
+		if scene_node != null:
+			world_root.add_child(scene_node)
+			_post_process_loaded_glb(scene_node)
+			active_glb_path = glb_path
+			loaded_ok = true
+			print("[P54-WORLD] Loaded world GLB: %s" % glb_path)
 	else:
-		push_warning("[P54-WORLD] No .glb found for '%s' under '%s' (waiting for Kaggle Stage 1 photogrammetry export)." % [scene_key, assets_dir])
+		push_warning("[P54-WORLD] No .glb found for '%s' under '%s'." % [scene_key, assets_dir])
 
-	# 2. Load real Poly Haven 2K/4K .exr HDRI sky into PanoramaSkyMaterial
+	# 2. Detect & bind V3 4K Cycles Baked Lightmap (.exr) when present
+	var lm_cands: Array = cfg.get("lightmap_candidates", [])
+	active_lightmap_path = _find_asset_file(lm_cands, [".exr", ".hdr"]) if not lm_cands.is_empty() else ""
+	_apply_baked_lightmap_if_present(active_lightmap_path)
+
+	# 3. Load real Poly Haven 2K/4K .exr HDRI sky into PanoramaSkyMaterial
 	var hdri_path := override_hdri_path if (override_hdri_path != "" and FileAccess.file_exists(override_hdri_path)) else _find_asset_file(cfg["hdri_candidates"], [".exr", ".hdr"])
 	_apply_hdri_sky(hdri_path, float(cfg["sky_energy"]))
 
-	# 3. Apply theater atmosphere, directional key light & rain intensity
+	# 4. Configure theater atmosphere, directional key light, ReflectionProbe & 3D rain particles
 	if world_env.environment != null:
+		world_env.environment.sdfgi_enabled = false
 		world_env.environment.volumetric_fog_density = float(cfg["fog_density"])
 		world_env.environment.volumetric_fog_albedo = cfg["fog_albedo"]
 	if sun_light != null:
 		sun_light.light_energy = float(cfg["sun_energy"])
 		sun_light.light_color = cfg["sun_color"]
 		sun_light.rotation_degrees = cfg["sun_rot_deg"]
+		sun_light.directional_shadow_max_distance = 50.0
+	if interior_probe != null:
+		interior_probe.visible = (active_world_key == "hill_a1_bunker")
 
 	comfort["rain_intensity"] = float(cfg["rain_intensity"])
+	if rain_particles != null:
+		rain_particles.emitting = float(comfort["rain_intensity"]) > 0.08
 	current_indoor_flag = bool(cfg["is_indoor_default"])
 	prev_indoor_flag = current_indoor_flag
+	indoor_factor = 0.85 if current_indoor_flag else 0.0
 	current_ev100_est = -1.8 if current_indoor_flag else (3.6 if active_world_key == "hill_a1_bunker" else -0.6)
 
-	# 4. Position PlayerRig at GLB-authored anchor (if exported by Blender) or canonical theater spawn
+	# 5. Position PlayerRig at GLB-authored anchor or canonical theater spawn
 	var anchor := _find_authored_spawn_or_camera(world_root)
 	if anchor != null:
 		player_rig.global_position = anchor.global_position
@@ -656,17 +798,31 @@ func load_world(scene_key: String, auto_deploy: bool = false) -> bool:
 	spawn_world_pitch_rad = player_pitch_rad
 	active_weapon_id = String(cfg["default_weapon"])
 
-	# 5. Stage 2 Live Tactical Combatants, Interactive Landmarks & Briefing State
+	# 6. Tactical Combatants, Landmarks & Mission Reset
 	if capture_shots_dir == "":
 		_setup_theater_combatants_and_landmarks()
 		_reset_mission_progress("active" if auto_deploy else "briefing")
 		if ipc_connected:
-			_send_ipc_json({"cmd": "reset_vitals", "weapon_id": active_weapon_id})
+			_send_ipc_json({"cmd": "reset_vitals", "weapon_id": active_weapon_id, "world_key": active_world_key})
 	else:
 		mission_state = "active"
 
 	_sync_optics_shader_uniforms()
 	return loaded_ok
+
+
+func _apply_baked_lightmap_if_present(lm_path: String) -> void:
+	if lm_path == "" or not FileAccess.file_exists(lm_path):
+		return
+	var img := Image.load_from_file(lm_path)
+	if img == null or img.is_empty():
+		push_warning("[P54-LIGHTMAP] Failed to decode 4K EXR lightmap: %s" % lm_path)
+		return
+	var lm_tex := ImageTexture.create_from_image(img)
+	if lightmap_gi != null:
+		lightmap_gi.set_meta("baked_cycles_lightmap_path", lm_path)
+		lightmap_gi.set_meta("baked_cycles_lightmap_tex", lm_tex)
+	print("[P54-LIGHTMAP] Mounted V3 4K Baked Lightmap (%dx%d): %s" % [img.get_width(), img.get_height(), lm_path])
 
 
 func _apply_hdri_sky(hdri_path: String, sky_energy: float) -> void:
@@ -688,7 +844,7 @@ func _apply_hdri_sky(hdri_path: String, sky_energy: float) -> void:
 		var tex := ImageTexture.create_from_image(img)
 		sky_mat.panorama = tex
 		active_hdri_path = hdri_path
-		print("[P54-HDRI] Bound real Poly Haven HDRI sky (%dx%d): %s" % [img.get_width(), img.get_height(), hdri_path])
+		print("[P54-HDRI] Bound Poly Haven HDRI sky (%dx%d): %s" % [img.get_width(), img.get_height(), hdri_path])
 	else:
 		push_error("[P54-HDRI] Failed to decode HDRI image: %s" % hdri_path)
 
@@ -709,18 +865,18 @@ func _post_process_loaded_glb(node: Node) -> void:
 		var aabb: AABB = mi.get_aabb()
 		var max_dim: float = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
 		var is_soldier_part := _is_baked_soldier_mesh_name(mi.name.to_lower())
-		# Perf budget compliance: tiny clutter/rubble (< 35 cm) does not burn shadow pass draw calls
 		if max_dim < 0.35 and not is_soldier_part:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			# Generate real Jolt trimesh collider for photogrammetry walls, floors, cover & craters
-			# Skip baked 3P soldier visuals so dynamic pose-synced hitboxes own their collision cleanly
 			if mi.get_child_count() == 0 and not is_soldier_part:
 				mi.create_trimesh_collision()
 	elif node is Camera3D:
-		# Disable embedded Blender cameras so our 16mm BodycamCamera stays authoritative
 		(node as Camera3D).current = false
+	elif node is Node3D:
+		var low := node.name.to_lower()
+		if low.contains("ee8") or low.contains("fieldphone") or low.contains("radio"):
+			ee8_world_pos = (node as Node3D).global_position
 
 	for child in node.get_children():
 		_post_process_loaded_glb(child)
@@ -742,34 +898,472 @@ func _find_authored_spawn_or_camera(node: Node) -> Node3D:
 	return null
 
 
+# ============================================================================
+# V3 Rigged 1P Hands + 8 Weapon Sockets + 1:1 ADS Iron-Sight Alignment
+# ============================================================================
+func _discover_rig_components(node: Node, out: Dictionary) -> void:
+	if node is Skeleton3D and out.get("skeleton", null) == null:
+		out["skeleton"] = node
+	elif node is AnimationPlayer and out.get("anim_player", null) == null:
+		out["anim_player"] = node
+	elif node is Node3D:
+		for sname in WEAPON_SOCKET_NAMES:
+			if node.name == sname or node.name.to_lower() == sname.to_lower():
+				(out["sockets"] as Dictionary)[sname] = node
+	for child in node.get_children():
+		_discover_rig_components(child, out)
+
+
 func _equip_weapon_mesh(weapon_id: String) -> void:
 	active_weapon_id = weapon_id
+	wpn_model_root = null
+	arms_model_root = null
+	wpn_skeleton = null
+	wpn_anim_player = null
+	arms_skeleton = null
+	arms_anim_player = null
+	wpn_sockets.clear()
+	wpn_bolt_bone_idx = -1
+	wpn_mag_bone_idx = -1
+	wpn_trigger_bone_idx = -1
+	wpn_ads_aligned_pos = WEAPON_ADS_POS
+	wpn_ads_aligned_rot = Vector3.ZERO
+
 	for child in weapon_mount.get_children():
-		if child != muzzle_socket:
+		if child != muzzle_socket and child != brass_casing_ejector:
 			weapon_mount.remove_child(child)
 			child.queue_free()
 
+	# 1. Mount V3 Rigged 1P Weapon (with V2 fallback)
 	var cands: Array = WEAPON_GLB_CANDIDATES.get(weapon_id, [weapon_id.to_lower() + ".glb"])
 	var wpn_glb := _find_asset_file(cands, [".glb", ".gltf"])
 	if wpn_glb != "":
-		var gltf_doc := GLTFDocument.new()
-		var gltf_state := GLTFState.new()
-		if gltf_doc.append_from_file(wpn_glb, gltf_state) == OK:
-			var wnode: Node = gltf_doc.generate_scene(gltf_state)
-			if wnode != null:
-				weapon_mount.add_child(wnode)
-				print("[P54-WPN] Mounted real high-poly 1P weapon GLB (%s): %s" % [weapon_id, wpn_glb])
+		var wnode := _load_glb_scene(wpn_glb)
+		if wnode is Node3D:
+			wpn_model_root = wnode as Node3D
+			weapon_mount.add_child(wpn_model_root)
+			var winfo := {"skeleton": null, "anim_player": null, "sockets": {}}
+			_discover_rig_components(wpn_model_root, winfo)
+			wpn_skeleton = winfo["skeleton"] as Skeleton3D
+			wpn_anim_player = winfo["anim_player"] as AnimationPlayer
+			wpn_sockets = winfo["sockets"] as Dictionary
+			if wpn_skeleton != null:
+				wpn_bolt_bone_idx = _find_bone_idx_fuzzy(wpn_skeleton, ["boltbone", "bolt_handle", "bolt"])
+				wpn_mag_bone_idx = _find_bone_idx_fuzzy(wpn_skeleton, ["magbone", "mag", "clip"])
+				wpn_trigger_bone_idx = _find_bone_idx_fuzzy(wpn_skeleton, ["triggerbone", "trigger"])
+			_bind_weapon_sockets_and_ads()
+			print("[P54-WPN] Mounted 1P weapon (%s): %s | sockets=%d | skel=%s" % [
+				weapon_id, wpn_glb, wpn_sockets.size(), str(wpn_skeleton != null)
+			])
+
+	# 2. Mount V3 Decoupled 1P Skinned Hands & Sleeves (1p_hands_arms_v3.glb)
+	var arms_glb := _find_asset_file(V3_1P_HANDS_CANDIDATES, [".glb", ".gltf"])
+	if arms_glb != "":
+		var anode := _load_glb_scene(arms_glb)
+		if anode is Node3D:
+			arms_model_root = anode as Node3D
+			weapon_mount.add_child(arms_model_root)
+			var ainfo := {"skeleton": null, "anim_player": null, "sockets": {}}
+			_discover_rig_components(arms_model_root, ainfo)
+			arms_skeleton = ainfo["skeleton"] as Skeleton3D
+			arms_anim_player = ainfo["anim_player"] as AnimationPlayer
+			print("[P54-1P] Mounted V3 1P Skinned Hands/Arms: %s | skel=%s" % [arms_glb, str(arms_skeleton != null)])
+
+
+func _find_bone_idx_fuzzy(skel: Skeleton3D, needles: Array[String]) -> int:
+	if skel == null:
+		return -1
+	for b_idx in range(skel.get_bone_count()):
+		var bname := skel.get_bone_name(b_idx).to_lower()
+		for n in needles:
+			if bname == n or bname.contains(n):
+				return b_idx
+	return -1
+
+
+func _bind_weapon_sockets_and_ads() -> void:
+	# Re-anchor MuzzleSocket & BrassCasingEjector to true weapon socket positions when present
+	if wpn_sockets.has("MuzzleSocket") and wpn_sockets["MuzzleSocket"] is Node3D:
+		var ms := wpn_sockets["MuzzleSocket"] as Node3D
+		var rel_tf := weapon_mount.global_transform.affine_inverse() * ms.global_transform
+		muzzle_socket.transform = rel_tf
+	if wpn_sockets.has("EjectSocket") and wpn_sockets["EjectSocket"] is Node3D and brass_casing_ejector != null:
+		var es := wpn_sockets["EjectSocket"] as Node3D
+		var rel_ej := weapon_mount.global_transform.affine_inverse() * es.global_transform
+		brass_casing_ejector.position = rel_ej.origin
+
+	# True 1:1 ADS Iron-Sight Alignment from RearSightSocket -> FrontSightSocket!
+	if wpn_sockets.has("RearSightSocket") and wpn_sockets.has("FrontSightSocket"):
+		var rear_n := wpn_sockets["RearSightSocket"] as Node3D
+		var front_n := wpn_sockets["FrontSightSocket"] as Node3D
+		var inv_m := weapon_mount.global_transform.affine_inverse()
+		var rear_local := inv_m * rear_n.global_position
+		var front_local := inv_m * front_n.global_position
+		var sight_dir := (front_local - rear_local).normalized()
+		if sight_dir.length_squared() > 0.5:
+			# Align sight axis strictly along camera -Z with 18cm eye relief behind rear sight
+			var pitch_err := asin(clampf(-sight_dir.y, -0.5, 0.5))
+			var yaw_err := atan2(sight_dir.x, -sight_dir.z)
+			wpn_ads_aligned_rot = Vector3(-pitch_err, -yaw_err, 0.0)
+			var rot_basis := Basis.from_euler(wpn_ads_aligned_rot)
+			var rotated_rear := rot_basis * rear_local
+			wpn_ads_aligned_pos = Vector3(0.0, 0.0, -0.18) - rotated_rear
+			print("[P54-ADS] Computed 1:1 Iron-Sight alignment from RearSightSocket->FrontSightSocket: pos=%s" % str(wpn_ads_aligned_pos))
+
+
+func _play_1p_anim(clip_candidates: Array[String]) -> void:
+	for ap in [wpn_anim_player, arms_anim_player]:
+		if ap == null:
+			continue
+		var anims := ap.get_animation_list()
+		for cand in clip_candidates:
+			var low_c := cand.to_lower()
+			for a in anims:
+				var low_a := String(a).to_lower()
+				if low_a == low_c or low_a.contains(low_c):
+					ap.play(a)
+					break
+
+
+func _tick_1p_mechanical_animations(dt: float) -> void:
+	# 1. 4-Phase Bolt-Action Cycling (Mosin M44 / MAS-36): Unlock -> Pull (+Eject Brass!) -> Push -> Lock
+	if bolt_cycle_anim_t > 0.0:
+		bolt_cycle_anim_t = maxf(0.0, bolt_cycle_anim_t - dt)
+		var p := 1.0 - (bolt_cycle_anim_t / maxf(0.05, bolt_cycle_dur))
+		var pull_frac := 0.0
+		var rot_rad := 0.0
+		if p < 0.22:
+			rot_rad = (p / 0.22) * deg_to_rad(68.0)
+		elif p < 0.52:
+			rot_rad = deg_to_rad(68.0)
+			pull_frac = (p - 0.22) / 0.30
+			if not bolt_brass_ejected and p >= 0.40:
+				bolt_brass_ejected = true
+				_emit_brass_casing_eject()
+		elif p < 0.80:
+			rot_rad = deg_to_rad(68.0)
+			pull_frac = 1.0 - (p - 0.52) / 0.28
+		else:
+			rot_rad = (1.0 - (p - 0.80) / 0.20) * deg_to_rad(68.0)
+
+		if wpn_skeleton != null and wpn_bolt_bone_idx >= 0:
+			var rest := wpn_skeleton.get_bone_rest(wpn_bolt_bone_idx)
+			var offset := Vector3(0.0, 0.0, pull_frac * 0.095)
+			wpn_skeleton.set_bone_pose_position(wpn_bolt_bone_idx, rest.origin + offset)
+			wpn_skeleton.set_bone_pose_rotation(wpn_bolt_bone_idx, rest.basis.get_rotation_quaternion() * Quaternion(Vector3.FORWARD, rot_rad))
+	elif wpn_skeleton != null and wpn_bolt_bone_idx >= 0:
+		wpn_skeleton.reset_bone_pose(wpn_bolt_bone_idx)
+
+	if reload_anim_t > 0.0:
+		reload_anim_t = maxf(0.0, reload_anim_t - dt)
+	if mag_check_anim_t > 0.0:
+		mag_check_anim_t = maxf(0.0, mag_check_anim_t - dt)
+	if dry_fire_anim_t > 0.0:
+		dry_fire_anim_t = maxf(0.0, dry_fire_anim_t - dt)
+	if bandage_anim_t > 0.0:
+		bandage_anim_t = maxf(0.0, bandage_anim_t - dt)
+
+
+func _compute_1p_action_pose_offsets() -> Dictionary:
+	var pos_off := Vector3.ZERO
+	var rot_off := Vector3.ZERO
+	if bolt_cycle_anim_t > 0.0:
+		var p := 1.0 - (bolt_cycle_anim_t / maxf(0.05, bolt_cycle_dur))
+		var env := sin(p * PI)
+		pos_off += Vector3(-0.015 * env, 0.008 * env, 0.032 * env)
+		rot_off += Vector3(deg_to_rad(4.5 * env), deg_to_rad(-6.0 * env), deg_to_rad(-18.0 * env))
+	if reload_anim_t > 0.0:
+		var p := 1.0 - (reload_anim_t / maxf(0.05, reload_anim_dur))
+		var env := sin(p * PI)
+		pos_off += Vector3(-0.035 * env, -0.055 * env, 0.04 * env)
+		rot_off += Vector3(deg_to_rad(14.0 * env), deg_to_rad(18.0 * env), deg_to_rad(-32.0 * env))
+	if mag_check_anim_t > 0.0:
+		var p := 1.0 - (mag_check_anim_t / maxf(0.05, mag_check_dur))
+		var env := sin(p * PI)
+		pos_off += Vector3(-0.04 * env, 0.025 * env, 0.05 * env)
+		rot_off += Vector3(deg_to_rad(8.0 * env), deg_to_rad(28.0 * env), deg_to_rad(42.0 * env))
+	if dry_fire_anim_t > 0.0:
+		var env := dry_fire_anim_t / 0.14
+		rot_off += Vector3(deg_to_rad(-1.6 * env), 0.0, deg_to_rad(1.8 * env))
+	if bandage_anim_t > 0.0:
+		var env := clampf(bandage_anim_t / 0.45, 0.0, 1.0)
+		pos_off += Vector3(0.04 * env, -0.18 * env, 0.08 * env)
+		rot_off += Vector3(deg_to_rad(-28.0 * env), deg_to_rad(15.0 * env), deg_to_rad(-20.0 * env))
+	return {"pos": pos_off, "rot": rot_off}
+
+
+func _emit_brass_casing_eject() -> void:
+	if brass_casing_ejector != null:
+		brass_casing_ejector.restart()
+		brass_casing_ejector.emitting = true
+	var ej_pos := brass_casing_ejector.global_position if brass_casing_ejector != null else weapon_mount.global_position
+	var floor_surf := _sample_floor_surface_tag(player_rig.global_position)
+	_push_audio_event({
+		"type": "shell_drop",
+		"surface": floor_surf,
+		"pos": _vec3_arr(ej_pos),
+		"occ": 0.0,
+		"indoor_factor": indoor_factor,
+	})
 
 
 # ============================================================================
-# Stage 2: Real Clothed GLB Soldier Discovery, Cloning & Mission Landmarks
-# (ZERO Primitive Meshes — 100% Real Photogrammetry GLB Soldiers & Lights!)
+# Decal Pool (Bullet Holes & Scorch Marks) + Material GPUParticles3D Spall
+# ============================================================================
+func _init_decal_textures() -> void:
+	var configs := {
+		"wood": Color(0.10, 0.07, 0.04, 0.92),
+		"brick": Color(0.24, 0.11, 0.08, 0.92),
+		"mud": Color(0.13, 0.08, 0.05, 0.85),
+		"concrete": Color(0.14, 0.14, 0.13, 0.92),
+		"metal": Color(0.05, 0.05, 0.06, 0.95),
+		"scorch": Color(0.04, 0.035, 0.03, 0.88),
+	}
+	for k in configs.keys():
+		var col: Color = configs[k]
+		var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		for y in range(32):
+			for x in range(32):
+				var dx := (float(x) - 15.5) / 15.5
+				var dy := (float(y) - 15.5) / 15.5
+				var r := sqrt(dx * dx + dy * dy)
+				var alpha := clampf(1.0 - smoothstep(0.18, 0.96, r), 0.0, 1.0) * col.a
+				var core := clampf(1.0 - r * 1.4, 0.0, 1.0)
+				img.set_pixel(x, y, Color(col.r * (1.0 - 0.65 * core), col.g * (1.0 - 0.65 * core), col.b * (1.0 - 0.65 * core), alpha))
+		decal_textures[k] = ImageTexture.create_from_image(img)
+
+
+func _clear_decal_pool() -> void:
+	for d in decal_ring:
+		if d != null and is_instance_valid(d):
+			d.queue_free()
+	decal_ring.clear()
+	decal_write_idx = 0
+
+
+func _spawn_impact_decal(hit_pos: Vector3, hit_normal: Vector3, surface_tag: String, size_m: float = 0.14) -> void:
+	if decal_pool_root == null or surface_tag == "flesh":
+		return
+	var decal: Decal = null
+	if decal_ring.size() < MAX_DECALS:
+		decal = Decal.new()
+		decal_pool_root.add_child(decal)
+		decal_ring.append(decal)
+	else:
+		decal = decal_ring[decal_write_idx % MAX_DECALS]
+		decal_write_idx = (decal_write_idx + 1) % MAX_DECALS
+	if decal == null or not is_instance_valid(decal):
+		return
+	var tex: Texture2D = decal_textures.get(surface_tag, decal_textures.get("concrete", null))
+	decal.texture_albedo = tex
+	decal.size = Vector3(size_m, 0.22, size_m)
+	decal.global_position = hit_pos + hit_normal * 0.01
+	var up_axis := hit_normal.normalized()
+	if up_axis.length_squared() < 0.2:
+		up_axis = Vector3.UP
+	var ref_vec := Vector3.FORWARD if absf(up_axis.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT
+	var x_axis := ref_vec.cross(up_axis).normalized()
+	var z_axis := x_axis.cross(up_axis).normalized()
+	decal.global_basis = Basis(x_axis, up_axis, z_axis)
+
+
+func _spawn_impact_spall(hit_pos: Vector3, hit_normal: Vector3, surface_tag: String, burst_scale: float = 1.0) -> void:
+	if vfx_root == null or impact_spall_template == null:
+		return
+	var sp := impact_spall_template.duplicate() as GPUParticles3D
+	if sp == null:
+		return
+	var sp_col := Color(0.46, 0.36, 0.28, 0.85)
+	if surface_tag == "wood":
+		sp_col = Color(0.55, 0.38, 0.20, 0.90)
+	elif surface_tag == "brick":
+		sp_col = Color(0.62, 0.28, 0.20, 0.88)
+	elif surface_tag == "mud":
+		sp_col = Color(0.36, 0.20, 0.12, 0.88)
+	elif surface_tag == "concrete":
+		sp_col = Color(0.68, 0.66, 0.62, 0.82)
+	elif surface_tag == "metal":
+		sp_col = Color(1.0, 0.78, 0.32, 0.95)
+	elif surface_tag == "flesh":
+		sp_col = Color(0.32, 0.04, 0.04, 0.72)
+	elif surface_tag == "blast":
+		sp_col = Color(0.24, 0.18, 0.14, 0.86)
+
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = sp_col
+	mat.roughness = 0.88
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	if surface_tag == "metal" or surface_tag == "blast":
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.58, 0.18, 1.0)
+		mat.emission_energy_multiplier = 2.8 if surface_tag == "metal" else 1.8
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.11, 0.11) * burst_scale
+	qm.material = mat
+	sp.draw_pass_1 = qm
+	sp.amount = clampi(int(round(18.0 * burst_scale)), 10, 64)
+	sp.one_shot = true
+	vfx_root.add_child(sp)
+	sp.global_position = hit_pos + hit_normal * 0.03
+	var nrm := hit_normal.normalized()
+	if nrm.length_squared() > 0.2 and absf(nrm.dot(Vector3.UP)) < 0.98:
+		sp.look_at(hit_pos + nrm, Vector3.UP)
+	sp.restart()
+	sp.emitting = true
+	active_spall_bursts.append({"node": sp, "ttl": 0.95})
+
+
+# ============================================================================
+# 3D Spatial Acoustics: Continuous 6-Ray indoor_factor, 1-Ray occ & Footsteps
+# ============================================================================
+func _vec3_arr(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001)]
+
+
+func _get_listener_pose() -> Dictionary:
+	var cam_tf := bodycam_camera.global_transform
+	var fwd := (-cam_tf.basis.z).normalized()
+	var up := cam_tf.basis.y.normalized()
+	return {
+		"pos": _vec3_arr(cam_tf.origin),
+		"fwd": _vec3_arr(fwd),
+		"up": _vec3_arr(up),
+	}
+
+
+func _compute_audio_occlusion(src_pos: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	if space == null or bodycam_camera == null:
+		return 0.0
+	var cam_pos := bodycam_camera.global_position
+	if cam_pos.distance_to(src_pos) < 0.45:
+		return 0.0
+	var q := PhysicsRayQueryParameters3D.create(cam_pos, src_pos)
+	q.exclude = [player_rig.get_rid()]
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return 0.0
+	var obj: Object = hit.get("collider", null)
+	if obj is Node and (obj as Node).has_meta("combatant_id"):
+		return 0.0
+	var cname := (obj.name.to_lower() if obj is Node else "")
+	if cname.contains("concrete") or cname.contains("bunker") or cname.contains("brick") or cname.contains("wall"):
+		return 0.78
+	if cname.contains("sandbag") or cname.contains("mud") or cname.contains("clay") or cname.contains("trench"):
+		return 0.62
+	if cname.contains("wood") or cname.contains("door") or cname.contains("crate"):
+		return 0.38
+	return 0.55
+
+
+func _sample_floor_surface_tag(world_pos: Vector3) -> String:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return "concrete" if indoor_factor >= 0.5 else "mud"
+	var q := PhysicsRayQueryParameters3D.create(world_pos + Vector3(0.0, 0.4, 0.0), world_pos - Vector3(0.0, 1.2, 0.0))
+	q.exclude = [player_rig.get_rid()]
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return "concrete" if indoor_factor >= 0.5 else "mud"
+	var obj: Object = hit.get("collider", null)
+	var cname := (obj.name.to_lower() if obj is Node else "")
+	if cname.contains("wood") or cname.contains("plank") or cname.contains("duckboard") or cname.contains("floor_wood"):
+		return "wood"
+	if cname.contains("brick") or cname.contains("cobble") or cname.contains("pave"):
+		return "brick"
+	if cname.contains("metal") or cname.contains("iron") or cname.contains("steel"):
+		return "metal"
+	if cname.contains("concrete") or cname.contains("bunker") or cname.contains("stone"):
+		return "concrete"
+	if cname.contains("mud") or cname.contains("clay") or cname.contains("trench") or cname.contains("terrain") or cname.contains("sandbag"):
+		return "mud"
+	return "concrete" if indoor_factor >= 0.5 else "mud"
+
+
+func _update_acoustic_environment_and_exposure(dt: float) -> void:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return
+	var origin := harness_pivot.global_position
+	var fwd := -bodycam_camera.global_basis.z.normalized()
+	var dirs: Array[Vector3] = [
+		Vector3.UP,
+		Vector3.RIGHT,
+		Vector3.LEFT,
+		Vector3.FORWARD,
+		Vector3.BACK,
+		(Vector3.UP + fwd).normalized(),
+	]
+	var weights: Array[float] = [0.40, 0.12, 0.12, 0.12, 0.12, 0.12]
+	var raw_indoor := 0.0
+	var ceiling_hit := false
+	for idx in range(dirs.size()):
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + dirs[idx] * 6.0)
+		q.exclude = [player_rig.get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			var d := origin.distance_to(hit["position"])
+			var closeness := clampf(1.0 - (d / 6.0) * 0.45, 0.45, 1.0)
+			raw_indoor += weights[idx] * closeness
+			if idx == 0:
+				ceiling_hit = true
+
+	indoor_factor = lerpf(indoor_factor, clampf(raw_indoor, 0.0, 1.0), clampf(dt * 6.0, 0.0, 1.0))
+	current_indoor_flag = ceiling_hit or (indoor_factor >= 0.50)
+
+	var target_ev := lerpf(4.6 if active_world_key == "hill_a1_bunker" else -0.4, -1.8, indoor_factor)
+	var adapt_rate := AUTO_EXPOSURE_SPEED_DOWN if current_indoor_flag else AUTO_EXPOSURE_SPEED_UP
+	current_ev100_est = lerpf(current_ev100_est, target_ev, clampf(dt * adapt_rate, 0.0, 1.0))
+
+	if world_env != null and world_env.camera_attributes != null and current_indoor_flag != prev_indoor_flag:
+		world_env.camera_attributes.auto_exposure_speed = (
+			AUTO_EXPOSURE_SPEED_DOWN if current_indoor_flag else AUTO_EXPOSURE_SPEED_UP
+		)
+		prev_indoor_flag = current_indoor_flag
+
+	# Keep 3D Rain Curtain centered above player outside cover
+	if rain_particles != null:
+		rain_particles.global_position = Vector3(player_rig.global_position.x, player_rig.global_position.y + 6.5, player_rig.global_position.z)
+
+	# Ambient periodic French EE-8 field telephone crackle inside Hill A1 bunker!
+	if mission_state == "active" and active_world_key == "hill_a1_bunker":
+		ee8_radio_cooldown -= dt
+		if ee8_radio_cooldown <= 0.0:
+			ee8_radio_cooldown = rng.randf_range(16.0, 26.0)
+			var d_ee8 := player_rig.global_position.distance_to(ee8_world_pos)
+			if d_ee8 <= 18.0:
+				_push_audio_event({
+					"type": "ee8_radio_french",
+					"pos": _vec3_arr(ee8_world_pos),
+					"occ": snappedf(_compute_audio_occlusion(ee8_world_pos), 0.02),
+					"indoor_factor": snappedf(indoor_factor, 0.02),
+				})
+
+
+# ============================================================================
+# Skinned 3P Soldiers + C++20 TacticalAIKernel + PhysicalBoneSimulator3D Ragdoll
 # ============================================================================
 func _clear_dynamic_combat_nodes() -> void:
 	combatants.clear()
+	ai_combatant_map.clear()
+	ai_kernel_driven = false
 	active_tracers.clear()
+	for gr in active_grenades:
+		var rb: Variant = gr.get("body", null)
+		if rb is Node and is_instance_valid(rb):
+			(rb as Node).queue_free()
 	active_grenades.clear()
+	for bl in active_blast_lights:
+		var lnode: Variant = bl.get("light", null)
+		if lnode is Node and is_instance_valid(lnode):
+			(lnode as Node).queue_free()
 	active_blast_lights.clear()
+	for sb in active_spall_bursts:
+		var sn: Variant = sb.get("node", null)
+		if sn is Node and is_instance_valid(sn):
+			(sn as Node).queue_free()
+	active_spall_bursts.clear()
 	discovered_m8_node = null
 	discovered_flag_nodes.clear()
 	discovered_flag_base_ys.clear()
@@ -814,11 +1408,7 @@ func _classify_baked_soldier_group(node_name: String) -> Dictionary:
 	return {}
 
 
-func _collect_glb_soldiers_and_landmarks(
-	node: Node,
-	soldier_groups: Dictionary,
-	group_meta: Dictionary
-) -> void:
+func _collect_glb_soldiers_and_landmarks(node: Node, soldier_groups: Dictionary, group_meta: Dictionary) -> void:
 	var low := node.name.to_lower()
 	if node is Node3D:
 		var n3 := node as Node3D
@@ -860,7 +1450,7 @@ func _compute_meshes_world_bounds(meshes: Array) -> Dictionary:
 				max_pt.z = maxf(max_pt.z, corner.z)
 				has_any = true
 	if not has_any:
-		return {"valid": false, "feet": Vector3.ZERO, "height": 1.65}
+		return {"valid": false, "feet": Vector3.ZERO, "height": 1.68}
 	var feet := Vector3((min_pt.x + max_pt.x) * 0.5, min_pt.y, (min_pt.z + max_pt.z) * 0.5)
 	var h := clampf(max_pt.y - min_pt.y, 1.15, 1.90)
 	return {"valid": true, "feet": feet, "height": h}
@@ -886,8 +1476,7 @@ func _tint_cloned_enemy_uniform(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		var low := mi.name.to_lower()
-		# Preserve anatomical skin & rifle materials; tint uniform cloth slightly cooler French HBT slate
-		if low.contains("uniform") or low.contains("jacket") or low.contains("trousers") or low.contains("helmet") or low.contains("webbing"):
+		if low.contains("uniform") or low.contains("jacket") or low.contains("trousers") or low.contains("helmet") or low.contains("webbing") or low.contains("cloth"):
 			var scount := mi.get_surface_override_material_count()
 			for s_idx in range(scount):
 				var base_mat := mi.get_active_material(s_idx)
@@ -906,17 +1495,29 @@ func _strip_cloned_attachments(node: Node) -> void:
 			child.queue_free()
 
 
+func _find_soldier_rig_nodes(node: Node, out: Dictionary) -> void:
+	if node is Skeleton3D and out.get("skeleton", null) == null:
+		out["skeleton"] = node
+	elif node is AnimationPlayer and out.get("anim_player", null) == null:
+		out["anim_player"] = node
+	elif node is PhysicalBoneSimulator3D and out.get("phys_sim", null) == null:
+		out["phys_sim"] = node
+	for child in node.get_children():
+		_find_soldier_rig_nodes(child, out)
+
+
 func _register_combatant_pivot(
 	cid: String,
+	agent_id: int,
 	faction: String,
 	is_enemy: bool,
 	pivot: Node3D,
 	soldier_height: float
 ) -> Dictionary:
-	# Attach dedicated pose-synced hitbox (invisible CapsuleShape3D collision — ZERO visible primitives!)
 	var hitbox := StaticBody3D.new()
 	hitbox.name = ("EnemyHitbox_%s_FrenchSoldier" % cid) if is_enemy else ("AllyHitbox_%s_Soldier" % cid)
 	hitbox.set_meta("combatant_id", cid)
+	hitbox.set_meta("agent_id", agent_id)
 	hitbox.set_meta("is_enemy", is_enemy)
 	hitbox.set_meta("soldier_height", soldier_height)
 	var col_shape := CollisionShape3D.new()
@@ -928,7 +1529,6 @@ func _register_combatant_pivot(
 	hitbox.add_child(col_shape)
 	pivot.add_child(hitbox)
 
-	# Attach warm tungsten muzzle-flash OmniLight3D (visible briefly on burst fire)
 	var mlight := OmniLight3D.new()
 	mlight.name = "MuzzleFlash_%s" % cid
 	mlight.visible = false
@@ -940,23 +1540,38 @@ func _register_combatant_pivot(
 	mlight.position = Vector3(0.0, soldier_height * 0.68, -0.45)
 	pivot.add_child(mlight)
 
+	var rig_info := {"skeleton": null, "anim_player": null, "phys_sim": null}
+	_find_soldier_rig_nodes(pivot, rig_info)
+	var skel := rig_info["skeleton"] as Skeleton3D
+
 	var entry := {
 		"id": cid,
+		"agent_id": agent_id,
 		"faction": faction,
 		"is_enemy": is_enemy,
 		"pivot": pivot,
 		"hitbox": hitbox,
 		"collision_shape": col_shape,
 		"muzzle_light": mlight,
+		"skeleton": skel,
+		"anim_player": rig_info["anim_player"] as AnimationPlayer,
+		"phys_sim": rig_info["phys_sim"] as PhysicalBoneSimulator3D,
+		"spine_bone_idx": _find_bone_idx_fuzzy(skel, ["spine2", "spine1", "spine", "chest"]),
+		"hips_bone_idx": _find_bone_idx_fuzzy(skel, ["hips", "pelvis", "root"]),
 		"base_pos": pivot.global_position,
 		"base_yaw": pivot.rotation.y,
 		"soldier_height": soldier_height,
 		"hp": enemy_base_max_hp,
 		"max_hp": enemy_base_max_hp,
 		"alive": true,
-		"collapse_alpha": 0.0,
+		"ragdoll_started": false,
+		"ragdoll_timer": 0.0,
+		"ragdoll_frozen": false,
+		"ragdoll_body": null,
 		"suppressed_timer": 0.0,
 		"crouch_alpha": 0.0,
+		"peek_alpha": 0.0,
+		"stagger_sec": 0.0,
 		"muzzle_flash_timer": 0.0,
 		"los_detect_timer": 0.0,
 		"fire_cooldown": rng.randf_range(1.2, 2.4),
@@ -964,17 +1579,53 @@ func _register_combatant_pivot(
 		"burst_timer": 0.0,
 		"first_shot_taken": false,
 		"grenade_cooldown": rng.randf_range(13.0, 19.0),
-		"callout_cooldown": rng.randf_range(5.0, 9.0),
+		"stride_accum": 0.0,
+		"prev_pos": pivot.global_position,
+		"active_anim": "",
 	}
 	combatants.append(entry)
+	if agent_id > 0:
+		ai_combatant_map[agent_id] = entry
 	return entry
 
 
+func _instantiate_skinned_3p_soldier(is_enemy: bool, node_name: String, world_pos: Vector3, fallback_template: Node3D) -> Dictionary:
+	var prefab_path := v3_3p_enemy_glb_path if is_enemy else v3_3p_ally_glb_path
+	var pivot := Node3D.new()
+	pivot.name = node_name
+	dynamic_props_root.add_child(pivot)
+	pivot.global_position = world_pos
+	var sheight := 1.72 if is_enemy else 1.66
+
+	if prefab_path != "":
+		var inst := _load_glb_scene(prefab_path)
+		if inst is Node3D:
+			pivot.add_child(inst)
+			if is_enemy and prefab_path == v3_3p_ally_glb_path:
+				_tint_cloned_enemy_uniform(inst)
+			return {"pivot": pivot, "height": sheight, "skinned": true}
+
+	if fallback_template != null and is_instance_valid(fallback_template):
+		var dup := fallback_template.duplicate() as Node3D
+		_strip_cloned_attachments(dup)
+		if is_enemy:
+			_tint_cloned_enemy_uniform(dup)
+		dup.name = node_name
+		pivot.queue_free()
+		dynamic_props_root.add_child(dup)
+		dup.global_position = world_pos
+		return {"pivot": dup, "height": 1.62, "skinned": false}
+
+	return {"pivot": pivot, "height": sheight, "skinned": false}
+
+
+var _cached_fallback_soldier_template: Node3D = null
+
 func _setup_theater_combatants_and_landmarks() -> void:
 	_ensure_tracer_renderer()
+	_cached_fallback_soldier_template = null
 	var meta: Dictionary = MISSION_METADATA.get(active_world_key, MISSION_METADATA["hill_a1_bunker"])
 
-	# Set canonical Godot Y-up landmark anchors before GLB node overrides
 	discovered_m8_pos = meta.get("m8_pos", Vector3(0.38, 0.0, -11.40))
 	discovered_flag_pos = meta.get("flag_pos", Vector3(0.62, 0.0, -7.20))
 	discovered_breach_pos = meta.get("breach_pos", Vector3(-4.55, 0.0, -3.50))
@@ -987,7 +1638,6 @@ func _setup_theater_combatants_and_landmarks() -> void:
 	if discovered_m8_node != null:
 		discovered_m8_pos = discovered_m8_node.global_position
 		discovered_m8_surface_radius = 2.0
-		print("[P54-MISSION] Discovered GLB M8 Greyhound @ %s" % str(discovered_m8_pos))
 
 	if not discovered_flag_nodes.is_empty():
 		var fpos := Vector3.ZERO
@@ -995,17 +1645,15 @@ func _setup_theater_combatants_and_landmarks() -> void:
 			fpos += fn.global_position
 			discovered_flag_base_ys.append(fn.position.y)
 		discovered_flag_pos = fpos / float(discovered_flag_nodes.size())
-		# Ground flag objective marker if baked vertices sit in world coordinates around origin
 		if discovered_flag_pos.length() < 0.25:
 			discovered_flag_pos = meta.get("flag_pos", Vector3(0.62, 0.0, -7.20))
 			discovered_flag_pos.y = _sample_ground_y(discovered_flag_pos, 0.0)
-		print("[P54-MISSION] Discovered GLB Victory Flag (%d meshes) @ %s" % [discovered_flag_nodes.size(), str(discovered_flag_pos)])
 	else:
 		discovered_flag_pos.y = _sample_ground_y(discovered_flag_pos, 0.0)
 
-	# Group real 3P clothed GLB soldier meshes into poseable pivots!
-	var clothed_template_pivot: Node3D = null
-	var clothed_template_height: float = 1.48
+	# Collect V2 baked soldiers if present (for clean fallback cloning when V3 prefabs aren't staged yet)
+	var enemy_agent_id := 101
+	var ally_agent_id := 201
 	var enemy_count := 0
 	var ally_count := 0
 
@@ -1026,61 +1674,328 @@ func _setup_theater_combatants_and_landmarks() -> void:
 				(mi as Node3D).reparent(pivot, true)
 		var is_enemy := bool(ginfo["is_enemy"])
 		var faction := String(ginfo["faction"])
-		_register_combatant_pivot(String(gkey), faction, is_enemy, pivot, sheight)
-		if clothed_template_pivot == null:
-			clothed_template_pivot = pivot
-			clothed_template_height = sheight
+		var aid := enemy_agent_id if is_enemy else ally_agent_id
 		if is_enemy:
+			enemy_agent_id += 1
 			enemy_count += 1
 		else:
+			ally_agent_id += 1
 			ally_count += 1
-		print("[P54-AI] Bound real 3P clothed GLB soldier '%s' (%s, h=%.2fm) @ %s" % [
-			String(gkey), faction, sheight, str(feet_pos)
-		])
+		_register_combatant_pivot(String(gkey), aid, faction, is_enemy, pivot, sheight)
+		if _cached_fallback_soldier_template == null:
+			_cached_fallback_soldier_template = pivot
 
-	# Clone real clothed GLB meshes (or attach world anchor if GLB absent) for tactical enemy positions
+	# Deploy full V3 tactical roster: 4 Enemies + 2 Allies (mapped 1:1 to TacticalAIKernel IDs 101..104, 201..202!)
 	var desired_enemies: Array = meta.get("enemy_positions", [])
-	var clone_idx := 0
-	while enemy_count < desired_enemies.size():
-		var target_pos: Vector3 = desired_enemies[clone_idx]
-		clone_idx += 1
-		target_pos.y = _sample_ground_y(target_pos, 0.0)
-		var enemy_pivot: Node3D = null
-		var sheight := clothed_template_height
-		if clothed_template_pivot != null:
-			enemy_pivot = clothed_template_pivot.duplicate() as Node3D
-			_strip_cloned_attachments(enemy_pivot)
-			_tint_cloned_enemy_uniform(enemy_pivot)
-			enemy_pivot.name = "Combatant_FR_Tactical_%d" % enemy_count
-			dynamic_props_root.add_child(enemy_pivot)
-			enemy_pivot.global_position = target_pos
-		else:
-			# Zero-primitive fallback anchor when GLB assets are not yet mounted
-			enemy_pivot = Node3D.new()
-			enemy_pivot.name = "Combatant_FR_Anchor_%d" % enemy_count
-			dynamic_props_root.add_child(enemy_pivot)
-			enemy_pivot.global_position = target_pos
-			sheight = 1.68
-
-		var to_spawn := spawn_world_pos - target_pos
+	for idx in range(enemy_count, desired_enemies.size()):
+		var tpos: Vector3 = desired_enemies[idx]
+		tpos.y = _sample_ground_y(tpos, 0.0)
+		var built := _instantiate_skinned_3p_soldier(true, "Combatant_FR_%d" % enemy_agent_id, tpos, _cached_fallback_soldier_template)
+		var epiv := built["pivot"] as Node3D
+		var to_spawn := spawn_world_pos - tpos
 		to_spawn.y = 0.0
 		if to_spawn.length() > 0.1:
-			enemy_pivot.rotation.y = atan2(-to_spawn.x, -to_spawn.z)
-		_register_combatant_pivot("fr_tactical_%d" % enemy_count, "FR", true, enemy_pivot, sheight)
+			epiv.rotation.y = atan2(-to_spawn.x, -to_spawn.z)
+		_register_combatant_pivot("fr_agent_%d" % enemy_agent_id, enemy_agent_id, "FR", true, epiv, float(built["height"]))
+		enemy_agent_id += 1
 		enemy_count += 1
-		print("[P54-AI] Deployed tactical enemy #%d (cloned_glb=%s) @ %s" % [
-			enemy_count, str(clothed_template_pivot != null), str(target_pos)
-		])
 
-	# Ensure at least 1 friendly squad ally anchor exists for Vietnamese tactical callouts
-	if ally_count == 0:
-		var ally_pos: Vector3 = meta.get("ally_pos", Vector3(-1.8, 0.0, -2.5))
-		ally_pos.y = _sample_ground_y(ally_pos, 0.0)
-		var ally_pivot := Node3D.new()
-		ally_pivot.name = "Combatant_VM_AllyAnchor"
-		dynamic_props_root.add_child(ally_pivot)
-		ally_pivot.global_position = ally_pos
-		_register_combatant_pivot("vm_ally_0", "VM", false, ally_pivot, 1.55)
+	var ally_base: Vector3 = meta.get("ally_pos", Vector3(0.72, 0.0, -5.05))
+	var extra_allies: Array[Vector3] = [ally_base, Vector3(-2.80, 0.0, -2.20)]
+	for a_idx in range(ally_count, 2):
+		var apos: Vector3 = extra_allies[mini(a_idx, extra_allies.size() - 1)]
+		apos.y = _sample_ground_y(apos, 0.0)
+		var built_a := _instantiate_skinned_3p_soldier(false, "Combatant_VM_%d" % ally_agent_id, apos, _cached_fallback_soldier_template)
+		_register_combatant_pivot("vm_agent_%d" % ally_agent_id, ally_agent_id, "VM", false, built_a["pivot"] as Node3D, float(built_a["height"]))
+		ally_agent_id += 1
+		ally_count += 1
+
+
+func _play_3p_anim(c: Dictionary, clip_candidates: Array[String]) -> void:
+	var ap := c.get("anim_player", null) as AnimationPlayer
+	if ap == null:
+		return
+	var anims := ap.get_animation_list()
+	for cand in clip_candidates:
+		var low_c := cand.to_lower()
+		for a in anims:
+			var aname := String(a)
+			var low_a := aname.to_lower()
+			if low_a == low_c or low_a.contains(low_c):
+				if String(c["active_anim"]) != aname:
+					c["active_anim"] = aname
+					ap.play(aname, 0.18)
+				return
+
+
+func _activate_soldier_ragdoll(c: Dictionary, impulse_m_s: Vector3) -> void:
+	if bool(c["ragdoll_started"]):
+		return
+	c["ragdoll_started"] = true
+	c["ragdoll_timer"] = 0.0
+	c["ragdoll_frozen"] = false
+	var pivot := c["pivot"] as Node3D
+	var col := c["collision_shape"] as CollisionShape3D
+	if col != null and is_instance_valid(col):
+		col.disabled = true
+	var ml := c["muzzle_light"] as OmniLight3D
+	if ml != null and is_instance_valid(ml):
+		ml.visible = false
+	var ap := c.get("anim_player", null) as AnimationPlayer
+	if ap != null:
+		ap.stop()
+
+	var skel := c.get("skeleton", null) as Skeleton3D
+	if skel != null and is_instance_valid(skel):
+		var sim := c.get("phys_sim", null) as PhysicalBoneSimulator3D
+		if sim == null or not is_instance_valid(sim):
+			sim = PhysicalBoneSimulator3D.new()
+			sim.name = "RagdollSimulator_%s" % String(c["id"])
+			skel.add_child(sim)
+			# Auto-create lightweight capsule PhysicalBone3D chain for major skeletal bones
+			var bone_count := mini(skel.get_bone_count(), 16)
+			for b_idx in range(bone_count):
+				var bname := skel.get_bone_name(b_idx)
+				var low_b := bname.to_lower()
+				if low_b.contains("hips") or low_b.contains("spine") or low_b.contains("head") or low_b.contains("arm") or low_b.contains("leg") or low_b.contains("thigh"):
+					var pb := PhysicalBone3D.new()
+					pb.bone_name = bname
+					pb.mass = 6.5 if (low_b.contains("hips") or low_b.contains("spine")) else 2.2
+					var pcs := CollisionShape3D.new()
+					var pcap := CapsuleShape3D.new()
+					pcap.radius = 0.09
+					pcap.height = 0.28
+					pcs.shape = pcap
+					pb.add_child(pcs)
+					sim.add_child(pb)
+			c["phys_sim"] = sim
+		sim.physical_bones_start_simulation()
+		for child in sim.get_children():
+			if child is PhysicalBone3D:
+				(child as PhysicalBone3D).apply_central_impulse(impulse_m_s * 1.4)
+		return
+
+	# True RigidBody3D physics ragdoll fallback for unskinned V2 GLB meshes (ZERO 90-deg bowling-pin lerp!)
+	if pivot != null and is_instance_valid(pivot):
+		var rb := RigidBody3D.new()
+		rb.name = "RagdollBody_%s" % String(c["id"])
+		rb.mass = 72.0
+		rb.linear_damp = 1.6
+		rb.angular_damp = 2.4
+		var rcs := CollisionShape3D.new()
+		var rcap := CapsuleShape3D.new()
+		rcap.radius = 0.28
+		rcap.height = clampf(float(c["soldier_height"]) * 0.85, 1.0, 1.65)
+		rcs.shape = rcap
+		rcs.position = Vector3(0.0, rcap.height * 0.5, 0.0)
+		rb.add_child(rcs)
+		dynamic_props_root.add_child(rb)
+		rb.global_transform = pivot.global_transform
+		pivot.reparent(rb, true)
+		var imp := impulse_m_s
+		if imp.length() < 0.8:
+			imp = Vector3(rng.randf_range(-1.5, 1.5), 0.6, rng.randf_range(-2.5, -1.0))
+		rb.apply_impulse(imp * 24.0, Vector3(0.0, float(c["soldier_height"]) * 0.65, 0.0))
+		c["ragdoll_body"] = rb
+
+
+func _tick_ragdoll_auto_freeze(c: Dictionary, dt: float) -> void:
+	if not bool(c["ragdoll_started"]) or bool(c["ragdoll_frozen"]):
+		return
+	var rt := float(c["ragdoll_timer"]) + dt
+	c["ragdoll_timer"] = rt
+	if rt >= RAGDOLL_FREEZE_SEC:
+		c["ragdoll_frozen"] = true
+		var sim := c.get("phys_sim", null) as PhysicalBoneSimulator3D
+		if sim != null and is_instance_valid(sim):
+			sim.physical_bones_stop_simulation()
+		var rb := c.get("ragdoll_body", null) as RigidBody3D
+		if rb != null and is_instance_valid(rb):
+			rb.freeze = true
+
+
+func _sync_tactical_ai_agents(agents: Array, dt: float) -> void:
+	if agents.is_empty():
+		return
+	ai_kernel_driven = true
+	var player_eye := harness_pivot.global_position
+
+	for ag_var in agents:
+		if not (ag_var is Dictionary):
+			continue
+		var ag: Dictionary = ag_var as Dictionary
+		var aid := int(ag.get("agent_id", 0))
+		var faction_id := int(ag.get("faction", 1))
+		var is_enemy := (faction_id == 1)
+		var pos_arr: Array = ag.get("pos_m", [0.0, 0.0, -8.0])
+		var target_pos := Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
+		target_pos.y = _sample_ground_y(target_pos, target_pos.y)
+
+		if not ai_combatant_map.has(aid):
+			var built := _instantiate_skinned_3p_soldier(
+				is_enemy,
+				"Combatant_%s_%d" % ["FR" if is_enemy else "VM", aid],
+				target_pos,
+				_cached_fallback_soldier_template
+			)
+			_register_combatant_pivot(
+				"%s_agent_%d" % ["fr" if is_enemy else "vm", aid],
+				aid,
+				"FR" if is_enemy else "VM",
+				is_enemy,
+				built["pivot"] as Node3D,
+				float(built["height"])
+			)
+
+		var c: Dictionary = ai_combatant_map[aid]
+		var pivot := c["pivot"] as Node3D
+		if pivot == null or not is_instance_valid(pivot):
+			continue
+
+		var alive_ai := int(ag.get("alive", 1)) != 0
+		c["hp"] = float(ag.get("health", c["hp"]))
+
+		# Lethal death -> PhysicalBoneSimulator3D ragdoll (auto-freezes after 2.5s!)
+		if not alive_ai or int(ag.get("ragdoll_active", 0)) != 0:
+			if bool(c["alive"]):
+				c["alive"] = false
+				kills += (1 if is_enemy else 0)
+				_check_all_enemies_cleared_callout()
+			var imp_arr: Array = ag.get("ragdoll_impulse_m_s", [0.0, 0.5, -2.5])
+			var imp_vec := Vector3(float(imp_arr[0]), float(imp_arr[1]), float(imp_arr[2]))
+			_activate_soldier_ragdoll(c, imp_vec)
+			_tick_ragdoll_auto_freeze(c, dt)
+			continue
+
+		# Decay muzzle flash light
+		var mft := float(c["muzzle_flash_timer"])
+		if mft > 0.0:
+			mft -= dt
+			c["muzzle_flash_timer"] = mft
+			if mft <= 0.0:
+				var ml := c["muzzle_light"] as OmniLight3D
+				if ml != null and is_instance_valid(ml):
+					ml.visible = false
+
+		# Smooth grounded movement & stride-driven 3D footsteps (ZERO -0.34m floor-sink hack!)
+		var prev_p: Vector3 = pivot.global_position
+		var next_p := prev_p.lerp(target_pos, clampf(dt * 8.5, 0.0, 1.0))
+		next_p.y = _sample_ground_y(next_p, target_pos.y)
+		pivot.global_position = next_p
+
+		var horiz_move := Vector2(next_p.x - prev_p.x, next_p.z - prev_p.z).length()
+		var move_speed := horiz_move / maxf(dt, 0.004)
+		c["stride_accum"] = float(c["stride_accum"]) + horiz_move
+		if float(c["stride_accum"]) >= 1.35:
+			c["stride_accum"] = 0.0
+			var f_surf := _sample_floor_surface_tag(next_p)
+			_push_audio_event({
+				"type": "footstep",
+				"surface": f_surf,
+				"is_enemy": is_enemy,
+				"faction": "CEFEO" if is_enemy else "PAVN",
+				"pos": _vec3_arr(next_p),
+				"occ": snappedf(_compute_audio_occlusion(next_p + Vector3.UP * 0.35), 0.02),
+				"indoor_factor": snappedf(indoor_factor, 0.02),
+			})
+
+		# Facing yaw, crouch, peek & hit-stagger pose blending
+		var desired_yaw := deg_to_rad(float(ag.get("godot_yaw_deg", 0.0)))
+		pivot.rotation.y = lerp_angle(pivot.rotation.y, desired_yaw, clampf(dt * 8.0, 0.0, 1.0))
+
+		var crouch_a := clampf(float(ag.get("crouch_alpha", 0.0)), 0.0, 1.0)
+		var peek_side := int(ag.get("peek_side", 0))
+		var stagger := float(ag.get("hit_stagger_sec", 0.0))
+		c["crouch_alpha"] = crouch_a
+		c["peek_alpha"] = lerpf(float(c["peek_alpha"]), float(peek_side), clampf(dt * 9.0, 0.0, 1.0))
+		c["stagger_sec"] = stagger
+
+		var skel := c.get("skeleton", null) as Skeleton3D
+		var spine_idx := int(c.get("spine_bone_idx", -1))
+		var hips_idx := int(c.get("hips_bone_idx", -1))
+		if skel != null and spine_idx >= 0:
+			var spine_rest := skel.get_bone_rest(spine_idx)
+			var lean_roll := float(c["peek_alpha"]) * deg_to_rad(18.0)
+			var flinch_pitch := deg_to_rad(-22.0) * clampf(stagger * 3.5, 0.0, 1.0)
+			var crouch_pitch := deg_to_rad(16.0) * crouch_a
+			skel.set_bone_pose_rotation(
+				spine_idx,
+				spine_rest.basis.get_rotation_quaternion() * Quaternion.from_euler(Vector3(crouch_pitch + flinch_pitch, 0.0, lean_roll))
+			)
+		if skel != null and hips_idx >= 0:
+			var hips_rest := skel.get_bone_rest(hips_idx)
+			skel.set_bone_pose_position(hips_idx, hips_rest.origin + Vector3(0.0, -0.32 * crouch_a, 0.0))
+
+		# AnimationPlayer state blending (skinned 3P clips)
+		if stagger > 0.01:
+			_play_3p_anim(c, ["Hit_Stagger", "Stagger", "Flinch", "Hit"])
+		elif int(ag.get("wants_reload", 0)) != 0:
+			_play_3p_anim(c, ["Reload", "Rifle_Reload"])
+		elif int(ag.get("wants_grenade", 0)) != 0:
+			_play_3p_anim(c, ["Grenade_Throw", "Throw"])
+		elif move_speed > 2.8:
+			_play_3p_anim(c, ["Sprint", "Run"])
+		elif move_speed > 0.35:
+			_play_3p_anim(c, ["Walk_Crouch", "Crouch_Walk"] if crouch_a > 0.5 else ["Walk", "Jog"])
+		elif crouch_a > 0.5:
+			_play_3p_anim(c, ["Crouch_Idle", "Crouch_Aim", "Crouch"])
+		else:
+			_play_3p_anim(c, ["Idle_Aim", "Rifle_Idle", "Idle"])
+
+		# Tactical Reload Audio
+		if int(ag.get("wants_reload", 0)) != 0 and int(c.get("was_reloading", 0)) == 0:
+			_push_audio_event({
+				"type": "reload",
+				"pos": _vec3_arr(next_p + Vector3.UP * 1.25),
+				"occ": snappedf(_compute_audio_occlusion(next_p + Vector3.UP * 1.25), 0.02),
+				"indoor_factor": snappedf(indoor_factor, 0.02),
+			})
+		c["was_reloading"] = int(ag.get("wants_reload", 0))
+
+		# TacticalAIKernel Callout Codes (1..13) -> 3D Spatial Voice & Optional Directional Subtitles
+		var call_code := int(ag.get("callout_code", 0))
+		if call_code > 0 and AI_CALLOUT_TABLE.has(call_code):
+			var cl: Dictionary = AI_CALLOUT_TABLE[call_code]
+			var voice_pos := next_p + Vector3.UP * 1.55
+			var meta: Dictionary = MISSION_METADATA.get(active_world_key, MISSION_METADATA["hill_a1_bunker"])
+			active_speaker = String(meta.get("enemy_speaker", "FR")) if is_enemy else String(meta.get("ally_speaker", "PAVN"))
+			active_callout_text = String(cl["vi"])
+			active_callout_en = String(cl["en"])
+			active_callout_pos = _vec3_arr(voice_pos)
+			_push_audio_event({
+				"type": String(cl["type"]),
+				"loc_id": String(cl["loc_id"]),
+				"speaker": active_speaker,
+				"vi": active_callout_text,
+				"en": active_callout_en,
+				"text": active_callout_text,
+				"pos": active_callout_pos,
+				"occ": snappedf(_compute_audio_occlusion(voice_pos), 0.02),
+				"indoor_factor": snappedf(indoor_factor, 0.02),
+			})
+
+		# TacticalAIKernel Fire Intent with Humanized Spread (ZERO aimbot!)
+		var aim_arr: Array = ag.get("aim_target_m", [player_eye.x, player_eye.y, player_eye.z])
+		var aim_pt := Vector3(float(aim_arr[0]), float(aim_arr[1]), float(aim_arr[2]))
+		var muzzle_h := float(c["soldier_height"]) * (0.52 if crouch_a > 0.5 else 0.72)
+		var agent_muzzle := next_p + Vector3(0.0, muzzle_h, 0.0)
+
+		if mission_state == "active" and spawn_grace_timer <= 0.0 and int(ag.get("wants_fire", 0)) != 0:
+			var spread_deg := maxf(1.0, float(ag.get("fire_spread_deg", 3.5)))
+			if is_enemy:
+				_fire_enemy_round(c, agent_muzzle, aim_pt, agent_muzzle.distance_to(player_eye), spread_deg)
+			else:
+				_fire_ally_round(c, agent_muzzle, aim_pt, spread_deg)
+
+		# TacticalAIKernel Grenade Intent -> Real Physics-Bouncing RigidBody3D Grenade!
+		if mission_state == "active" and spawn_grace_timer <= 0.0 and int(ag.get("wants_grenade", 0)) != 0:
+			if is_enemy:
+				_throw_enemy_grenade(agent_muzzle, aim_pt)
+			else:
+				var to_t := aim_pt - agent_muzzle
+				var vel := Vector3(to_t.x, 0.0, to_t.z).normalized() * clampf(Vector2(to_t.x, to_t.z).length() * 0.72, 5.5, 13.0)
+				vel.y = 5.2
+				_spawn_live_grenade(agent_muzzle, vel, 3.2, false)
 
 
 func _reset_mission_progress(initial_state: String) -> void:
@@ -1104,9 +2019,6 @@ func _reset_mission_progress(initial_state: String) -> void:
 	flag_planted = false
 	flag_raise_alpha = 0.0
 	damage_flash = 0.0
-	hit_marker_timer = 0.0
-	hit_marker_lethal = false
-	hit_marker_headshot = false
 	grenade_danger = false
 	grenade_danger_dist = 0.0
 	victory_title = ""
@@ -1115,21 +2027,23 @@ func _reset_mission_progress(initial_state: String) -> void:
 	callout_idx = 0
 	active_speaker = String(meta["briefing_speaker"])
 	active_callout_text = String(meta["briefing_text"])
+	active_callout_en = ""
+	active_callout_pos = null
 
-	# Reset player transform & stance
 	player_rig.global_position = spawn_world_pos
 	player_rig.velocity = Vector3.ZERO
 	player_yaw_rad = spawn_world_yaw_rad
 	player_pitch_rad = spawn_world_pitch_rad
 	stance = 0
+	prev_stance = 0
+	player_stride_accum_m = 0.0
 	_update_collision_stance()
 
-	# Clear transient projectiles/blasts and restore all combatants & landmarks
 	active_tracers.clear()
 	for gr in active_grenades:
-		var gl: Variant = gr.get("light", null)
-		if gl is Node and is_instance_valid(gl):
-			(gl as Node).queue_free()
+		var rb: Variant = gr.get("body", null)
+		if rb is Node and is_instance_valid(rb):
+			(rb as Node).queue_free()
 	active_grenades.clear()
 	for bl in active_blast_lights:
 		var lnode: Variant = bl.get("light", null)
@@ -1140,9 +2054,13 @@ func _reset_mission_progress(initial_state: String) -> void:
 	for c in combatants:
 		c["hp"] = float(c["max_hp"])
 		c["alive"] = true
-		c["collapse_alpha"] = 0.0
+		c["ragdoll_started"] = false
+		c["ragdoll_timer"] = 0.0
+		c["ragdoll_frozen"] = false
 		c["suppressed_timer"] = 0.0
 		c["crouch_alpha"] = 0.0
+		c["peek_alpha"] = 0.0
+		c["stagger_sec"] = 0.0
 		c["muzzle_flash_timer"] = 0.0
 		c["los_detect_timer"] = 0.0
 		c["fire_cooldown"] = rng.randf_range(1.4, 2.6)
@@ -1150,7 +2068,16 @@ func _reset_mission_progress(initial_state: String) -> void:
 		c["burst_timer"] = 0.0
 		c["first_shot_taken"] = false
 		c["grenade_cooldown"] = rng.randf_range(13.0, 20.0)
+		var sim := c.get("phys_sim", null) as PhysicalBoneSimulator3D
+		if sim != null and is_instance_valid(sim):
+			sim.physical_bones_stop_simulation()
 		var pivot := c["pivot"] as Node3D
+		var rb := c.get("ragdoll_body", null) as RigidBody3D
+		if rb != null and is_instance_valid(rb):
+			if pivot != null and is_instance_valid(pivot):
+				pivot.reparent(dynamic_props_root, true)
+			rb.queue_free()
+			c["ragdoll_body"] = null
 		if pivot != null and is_instance_valid(pivot):
 			pivot.global_position = c["base_pos"]
 			pivot.rotation = Vector3(0.0, float(c["base_yaw"]), 0.0)
@@ -1161,7 +2088,6 @@ func _reset_mission_progress(initial_state: String) -> void:
 		if ml != null and is_instance_valid(ml):
 			ml.visible = false
 
-	# Restore Flag & M8 visual states on restart
 	for idx in range(discovered_flag_nodes.size()):
 		var fn := discovered_flag_nodes[idx]
 		if fn != null and is_instance_valid(fn) and idx < discovered_flag_base_ys.size():
@@ -1186,7 +2112,11 @@ func _deploy_from_briefing() -> void:
 	_push_audio_event({
 		"type": "callout_vi",
 		"speaker": active_speaker,
+		"vi": active_callout_text,
 		"text": active_callout_text,
+		"pos": _vec3_arr(player_rig.global_position + Vector3(-1.5, 1.5, -1.5)),
+		"occ": 0.0,
+		"indoor_factor": snappedf(indoor_factor, 0.02),
 	})
 	_update_objective_and_prompt()
 	mission_state_changed.emit(mission_state, active_world_key)
@@ -1198,8 +2128,7 @@ func _restart_current_mission() -> void:
 	active_weapon_id = String(cfg["default_weapon"])
 	_equip_weapon_mesh(active_weapon_id)
 	_reset_mission_progress("active")
-	_send_ipc_json({"cmd": "reset_vitals", "weapon_id": active_weapon_id})
-	print("[P54-MISSION] Instant restart -> ACTIVE (%s, weapon=%s)" % [active_world_key, active_weapon_id])
+	_send_ipc_json({"cmd": "reset_vitals", "weapon_id": active_weapon_id, "world_key": active_world_key})
 
 
 func _count_enemies() -> Dictionary:
@@ -1214,7 +2143,7 @@ func _count_enemies() -> Dictionary:
 
 
 func _push_audio_event(ev: Dictionary) -> void:
-	if queued_audio_events.size() < 24:
+	if queued_audio_events.size() < 36:
 		queued_audio_events.append(ev)
 
 
@@ -1226,7 +2155,7 @@ func _set_node_lights_enabled(node: Node, enabled: bool) -> void:
 
 
 # ============================================================================
-# Native C++20 Combat Daemon TCP JSON IPC (127.0.0.1:8056)
+# Native C++20 Combat + TacticalAIKernel Daemon TCP_NODELAY IPC (127.0.0.1:8056)
 # ============================================================================
 func _connect_ipc() -> void:
 	ipc_connected = false
@@ -1246,7 +2175,8 @@ func _poll_ipc(dt: float) -> void:
 	if status == StreamPeerTCP.STATUS_CONNECTED:
 		if not ipc_connected:
 			ipc_connected = true
-			print("[P54-IPC] Connected to Native C++20 Combat Daemon at %s:%d" % [ipc_host, ipc_port])
+			ipc_peer.set_no_delay(true)
+			print("[P54-IPC] Connected to Native C++20 Combat + TacticalAIKernel Daemon at %s:%d (TCP_NODELAY)" % [ipc_host, ipc_port])
 			_send_ipc_json({
 				"cmd": "hello",
 				"engine": "godot_4_4_forward_plus",
@@ -1288,6 +2218,9 @@ func _handle_ipc_message(line: String) -> void:
 		last_sim_state = msg["sim_state"]
 		_apply_cpp_sim_events(last_sim_state)
 
+	if msg.has("ai_agents") and msg["ai_agents"] is Array:
+		latest_ai_agents = msg["ai_agents"] as Array
+
 	if msg.has("ballistic_result") and msg["ballistic_result"] is Dictionary:
 		_apply_cpp_ballistic_result(msg["ballistic_result"] as Dictionary)
 
@@ -1318,12 +2251,7 @@ func _execute_remote_command(cmd: Dictionary) -> void:
 			else:
 				load_world("hill_a1_trench", auto_start)
 			_equip_weapon_mesh(active_weapon_id)
-		"start":
-			if mission_state == "briefing":
-				_deploy_from_briefing()
-			elif mission_state == "victory" or mission_state == "defeat":
-				_restart_current_mission()
-		"enter":
+		"start", "enter":
 			if mission_state == "briefing":
 				_deploy_from_briefing()
 			elif mission_state == "victory" or mission_state == "defeat":
@@ -1343,7 +2271,6 @@ func _execute_remote_command(cmd: Dictionary) -> void:
 			_update_collision_stance()
 		"weapon":
 			var wid := String(cmd.get("weapon_id", "WPN_MosinM44"))
-			# Strict Historical Era-Lock even on remote IPC weapon commands!
 			if active_world_key == "hanoi_1946" and wid in ["WPN_MosinM44", "WPN_PPSh41", "WPN_MAT49"]:
 				wid = "WPN_StenMkII"
 			_equip_weapon_mesh(wid)
@@ -1360,6 +2287,10 @@ func _execute_remote_command(cmd: Dictionary) -> void:
 				comfort["tinnitus_safe"] = bool(cmd["tinnitus_safe"])
 			if cmd.has("subtitles_enabled"):
 				comfort["subtitles_enabled"] = bool(cmd["subtitles_enabled"])
+			if cmd.has("subtitle_mode"):
+				comfort["subtitle_mode"] = String(cmd["subtitle_mode"])
+			if cmd.has("camera_overlay_mode"):
+				comfort["camera_overlay_mode"] = String(cmd["camera_overlay_mode"])
 			if bodycam_camera != null and comfort.has("fov_deg"):
 				bodycam_camera.fov = clampf(float(comfort["fov_deg"]), 75.0, 110.0)
 		"tnt":
@@ -1369,7 +2300,7 @@ func _execute_remote_command(cmd: Dictionary) -> void:
 
 
 # ============================================================================
-# Input, Physics, Wall-Obstruction Pullback & True Muzzle Ballistics
+# Input, Physics, ShapeCast3D Pullback / Lean Sweep & True Muzzle Ballistics
 # ============================================================================
 func _unhandled_input(event: InputEvent) -> void:
 	if capture_shots_dir != "":
@@ -1411,26 +2342,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mission_state == "active":
 			grenade_edge_queued = true
 	elif event.is_action_pressed("detonate_tnt"):
-		# Strict Historical Era-Lock: 960kg underground TNT charge exists ONLY on Hill A1 1954!
 		if active_world_key != "hanoi_1946" and mission_state == "active":
 			tnt_edge_queued = true
 			_trigger_tnt960_feedback()
 	elif event.is_action_pressed("weapon_1"):
-		# Strict Historical Era-Lock: 1946 Hanoi = MAS-36 | 1954 Hill A1 = Mosin-Nagant M44
 		_request_weapon_equip("WPN_MAS36" if active_world_key == "hanoi_1946" else "WPN_MosinM44")
 	elif event.is_action_pressed("weapon_2"):
-		# Strict Historical Era-Lock: 1946 Hanoi = Sten Mk II | 1954 Hill A1 = PPSh-41
 		_request_weapon_equip("WPN_StenMkII" if active_world_key == "hanoi_1946" else "WPN_PPSh41")
 	elif event.is_action_pressed("weapon_3"):
-		# Strict Historical Era-Lock: 1946 Hanoi = Sten Mk II | 1954 Hill A1 = MAT-49
 		_request_weapon_equip("WPN_StenMkII" if active_world_key == "hanoi_1946" else "WPN_MAT49")
 	elif event.is_action_pressed("weapon_4"):
-		# Strict Historical Era-Lock: 1946 Hanoi = Bom Ba Cang (Lunge Mine) | 1954 Hill A1 = MAS-36
 		_request_weapon_equip("WPN_BomBaCang" if active_world_key == "hanoi_1946" else "WPN_MAS36")
 
 
 func _request_weapon_equip(weapon_id: String) -> void:
 	_equip_weapon_mesh(weapon_id)
+	_push_audio_event({
+		"type": "gear_rustle",
+		"pos": _vec3_arr(harness_pivot.global_position),
+		"occ": 0.0,
+		"indoor_factor": snappedf(indoor_factor, 0.02),
+	})
 	_send_ipc_json({"cmd": "equip", "weapon_id": weapon_id})
 
 
@@ -1445,11 +2377,22 @@ func _update_collision_stance() -> void:
 		target_h = PRONE_CAPSULE_HEIGHT_M
 	cap.height = target_h
 	player_collision.position.y = target_h * 0.5
+	if stance != prev_stance:
+		prev_stance = stance
+		_push_audio_event({
+			"type": "gear_rustle",
+			"pos": _vec3_arr(harness_pivot.global_position),
+			"occ": 0.0,
+			"indoor_factor": snappedf(indoor_factor, 0.02),
+		})
 
 
 func _physics_process(delta: float) -> void:
 	if capture_shots_dir != "":
 		return
+
+	frame_dt_ring[frame_dt_idx % frame_dt_ring.size()] = maxf(0.001, delta)
+	frame_dt_idx = (frame_dt_idx + 1) % frame_dt_ring.size()
 
 	var dt := clampf(delta, 0.004, 0.05)
 	sim_time += dt
@@ -1461,10 +2404,10 @@ func _physics_process(delta: float) -> void:
 		if spawn_grace_timer > 0.0:
 			spawn_grace_timer = maxf(0.0, spawn_grace_timer - dt)
 
-	# 1. Measure real 3D Wall-Obstruction distance along barrel forward vector (cm)
+	# 1. Measure real 3D Wall-Obstruction distance via ShapeCast3D sphere sweep (cm)
 	var wall_dist_cm := _measure_wall_obstruction_cm()
 
-	# 2. Gather local + remote browser input packet (combat actions paused during briefing/end)
+	# 2. Gather local + remote browser input packet
 	var move_fwd := 0.0
 	var move_right := 0.0
 	var lean_target := 0.0
@@ -1505,13 +2448,11 @@ func _physics_process(delta: float) -> void:
 	var look_pitch_deg := -mouse_delta_accum.y * sens
 	mouse_delta_accum = Vector2.ZERO
 
-	# Handle Bom Ba Cang LMB close-assault trigger directly when active in Hanoi 1946
 	if is_active and active_weapon_id == "WPN_BomBaCang" and (fire_edge_queued or remote_mouse_left):
 		if _try_hanoi_bom_ba_cang_assault():
 			fire_edge_queued = false
 			remote_mouse_left = false
 
-	# Handle contextual [F] Interact & offline grenade/fire when active
 	if is_active and interact_edge_queued:
 		_handle_mission_interact()
 	if is_active and not ipc_connected:
@@ -1521,16 +2462,23 @@ func _physics_process(delta: float) -> void:
 			_throw_player_grenade()
 		_tick_offline_vitals(dt, bandage_held)
 
-	# 3. Tick Stage 2 Live Tactical Enemy & Ally AI, Tracers, Grenades & Objectives
+	# 3. Tick TacticalAIKernel (authoritative C++20 agents) or offline fallback, RigidBody3D grenades & VFX
+	if not latest_ai_agents.is_empty():
+		_sync_tactical_ai_agents(latest_ai_agents, dt)
+	elif is_active:
+		_tick_combatants_ai_offline(dt)
+
 	if is_active:
-		_tick_combatants_ai(dt)
 		_tick_active_grenades(dt)
-		_tick_ally_callouts(dt)
+		if not ai_kernel_driven:
+			_tick_ally_callouts(dt)
+	_tick_1p_mechanical_animations(dt)
 	_tick_visual_tracers_and_blasts(dt)
 	_tick_flag_raise_animation(dt)
 	_update_objective_and_prompt()
+	_update_acoustic_environment_and_exposure(dt)
 
-	# 4. Stream tick + mission telemetry + spatial audio events to C++20 Combat Daemon
+	# 4. Stream tick + 3D listener + indoor_factor + mission telemetry + audio events to C++20 Daemon
 	var muzzle_pos := muzzle_socket.global_position
 	var muzzle_dir := -muzzle_socket.global_basis.z.normalized()
 	if ipc_connected:
@@ -1561,9 +2509,12 @@ func _physics_process(delta: float) -> void:
 				"wall_dist_cm": wall_dist_cm,
 				"camera_stability": float(comfort["camera_stability"]),
 			},
-			"player_pos": [player_rig.global_position.x, player_rig.global_position.y, player_rig.global_position.z],
-			"muzzle_pos": [muzzle_pos.x, muzzle_pos.y, muzzle_pos.z],
-			"muzzle_dir": [muzzle_dir.x, muzzle_dir.y, muzzle_dir.z],
+			"player_pos": _vec3_arr(player_rig.global_position),
+			"player_vel": _vec3_arr(player_rig.velocity),
+			"muzzle_pos": _vec3_arr(muzzle_pos),
+			"muzzle_dir": _vec3_arr(muzzle_dir),
+			"listener": _get_listener_pose(),
+			"indoor_factor": snappedf(indoor_factor, 0.005),
 			"gpu_metrics": _collect_vulkan_metrics(),
 			"mission": {
 				"world_key": active_world_key,
@@ -1583,12 +2534,14 @@ func _physics_process(delta: float) -> void:
 				"zero_hud_clean": zero_hud_clean,
 				"speaker": active_speaker,
 				"callout": active_callout_text,
+				"callout_en": active_callout_en,
+				"callout_pos": active_callout_pos,
 				"grenade_danger": grenade_danger,
 				"grenade_dist": snappedf(grenade_danger_dist, 0.1),
 				"damage_flash": snappedf(damage_flash, 0.01),
-				"hit_marker": hit_marker_timer > 0.0,
-				"hit_lethal": hit_marker_lethal,
-				"hit_headshot": hit_marker_headshot,
+				"hit_marker": false,
+				"hit_lethal": false,
+				"hit_headshot": false,
 				"victory_title": victory_title,
 				"victory_summary": victory_summary,
 				"is_indoor": current_indoor_flag,
@@ -1601,7 +2554,6 @@ func _physics_process(delta: float) -> void:
 			"audio_events": events_batch,
 		})
 	else:
-		# Local offline fallback kinematics when daemon is not attached
 		player_yaw_rad -= deg_to_rad(look_yaw_deg)
 		player_pitch_rad = clampf(player_pitch_rad + deg_to_rad(look_pitch_deg), -1.18, 1.18)
 
@@ -1610,9 +2562,8 @@ func _physics_process(delta: float) -> void:
 	interact_edge_queued = false
 	tnt_edge_queued = false
 
-	# 5. Apply C++20 Free-Aim torso overflow, True-FP IK harness, Spring Recoil & Pullback
+	# 5. Apply C++20 Free-Aim torso overflow, True-FP IK harness, ShapeCast3D Lean Sweep, Spring Recoil & Pullback
 	_apply_movement_and_bodycam_kinematics(dt, move_fwd, move_right, sprint_held, wall_dist_cm)
-	_update_asymmetric_auto_exposure()
 	_decay_transient_fx(dt)
 	_sync_optics_shader_uniforms()
 
@@ -1621,26 +2572,47 @@ func _measure_wall_obstruction_cm() -> float:
 	var pullback_cm := 65.0
 	if weapon_specs.has(active_weapon_id):
 		pullback_cm = float(weapon_specs[active_weapon_id].get("ObstructionPullbackCm", 65.0))
-	var ray_len_m := clampf(pullback_cm * 0.01, 0.35, 0.85)
+	var sweep_len_m := clampf(pullback_cm * 0.01, 0.35, 0.85)
+
+	# V3 Upgrade: Sphere ShapeCast3D prevents muzzle/barrel clipping against doorways & sandbags!
+	if wall_obstruction_cast != null and is_instance_valid(wall_obstruction_cast):
+		var cam_fwd_local := harness_pivot.global_basis.inverse() * (-bodycam_camera.global_basis.z.normalized())
+		wall_obstruction_cast.target_position = cam_fwd_local * sweep_len_m
+		wall_obstruction_cast.force_shapecast_update()
+		if wall_obstruction_cast.is_colliding():
+			var frac := wall_obstruction_cast.get_closest_collision_safe_fraction()
+			return maxf(0.0, frac * sweep_len_m * 100.0)
+		return -1.0
+
 	var origin := harness_pivot.global_position
 	var fwd := -bodycam_camera.global_basis.z.normalized()
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + fwd * ray_len_m)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + fwd * sweep_len_m)
 	query.exclude = [player_rig.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return -1.0
-	var hit_pos: Vector3 = hit["position"]
-	return origin.distance_to(hit_pos) * 100.0
+	return origin.distance_to(hit["position"]) * 100.0
+
+
+func _clamp_lean_offset_with_sweep(desired_lat_m: float) -> float:
+	if absf(desired_lat_m) < 0.005 or lean_sweep_cast == null or not is_instance_valid(lean_sweep_cast):
+		return desired_lat_m
+	# Sweep sphere (r=0.18m) laterally in HarnessPivot local space so BodycamCamera NEVER clips walls on Q/E lean!
+	lean_sweep_cast.target_position = Vector3(desired_lat_m, 0.0, 0.0)
+	lean_sweep_cast.force_shapecast_update()
+	if lean_sweep_cast.is_colliding():
+		var safe_frac := clampf(lean_sweep_cast.get_closest_collision_safe_fraction() - 0.05, 0.0, 1.0)
+		return desired_lat_m * safe_frac
+	return desired_lat_m
 
 
 func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_right: float, sprint_held: bool, wall_dist_cm: float) -> void:
-	# Apply C++20 Free-Aim overflow torso turn
 	if last_sim_state.has("torso_turn_yaw_deg"):
 		player_yaw_rad -= deg_to_rad(float(last_sim_state["torso_turn_yaw_deg"]))
 	if last_sim_state.has("torso_turn_pitch_deg"):
 		player_pitch_rad = clampf(player_pitch_rad + deg_to_rad(float(last_sim_state["torso_turn_pitch_deg"])), -1.18, 1.18)
 
-	# Grounded Jolt Physics 3D locomotion
+	var prev_pos := player_rig.global_position
 	var speed_m_s := 1.35 if stance == 2 else (2.45 if stance == 1 else (4.9 if sprint_held else 3.4))
 	var yaw_basis := Basis(Vector3.UP, player_yaw_rad)
 	var move_vec := (yaw_basis * Vector3(move_right, 0.0, -move_fwd))
@@ -1654,15 +2626,32 @@ func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_rig
 		player_rig.velocity.y = 0.0
 	player_rig.move_and_slide()
 
+	# Stride-driven 3D player footsteps (with surface material detection!)
+	if mission_state == "active":
+		var moved_h := Vector2(player_rig.global_position.x - prev_pos.x, player_rig.global_position.z - prev_pos.z).length()
+		if moved_h > 0.001:
+			player_stride_accum_m += moved_h
+			var stride_len := 1.15 if stance == 2 else (1.28 if stance == 1 else (2.05 if sprint_held else 1.55))
+			if player_stride_accum_m >= stride_len:
+				player_stride_accum_m = 0.0
+				var surf := _sample_floor_surface_tag(player_rig.global_position)
+				_push_audio_event({
+					"type": "footstep",
+					"surface": surf,
+					"is_enemy": false,
+					"pos": _vec3_arr(player_rig.global_position),
+					"occ": 0.0,
+					"indoor_factor": snappedf(indoor_factor, 0.02),
+				})
+
 	var sprint_ratio := clampf(Vector2(player_rig.velocity.x, player_rig.velocity.z).length() / 4.9, 0.0, 1.0)
 	comfort["sprint_velocity"] = sprint_ratio if sprint_held else sprint_ratio * 0.25
 
-	# Authoritative True-FP Bodycam Harness & Camera Punch from C++20 IK + SpringRecoil
 	var default_h := HARNESS_STAND_HEIGHT_M if stance == 0 else (1.05 if stance == 1 else 0.36)
 	var harness_h_m := float(last_sim_state.get("harness_height_cm", default_h * 100.0)) * 0.01
 	var landing_dip_m := float(last_sim_state.get("landing_dip_cm", 0.0)) * 0.01
-	var lean_lat_m := float(last_sim_state.get("lean_lateral_cm", 0.0)) * 0.01
-	var lean_roll_deg := float(last_sim_state.get("lean_roll_deg", 0.0))
+	var raw_lean_lat_m := float(last_sim_state.get("lean_lateral_cm", 0.0)) * 0.01
+
 	var cam_bob := Vector3(
 		float(last_sim_state.get("cam_bob_y_cm", 0.0)) * 0.01,
 		float(last_sim_state.get("cam_bob_z_cm", 0.0)) * 0.01,
@@ -1670,18 +2659,22 @@ func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_rig
 	)
 	var ads_alpha := clampf(float(last_sim_state.get("ads_alpha", 0.0)), 0.0, 1.0)
 
-	# Smoothly blend chest-harness mount (142cm, +8cm right) -> ADS iron-sight eye (165cm, 0cm)
 	var target_h := lerpf(harness_h_m, ADS_EYE_HEIGHT_M if stance == 0 else harness_h_m + 0.10, ads_alpha)
 	var target_right := lerpf(HARNESS_STAND_RIGHT_M, 0.0, ads_alpha)
-	harness_pivot.position = Vector3(target_right + lean_lat_m, target_h + landing_dip_m, 0.0) + cam_bob
+	# Anchor HarnessPivot at chest center BEFORE LeanSweepCast so sweep starts strictly from torso center!
 	harness_pivot.rotation = Vector3(0.0, player_yaw_rad, 0.0)
+	harness_pivot.position = Vector3(target_right, target_h + landing_dip_m, 0.0)
+	var safe_lean_lat_m := _clamp_lean_offset_with_sweep(raw_lean_lat_m)
+	var lean_scale := (safe_lean_lat_m / raw_lean_lat_m) if absf(raw_lean_lat_m) > 0.01 else 1.0
+	var lean_roll_deg := float(last_sim_state.get("lean_roll_deg", 0.0)) * clampf(lean_scale, 0.0, 1.0)
+	harness_pivot.position = Vector3(target_right + safe_lean_lat_m, target_h + landing_dip_m, 0.0) + cam_bob
 
 	var cam_punch_pitch := deg_to_rad(float(last_sim_state.get("cam_rot_pitch_deg", 0.0)) * 0.45)
 	var cam_punch_yaw := deg_to_rad(float(last_sim_state.get("cam_rot_yaw_deg", 0.0)) * 0.45)
 	var cam_punch_roll := deg_to_rad(float(last_sim_state.get("cam_rot_roll_deg", 0.0)) * 0.65 - lean_roll_deg)
 	bodycam_camera.rotation = Vector3(player_pitch_rad + cam_punch_pitch, -cam_punch_yaw, cam_punch_roll)
 
-	# Smooth Wall-Obstruction Pullback (High-Ready / Low-Ready compression against brick walls!)
+	# Smooth Wall-Obstruction Pullback (High-Ready / Low-Ready Compression)
 	var pullback_cm := 65.0
 	if weapon_specs.has(active_weapon_id):
 		pullback_cm = float(weapon_specs[active_weapon_id].get("ObstructionPullbackCm", 65.0))
@@ -1690,14 +2683,15 @@ func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_rig
 		target_obs = clampf(1.0 - (wall_dist_cm / maxf(pullback_cm, 1.0)), 0.0, 1.0)
 	obstruction_alpha = lerpf(obstruction_alpha, target_obs, clampf(dt * 14.0, 0.0, 1.0))
 
-	# 6-DOF Weapon Pose: Free-Aim Deadzone + 2nd-Order Spring Recoil + ADS + Wall Pullback
+	# 6-DOF Weapon Pose: Free-Aim + 2nd-Order Spring Recoil + 1:1 ADS Iron-Sights + 1P Actions + Pullback
 	var recoil_pos := Vector3(
 		float(last_sim_state.get("weapon_loc_y_cm", 0.0)) * 0.01,
 		float(last_sim_state.get("weapon_loc_z_cm", 0.0)) * 0.01,
 		-float(last_sim_state.get("weapon_loc_x_cm", 0.0)) * 0.01
 	)
-	var base_wpn_pos := WEAPON_HIP_POS.lerp(WEAPON_ADS_POS, ads_alpha)
-	weapon_mount.position = base_wpn_pos.lerp(WEAPON_PULLBACK_POS, obstruction_alpha) + recoil_pos
+	var action_off := _compute_1p_action_pose_offsets()
+	var base_wpn_pos := WEAPON_HIP_POS.lerp(wpn_ads_aligned_pos, ads_alpha)
+	weapon_mount.position = base_wpn_pos.lerp(WEAPON_PULLBACK_POS, obstruction_alpha) + recoil_pos + (action_off["pos"] as Vector3)
 
 	var free_yaw := deg_to_rad(float(last_sim_state.get("free_aim_yaw_deg", 0.0)))
 	var free_pitch := deg_to_rad(float(last_sim_state.get("free_aim_pitch_deg", 0.0)))
@@ -1705,7 +2699,7 @@ func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_rig
 		free_pitch + deg_to_rad(float(last_sim_state.get("weapon_rot_pitch_deg", 0.0))),
 		-free_yaw - deg_to_rad(float(last_sim_state.get("weapon_rot_yaw_deg", 0.0))),
 		deg_to_rad(float(last_sim_state.get("weapon_rot_roll_deg", 0.0)))
-	)
+	) + wpn_ads_aligned_rot * ads_alpha + (action_off["rot"] as Vector3)
 	var pullback_rot := Vector3(
 		deg_to_rad(WEAPON_PULLBACK_ROT_DEG.x),
 		deg_to_rad(WEAPON_PULLBACK_ROT_DEG.y),
@@ -1715,7 +2709,6 @@ func _apply_movement_and_bodycam_kinematics(dt: float, move_fwd: float, move_rig
 
 
 func _apply_cpp_sim_events(st: Dictionary) -> void:
-	# Sync real player HP, bleed, bandages & suppression from C++20 HealthSuppression
 	player_hp = float(st.get("health", player_hp))
 	player_is_bleeding = int(st.get("is_bleeding", 0)) != 0
 	player_bandages = int(st.get("bandage_count", player_bandages))
@@ -1729,11 +2722,36 @@ func _apply_cpp_sim_events(st: Dictionary) -> void:
 		if player_hp <= 0.0 or int(st.get("is_alive", 1)) == 0:
 			_trigger_defeat()
 			return
+		# Consume ALL C++20 WeaponStateMachine events for rigged 1P animation & 3D audio!
 		if int(st.get("fired_shot", 0)) != 0 and obstruction_alpha < 0.72:
+			_play_1p_anim(["Fire_Recoil", "Fire", "Shoot"])
 			if active_weapon_id == "WPN_BomBaCang":
 				_try_hanoi_bom_ba_cang_assault()
 			else:
 				_execute_muzzle_ballistic_shot()
+		if int(st.get("bolt_cycle_started", 0)) != 0:
+			bolt_cycle_anim_t = bolt_cycle_dur
+			bolt_brass_ejected = false
+			_play_1p_anim(["Bolt_Cycle_4Phase", "Bolt_Cycle", "Bolt"])
+		if int(st.get("reload_started", 0)) != 0:
+			reload_anim_t = reload_anim_dur
+			_play_1p_anim(["Reload_StripperClip", "Reload_Mag", "Reload"])
+		if int(st.get("reload_completed", 0)) != 0:
+			reload_anim_t = 0.0
+		if int(st.get("mag_check_started", 0)) != 0:
+			mag_check_anim_t = mag_check_dur
+			_play_1p_anim(["Mag_Check_HoldR", "Mag_Check", "Inspect"])
+		if int(st.get("dry_fired", 0)) != 0:
+			dry_fire_anim_t = 0.14
+			_play_1p_anim(["Dry_Fire", "DryFire"])
+		if int(st.get("bandage_completed", 0)) != 0:
+			bandage_anim_t = 0.45
+			_push_audio_event({
+				"type": "gear_rustle",
+				"pos": _vec3_arr(harness_pivot.global_position),
+				"occ": 0.0,
+				"indoor_factor": snappedf(indoor_factor, 0.02),
+			})
 		if int(st.get("grenade_released", 0)) != 0:
 			_throw_player_grenade()
 
@@ -1747,6 +2765,8 @@ func _tick_offline_vitals(dt: float, bandage_held: bool) -> void:
 				player_is_bleeding = false
 				player_bandages -= 1
 				player_hp = minf(100.0, player_hp + 18.0)
+				bandage_anim_t = 0.45
+				_push_audio_event({"type": "gear_rustle", "pos": _vec3_arr(harness_pivot.global_position), "occ": 0.0, "indoor_factor": snappedf(indoor_factor, 0.02)})
 		else:
 			local_bandage_progress = 0.0
 			player_hp = maxf(0.0, player_hp - dt * 2.4)
@@ -1783,7 +2803,6 @@ func _trigger_defeat() -> void:
 	_push_audio_event({"type": "defeat"})
 	_update_objective_and_prompt()
 	mission_state_changed.emit(mission_state, active_world_key)
-	print("[P54-MISSION] Player DEFEATED on %s — press [Enter] to restart." % active_world_key)
 
 
 func _trigger_victory() -> void:
@@ -1798,11 +2817,10 @@ func _trigger_victory() -> void:
 	_push_audio_event({"type": "victory", "world_key": active_world_key})
 	_update_objective_and_prompt()
 	mission_state_changed.emit(mission_state, active_world_key)
-	print("[P54-MISSION] VICTORY on %s (%s)!" % [active_world_key, victory_title])
 
 
 # ============================================================================
-# Stage 2: True Muzzle Ballistics, Enemy Suppression, Wall-Bangs & Hit Eval
+# True Muzzle Ballistics, Decal + Spall Impacts, Wall-Bangs & TacticalAI Stimuli
 # ============================================================================
 func _point_to_segment_dist(pt: Vector3, seg_a: Vector3, seg_b: Vector3) -> float:
 	var ab := seg_b - seg_a
@@ -1814,11 +2832,17 @@ func _point_to_segment_dist(pt: Vector3, seg_a: Vector3, seg_b: Vector3) -> floa
 
 
 func _execute_muzzle_ballistic_shot() -> void:
-	# STRICT MUZZLE BALLISTICS: bullets fire ONLY from 3D MuzzleSocket forward vector!
 	var muzzle_pos := muzzle_socket.global_position
 	var muzzle_dir := -muzzle_socket.global_basis.z.normalized()
 	muzzle_flash_timer = 0.045
 	muzzle_flash_light.visible = true
+	if muzzle_cordite_smoke != null:
+		muzzle_cordite_smoke.restart()
+		muzzle_cordite_smoke.emitting = true
+	# Automatic SMGs eject brass immediately on shot; bolt-actions eject during Bolt_Cycle_4Phase!
+	if active_weapon_id in ["WPN_PPSh41", "WPN_MAT49", "WPN_StenMkII"]:
+		_emit_brass_casing_eject()
+
 	comfort["impact_pulse"] = maxf(float(comfort["impact_pulse"]), 0.28)
 	shots_fired += 1
 
@@ -1832,11 +2856,15 @@ func _execute_muzzle_ballistic_shot() -> void:
 		"type": "gunshot",
 		"weapon_id": active_weapon_id,
 		"weapon": active_weapon_id.to_lower(),
+		"is_player": true,
 		"indoor": current_indoor_flag,
+		"indoor_factor": snappedf(indoor_factor, 0.02),
+		"pos": _vec3_arr(muzzle_pos),
+		"occ": 0.0,
 		"loudness_db": loudness_db,
 	})
 
-	# Swept physical forward ray + reverse exit-trace thickness measurement for C++20 BallisticsSolver
+	# Physical forward ray + backward exit-trace thickness measurement for C++20 BallisticsSolver
 	var max_range_m := 180.0
 	var ray_end := muzzle_pos + muzzle_dir * max_range_m
 	var space := get_world_3d().direct_space_state
@@ -1847,9 +2875,9 @@ func _execute_muzzle_ballistic_shot() -> void:
 	var tracer_end := ray_end
 	if not hit.is_empty():
 		var hit_pos: Vector3 = hit["position"]
+		var hit_normal: Vector3 = hit.get("normal", -muzzle_dir)
 		tracer_end = hit_pos
 		var dist_m := muzzle_pos.distance_to(hit_pos)
-		# Probe real wall thickness via backward exit-trace (30 cm max small-arms cover probe)
 		var back_start := hit_pos + muzzle_dir * 0.30
 		var back_query := PhysicsRayQueryParameters3D.create(back_start, hit_pos + muzzle_dir * 0.01)
 		back_query.exclude = [player_rig.get_rid()]
@@ -1860,18 +2888,18 @@ func _execute_muzzle_ballistic_shot() -> void:
 		var collider_obj: Object = hit.get("collider", null)
 		var cname := (collider_obj.name.to_lower() if collider_obj is Node else "")
 		var target_enemy_id := ""
-		var hit_soldier_height := 1.65
+		var target_agent_id := 0
+		var hit_soldier_height := 1.68
 		if collider_obj is Node and (collider_obj as Node).has_meta("combatant_id"):
 			if bool((collider_obj as Node).get_meta("is_enemy", false)):
 				target_enemy_id = String((collider_obj as Node).get_meta("combatant_id", ""))
-			hit_soldier_height = float((collider_obj as Node).get_meta("soldier_height", 1.65))
+				target_agent_id = int((collider_obj as Node).get_meta("agent_id", 0))
+			hit_soldier_height = float((collider_obj as Node).get_meta("soldier_height", 1.68))
 
-		# Real surface material classification matching C++20 BallisticsSolver SurfaceType enum:
-		# 0=Wood, 1=Brick_Masonry(14cm), 2=Sandbag_Wet, 3=Clay_Mud, 4=Concrete, 5=Armor_Steel, 6=Flesh
 		var surface_type := 1
 		if target_enemy_id != "" or cname.contains("soldier") or cname.contains("enemy") or cname.contains("french") or cname.contains("body"):
 			surface_type = 6
-		elif cname.contains("wood") or cname.contains("plank") or cname.contains("crate") or cname.contains("door") or cname.contains("shutter") or cname.contains("duckboard") or cname.contains("table") or cname.contains("chair"):
+		elif cname.contains("wood") or cname.contains("plank") or cname.contains("crate") or cname.contains("door") or cname.contains("shutter") or cname.contains("duckboard"):
 			surface_type = 0
 		elif cname.contains("sandbag") or cname.contains("bag"):
 			surface_type = 2
@@ -1882,21 +2910,27 @@ func _execute_muzzle_ballistic_shot() -> void:
 		elif cname.contains("m8") or cname.contains("barrel") or cname.contains("metal") or cname.contains("iron"):
 			surface_type = 5
 
-		# Real Headshot (2) vs Torso (1) vs Limb (0) classification by hit height on soldier collider
 		var hit_zone := 1
 		if surface_type == 6 and collider_obj is Node3D:
 			var rel_y := hit_pos.y - (collider_obj as Node3D).global_position.y
 			var head_threshold := 1.38 if hit_soldier_height >= 1.65 else hit_soldier_height * 0.76
 			var limb_threshold := 0.72 if hit_soldier_height >= 1.65 else hit_soldier_height * 0.38
 			if rel_y >= head_threshold:
-				hit_zone = 2  # Headshot (instant 1-shot lethal)
+				hit_zone = 2
 			elif rel_y < limb_threshold:
-				hit_zone = 0  # Limb hit
+				hit_zone = 0
 
+		var surf_tag := String(SURFACE_TAG_NAMES.get(surface_type, "brick"))
+		# Real physical Decal bullet hole + Material-specific GPUParticles3D spall (or blood mist on flesh!)
+		_spawn_impact_decal(hit_pos, hit_normal, surf_tag, 0.14)
+		_spawn_impact_spall(hit_pos, hit_normal, surf_tag, 1.0)
 		_push_audio_event({
 			"type": "impact_surface",
 			"surface_type": surface_type,
-			"surface_tag": String(SURFACE_TAG_NAMES.get(surface_type, "brick")),
+			"surface": surf_tag,
+			"pos": _vec3_arr(hit_pos),
+			"occ": snappedf(_compute_audio_occlusion(hit_pos), 0.02),
+			"indoor_factor": snappedf(indoor_factor, 0.02),
 			"dist": snappedf(dist_m, 0.1),
 		})
 
@@ -1907,22 +2941,32 @@ func _execute_muzzle_ballistic_shot() -> void:
 				"wall_thickness_cm": thickness_cm,
 				"distance_m": dist_m,
 				"hit_zone": hit_zone,
-				"hit_pos": [hit_pos.x, hit_pos.y, hit_pos.z],
-				"muzzle_dir": [muzzle_dir.x, muzzle_dir.y, muzzle_dir.z],
+				"hit_pos": _vec3_arr(hit_pos),
+				"muzzle_dir": _vec3_arr(muzzle_dir),
 				"target_enemy_id": target_enemy_id,
+				"target_agent_id": target_agent_id,
 			})
 		elif target_enemy_id != "":
 			var dmg := _compute_fallback_weapon_damage(hit_zone, dist_m)
-			_apply_enemy_damage(target_enemy_id, dmg, hit_zone)
+			_apply_enemy_damage(target_enemy_id, target_agent_id, dmg, hit_zone, muzzle_dir * 4.5, hit_pos)
 
-	# Spawn crisp player muzzle tracer streak & suppress any enemy within 1.8m of bullet path!
 	_spawn_tracer_streak(muzzle_pos + muzzle_dir * 0.25, tracer_end, false)
+
+	# Forward near-miss bullet whiz suppression into C++20 TacticalAIKernel!
 	for c in combatants:
 		if bool(c["is_enemy"]) and bool(c["alive"]):
 			var pivot := c["pivot"] as Node3D
 			var chest_pos := pivot.global_position + Vector3(0.0, float(c["soldier_height"]) * 0.60, 0.0)
-			if _point_to_segment_dist(chest_pos, muzzle_pos, tracer_end) <= ENEMY_SUPPRESS_RADIUS_M:
+			var miss_m := _point_to_segment_dist(chest_pos, muzzle_pos, tracer_end)
+			if miss_m <= ENEMY_SUPPRESS_RADIUS_M:
 				c["suppressed_timer"] = ENEMY_SUPPRESS_DURATION_S
+				var aid := int(c.get("agent_id", 0))
+				if ipc_connected and aid > 0:
+					_send_ipc_json({
+						"cmd": "ai_notify_bullet_whiz",
+						"agent_id": aid,
+						"closest_dist_cm": miss_m * 100.0,
+					})
 
 
 func _compute_fallback_weapon_damage(hit_zone: int, dist_m: float) -> float:
@@ -1945,85 +2989,77 @@ func _compute_fallback_weapon_damage(hit_zone: int, dist_m: float) -> float:
 
 func _apply_cpp_ballistic_result(res: Dictionary) -> void:
 	var target_enemy_id := String(res.get("target_enemy_id", ""))
+	var target_agent_id := int(res.get("target_agent_id", 0))
 	var surface_type := int(res.get("surface_type", 1))
 	var hit_zone := int(res.get("hit_zone", 1))
 	var outcome := int(res.get("outcome", 0))
 	var retained_energy := float(res.get("retained_energy", 0.0))
 	var dmg := float(res.get("damage_at_range", 0.0))
+	var md_arr: Variant = res.get("muzzle_dir", [0.0, 0.0, -1.0])
+	var hp_arr: Variant = res.get("hit_pos", [0.0, 1.0, 0.0])
+	var dir := Vector3(float(md_arr[0]), float(md_arr[1]), float(md_arr[2])).normalized() if (md_arr is Array and (md_arr as Array).size() >= 3) else Vector3.FORWARD
+	var hpos := Vector3(float(hp_arr[0]), float(hp_arr[1]), float(hp_arr[2])) if (hp_arr is Array and (hp_arr as Array).size() >= 3) else Vector3.ZERO
 
-	if target_enemy_id != "":
-		# Authoritative C++20 TTK: Headshot (hit_zone==2) = guaranteed 1-shot kill; Torso = 1-2 shots by caliber
+	if target_enemy_id != "" or target_agent_id > 0:
 		if hit_zone == 2:
 			dmg = maxf(dmg, enemy_base_max_hp * 1.5)
 		elif hit_zone == 1 and dmg > 0.0 and dmg < 52.0:
-			# Close/mid-range center-mass vital lethality so 9mm/7.62x25mm SMGs drop enemies in 2 torso shots
 			dmg = maxf(dmg * 1.38, 52.0)
-		_apply_enemy_damage(target_enemy_id, dmg, hit_zone)
+		_apply_enemy_damage(target_enemy_id, target_agent_id, dmg, hit_zone, dir * 5.2, hpos)
 		return
 
-	# Wall-Bang Penetration: if C++20 BallisticsSolver reports Penetrated (outcome==1) through cover,
-	# continue physical exit ray to hit enemies taking cover behind thin 14cm brick/wood!
+	# Wall-Bang Penetration through thin cover (Wood/14cm Brick)
 	if surface_type != 6 and outcome == 1 and retained_energy >= 0.15:
-		var hp_arr: Variant = res.get("hit_pos", null)
-		var md_arr: Variant = res.get("muzzle_dir", null)
 		var thick_cm := float(res.get("wall_thickness_cm", 14.0))
-		if hp_arr is Array and md_arr is Array and (hp_arr as Array).size() == 3 and (md_arr as Array).size() == 3:
-			var entry_pos := Vector3(float(hp_arr[0]), float(hp_arr[1]), float(hp_arr[2]))
-			var dir := Vector3(float(md_arr[0]), float(md_arr[1]), float(md_arr[2])).normalized()
-			var exit_start := entry_pos + dir * (thick_cm * 0.01 + 0.04)
-			var space := get_world_3d().direct_space_state
-			var q2 := PhysicsRayQueryParameters3D.create(exit_start, exit_start + dir * 45.0)
-			q2.exclude = [player_rig.get_rid()]
-			var h2 := space.intersect_ray(q2)
-			if not h2.is_empty():
-				var c2: Object = h2.get("collider", null)
-				if c2 is Node and (c2 as Node).has_meta("combatant_id") and bool((c2 as Node).get_meta("is_enemy", false)):
-					var eid2 := String((c2 as Node).get_meta("combatant_id", ""))
-					var wallbang_dmg := maxf(dmg, _compute_fallback_weapon_damage(1, 15.0) * retained_energy)
-					_apply_enemy_damage(eid2, wallbang_dmg, 1)
+		var exit_start := hpos + dir * (thick_cm * 0.01 + 0.04)
+		_spawn_impact_spall(exit_start, dir, String(SURFACE_TAG_NAMES.get(surface_type, "brick")), 0.85)
+		var space := get_world_3d().direct_space_state
+		var q2 := PhysicsRayQueryParameters3D.create(exit_start, exit_start + dir * 45.0)
+		q2.exclude = [player_rig.get_rid()]
+		var h2 := space.intersect_ray(q2)
+		if not h2.is_empty():
+			var c2: Object = h2.get("collider", null)
+			if c2 is Node and (c2 as Node).has_meta("combatant_id") and bool((c2 as Node).get_meta("is_enemy", false)):
+				var eid2 := String((c2 as Node).get_meta("combatant_id", ""))
+				var aid2 := int((c2 as Node).get_meta("agent_id", 0))
+				var wallbang_dmg := maxf(dmg, _compute_fallback_weapon_damage(1, 15.0) * retained_energy)
+				_apply_enemy_damage(eid2, aid2, wallbang_dmg, 1, dir * 3.8, h2["position"])
 
 
-func _apply_enemy_damage(enemy_id: String, dmg: float, hit_zone: int) -> void:
+func _apply_enemy_damage(enemy_id: String, agent_id: int, dmg: float, hit_zone: int, impulse_m_s: Vector3, hit_pos: Vector3) -> void:
+	# V3 ZERO-ARCADE POLICY: No hitmarker flash or hit_confirm beep!
+	# Pure diegetic feedback: blood-mist spall + C++20 TacticalAIKernel hit-stagger or ragdoll!
+	shots_hit += 1
+	if hit_pos.length_squared() > 0.001:
+		_spawn_impact_spall(hit_pos, -impulse_m_s.normalized(), "flesh", 0.9)
+
+	if ipc_connected and agent_id > 0:
+		_send_ipc_json({
+			"cmd": "ai_apply_damage",
+			"agent_id": agent_id,
+			"damage": dmg,
+			"hit_zone": hit_zone,
+			"impulse_m_s": _vec3_arr(impulse_m_s),
+		})
+		return
+
 	for c in combatants:
-		if String(c["id"]) != enemy_id or not bool(c["alive"]):
+		if (String(c["id"]) != enemy_id and int(c.get("agent_id", -1)) != agent_id) or not bool(c["alive"]):
 			continue
-		shots_hit += 1
-		var final_dmg := dmg
-		if hit_zone == 2:
-			final_dmg = maxf(final_dmg, float(c["max_hp"]) * 1.5)
+		var final_dmg := maxf(dmg, float(c["max_hp"]) * 1.5) if hit_zone == 2 else dmg
 		c["hp"] = maxf(0.0, float(c["hp"]) - final_dmg)
 		c["suppressed_timer"] = ENEMY_SUPPRESS_DURATION_S
-		hit_marker_timer = 0.22
-		hit_marker_headshot = (hit_zone == 2)
-		var lethal := float(c["hp"]) <= 0.0
-		hit_marker_lethal = lethal
-		_push_audio_event({
-			"type": "hit_confirm",
-			"headshot": hit_marker_headshot,
-			"lethal": lethal,
-		})
-		if lethal:
-			_kill_enemy(c)
+		c["stagger_sec"] = 0.45
+		if float(c["hp"]) <= 0.0:
+			c["alive"] = false
+			kills += 1
+			_activate_soldier_ragdoll(c, impulse_m_s)
+			_check_all_enemies_cleared_callout()
 		return
 
 
-func _kill_enemy(c: Dictionary) -> void:
-	if not bool(c["alive"]):
-		return
-	c["alive"] = false
-	c["hp"] = 0.0
-	c["muzzle_flash_timer"] = 0.0
-	var ml := c["muzzle_light"] as OmniLight3D
-	if ml != null and is_instance_valid(ml):
-		ml.visible = false
-	var col := c["collision_shape"] as CollisionShape3D
-	if col != null and is_instance_valid(col):
-		col.disabled = true
-	kills += 1
+func _check_all_enemies_cleared_callout() -> void:
 	var ec := _count_enemies()
-	print("[P54-COMBAT] Neutralized enemy '%s' | kills=%d | remaining=%d" % [
-		String(c["id"]), kills, int(ec["alive"])
-	])
 	if int(ec["alive"]) == 0:
 		var meta: Dictionary = MISSION_METADATA.get(active_world_key, MISSION_METADATA["hill_a1_bunker"])
 		active_speaker = String(meta.get("ally_speaker", "ĐỒNG ĐỘI"))
@@ -2033,13 +3069,21 @@ func _kill_enemy(c: Dictionary) -> void:
 			active_callout_text = "Tiền tiêu địch đã sạch! Tiến tới hố trú ẩn, bò sát đất [Z] rồi bấm [B] kích nổ 960kg TNT!"
 		else:
 			active_callout_text = "Đỉnh Đồi A1 đã sạch bóng địch! Tiến lên đỉnh dốc nhấn [F] cắm cờ đỏ sao vàng!"
-		_push_audio_event({"type": "callout_vi", "speaker": active_speaker, "text": active_callout_text})
+		_push_audio_event({
+			"type": "callout_vi",
+			"speaker": active_speaker,
+			"vi": active_callout_text,
+			"text": active_callout_text,
+			"pos": _vec3_arr(player_rig.global_position + Vector3(-1.5, 1.5, -2.0)),
+			"occ": 0.0,
+			"indoor_factor": snappedf(indoor_factor, 0.02),
+		})
 
 
 # ============================================================================
-# Stage 2: Live Tactical Enemy & Friendly Squad AI + Incoming OF-37 Grenades
+# Offline Tactical Fallback (when combat_daemon IPC is not connected) & Firing
 # ============================================================================
-func _tick_combatants_ai(dt: float) -> void:
+func _tick_combatants_ai_offline(dt: float) -> void:
 	var player_eye := harness_pivot.global_position
 	var space := get_world_3d().direct_space_state
 
@@ -2047,17 +3091,10 @@ func _tick_combatants_ai(dt: float) -> void:
 		var pivot := c["pivot"] as Node3D
 		if pivot == null or not is_instance_valid(pivot):
 			continue
-
-		# Smooth clean body collapse onto floor when neutralized (rotation.x = -PI / 2)
 		if not bool(c["alive"]):
-			var ca := minf(1.0, float(c["collapse_alpha"]) + dt * 3.8)
-			c["collapse_alpha"] = ca
-			pivot.rotation.x = lerpf(0.0, -PI * 0.5, ca)
-			var base_p: Vector3 = c["base_pos"]
-			pivot.global_position.y = lerpf(base_p.y, base_p.y + 0.14, ca)
+			_tick_ragdoll_auto_freeze(c, dt)
 			continue
 
-		# Decay muzzle flash light
 		var mft := float(c["muzzle_flash_timer"])
 		if mft > 0.0:
 			mft -= dt
@@ -2067,7 +3104,6 @@ func _tick_combatants_ai(dt: float) -> void:
 				if ml != null and is_instance_valid(ml):
 					ml.visible = false
 
-		# Friendly Squad Ally covering fire (keeps battlefield alive without stealing kills)
 		if not bool(c["is_enemy"]):
 			var fc_ally := float(c["fire_cooldown"]) - dt
 			c["fire_cooldown"] = fc_ally
@@ -2077,36 +3113,20 @@ func _tick_combatants_ai(dt: float) -> void:
 				if not live_enemy.is_empty():
 					var epiv := live_enemy["pivot"] as Node3D
 					var muzzle_a := pivot.global_position + Vector3(0.0, float(c["soldier_height"]) * 0.68, 0.0)
-					var aim_pt := epiv.global_position + Vector3(rng.randf_range(-0.9, 0.9), 1.1, rng.randf_range(-0.9, 0.9))
-					_spawn_tracer_streak(muzzle_a, aim_pt, false)
-					c["muzzle_flash_timer"] = 0.05
-					var ml_a := c["muzzle_light"] as OmniLight3D
-					if ml_a != null and is_instance_valid(ml_a):
-						ml_a.visible = true
+					_fire_ally_round(c, muzzle_a, epiv.global_position + Vector3(0.0, 1.1, 0.0), 3.0)
 			continue
 
-		# --- Tactical Enemy AI ---
 		var sup_t := maxf(0.0, float(c["suppressed_timer"]) - dt)
 		c["suppressed_timer"] = sup_t
 		var is_suppressed := sup_t > 0.0
+		c["crouch_alpha"] = lerpf(float(c["crouch_alpha"]), 1.0 if is_suppressed else 0.0, clampf(dt * 8.0, 0.0, 1.0))
 
-		# Smooth suppression duck/crouch behind cover
-		var target_crouch := 1.0 if is_suppressed else 0.0
-		var cr := lerpf(float(c["crouch_alpha"]), target_crouch, clampf(dt * 8.0, 0.0, 1.0))
-		c["crouch_alpha"] = cr
-		var base_pos: Vector3 = c["base_pos"]
-		pivot.global_position.y = base_pos.y - cr * 0.34
-		pivot.rotation.x = cr * 0.22
-
-		# Rotate horizontally toward player
 		var to_player := player_eye - pivot.global_position
 		var horiz := Vector3(to_player.x, 0.0, to_player.z)
 		var dist_m := to_player.length()
 		if horiz.length() > 0.2:
-			var desired_yaw := atan2(-horiz.x, -horiz.z)
-			pivot.rotation.y = lerp_angle(pivot.rotation.y, desired_yaw, clampf(dt * 4.5, 0.0, 1.0))
+			pivot.rotation.y = lerp_angle(pivot.rotation.y, atan2(-horiz.x, -horiz.z), clampf(dt * 4.5, 0.0, 1.0))
 
-		# Real 3D Line-of-Sight check (no shooting through solid concrete/brick walls!)
 		var enemy_eye := pivot.global_position + Vector3(0.0, float(c["soldier_height"]) * 0.78, 0.0)
 		var has_los := false
 		if dist_m <= 42.0 and space != null:
@@ -2116,46 +3136,24 @@ func _tick_combatants_ai(dt: float) -> void:
 			if hitbox_node != null:
 				excludes.append(hitbox_node.get_rid())
 			los_q.exclude = excludes
-			var los_hit := space.intersect_ray(los_q)
-			has_los = los_hit.is_empty()
+			has_los = space.intersect_ray(los_q).is_empty()
 
-		# Human perception delay (ZERO instant aimbot snapping!)
 		if has_los and not is_suppressed:
 			c["los_detect_timer"] = minf(2.0, float(c["los_detect_timer"]) + dt)
 		else:
 			c["los_detect_timer"] = maxf(0.0, float(c["los_detect_timer"]) - dt * 0.8)
 
-		# Suppressed or waiting on spawn grace -> hold fire
 		if is_suppressed or spawn_grace_timer > 0.0:
 			c["burst_remaining"] = 0
 			continue
 
-		# Occasional incoming French OF-37 grenade threat when engaged at 6-24m
-		var g_cd := float(c["grenade_cooldown"]) - dt
-		c["grenade_cooldown"] = g_cd
-		if g_cd <= 0.0 and dist_m >= 6.0 and dist_m <= 24.0 and float(c["los_detect_timer"]) > 0.35:
-			c["grenade_cooldown"] = rng.randf_range(16.0, 24.0)
-			_throw_enemy_grenade(enemy_eye, player_rig.global_position)
-
-		# Realistic 2-3 round burst cadence (re-verify has_los between rounds so zero wall-clipping!)
-		var burst_left := int(c["burst_remaining"])
-		if burst_left > 0:
-			if not has_los:
-				c["burst_remaining"] = 0
-			else:
-				var bt := float(c["burst_timer"]) - dt
-				c["burst_timer"] = bt
-				if bt <= 0.0:
-					_fire_enemy_round(c, enemy_eye, player_eye, dist_m)
-					c["burst_remaining"] = burst_left - 1
-					c["burst_timer"] = 0.24
-		else:
-			var f_cd := float(c["fire_cooldown"]) - dt
-			c["fire_cooldown"] = f_cd
-			if f_cd <= 0.0 and has_los and float(c["los_detect_timer"]) >= 0.55:
-				c["burst_remaining"] = rng.randi_range(2, 3)
-				c["burst_timer"] = 0.0
-				c["fire_cooldown"] = rng.randf_range(2.2, 3.6)
+		var f_cd := float(c["fire_cooldown"]) - dt
+		c["fire_cooldown"] = f_cd
+		if f_cd <= 0.0 and has_los and float(c["los_detect_timer"]) >= 0.55:
+			var spread := 3.8 if not bool(c["first_shot_taken"]) else 2.2
+			c["first_shot_taken"] = true
+			_fire_enemy_round(c, enemy_eye, player_eye, dist_m, spread)
+			c["fire_cooldown"] = rng.randf_range(1.6, 3.0)
 
 
 func _find_nearest_live_enemy(from_pos: Vector3) -> Dictionary:
@@ -2171,124 +3169,213 @@ func _find_nearest_live_enemy(from_pos: Vector3) -> Dictionary:
 	return best
 
 
-func _fire_enemy_round(c: Dictionary, origin: Vector3, player_eye: Vector3, dist_m: float) -> void:
+func _fire_ally_round(c: Dictionary, origin: Vector3, target_pt: Vector3, spread_deg: float) -> void:
+	c["muzzle_flash_timer"] = 0.05
+	var ml := c["muzzle_light"] as OmniLight3D
+	if ml != null and is_instance_valid(ml):
+		ml.visible = true
+	var dir := (target_pt - origin).normalized()
+	var yaw_j := deg_to_rad(rng.randf_range(-spread_deg, spread_deg))
+	var pitch_j := deg_to_rad(rng.randf_range(-spread_deg, spread_deg))
+	var shot_dir := (Basis(Vector3.UP, yaw_j) * Basis(Vector3.RIGHT, pitch_j) * dir).normalized()
+	_spawn_tracer_streak(origin, origin + shot_dir * 26.0, false)
+	_push_audio_event({
+		"type": "enemy_shot",
+		"weapon_id": "WPN_PPSh41",
+		"pos": _vec3_arr(origin),
+		"occ": snappedf(_compute_audio_occlusion(origin), 0.02),
+		"indoor_factor": snappedf(indoor_factor, 0.02),
+		"dist": snappedf(origin.distance_to(harness_pivot.global_position), 0.1),
+	})
+
+
+func _fire_enemy_round(c: Dictionary, origin: Vector3, aim_target: Vector3, dist_m: float, spread_deg: float) -> void:
 	c["muzzle_flash_timer"] = 0.06
 	var ml := c["muzzle_light"] as OmniLight3D
 	if ml != null and is_instance_valid(ml):
 		ml.visible = true
 
-	var base_dir := (player_eye - origin).normalized()
-	# Non-aimbot spread: first shot has wide warning spread (+/-3.8 deg) for fair dawn/doorway reaction!
-	var spread_deg := 3.8 if not bool(c["first_shot_taken"]) else 2.2
-	c["first_shot_taken"] = true
-	if stance == 1:
-		spread_deg += 0.9
-	elif stance == 2:
-		spread_deg += 1.9
-
-	var yaw_j := deg_to_rad(rng.randf_range(-spread_deg, spread_deg))
-	var pitch_j := deg_to_rad(rng.randf_range(-spread_deg, spread_deg))
+	var player_eye := harness_pivot.global_position
+	var base_dir := (aim_target - origin).normalized()
+	var eff_spread := spread_deg + (0.9 if stance == 1 else (1.9 if stance == 2 else 0.0))
+	var yaw_j := deg_to_rad(rng.randf_range(-eff_spread, eff_spread))
+	var pitch_j := deg_to_rad(rng.randf_range(-eff_spread, eff_spread))
 	var shot_dir := (Basis(Vector3.UP, yaw_j) * Basis(Vector3.RIGHT, pitch_j) * base_dir).normalized()
-	var end_pt := origin + shot_dir * (dist_m + 6.0)
+	var end_pt := origin + shot_dir * (dist_m + 8.0)
+
+	# Physical wall check so enemy bullets spall against cover instead of passing through concrete!
+	var space := get_world_3d().direct_space_state
+	if space != null:
+		var bq := PhysicsRayQueryParameters3D.create(origin, end_pt)
+		var hitbox_node := c["hitbox"] as StaticBody3D
+		var excl: Array[RID] = [player_rig.get_rid()]
+		if hitbox_node != null:
+			excl.append(hitbox_node.get_rid())
+		bq.exclude = excl
+		var bhit := space.intersect_ray(bq)
+		if not bhit.is_empty():
+			end_pt = bhit["position"]
+			_spawn_impact_decal(end_pt, bhit.get("normal", -shot_dir), "concrete", 0.12)
+			_spawn_impact_spall(end_pt, bhit.get("normal", -shot_dir), "concrete", 0.8)
 
 	_spawn_tracer_streak(origin, end_pt, true)
 	_push_audio_event({
 		"type": "enemy_shot",
 		"weapon_id": "WPN_MAS36",
+		"pos": _vec3_arr(origin),
+		"occ": snappedf(_compute_audio_occlusion(origin), 0.02),
+		"indoor_factor": snappedf(indoor_factor, 0.02),
 		"dist": snappedf(dist_m, 0.1),
-		"indoor": current_indoor_flag,
 	})
 
 	var miss_dist_m := _point_to_segment_dist(player_eye, origin, end_pt)
 	var hit_radius_m := 0.34 if stance == 0 else (0.24 if stance == 1 else 0.15)
 	if miss_dist_m <= hit_radius_m:
-		var dmg := rng.randf_range(16.0, 22.0)
-		_apply_player_damage(dmg, "enemy_fire")
-	elif miss_dist_m <= 2.5:
+		_apply_player_damage(rng.randf_range(16.0, 22.0), "enemy_fire")
+	elif miss_dist_m <= 2.6:
 		var miss_cm := miss_dist_m * 100.0
+		var ab := end_pt - origin
+		var t_near := clampf((player_eye - origin).dot(ab) / maxf(ab.length_squared(), 1e-5), 0.0, 1.0)
+		var crack_pos := origin + ab * t_near
 		bullet_whiz_near.emit(player_eye, 780.0, miss_cm)
 		_push_audio_event({
-			"type": "bullet_whiz",
+			"type": "bullet_crack",
 			"velocity_mps": 780.0,
 			"distance_cm": snappedf(miss_cm, 1.0),
+			"pos": _vec3_arr(crack_pos),
+			"occ": 0.0,
+			"indoor_factor": snappedf(indoor_factor, 0.02),
 		})
 		if ipc_connected:
 			_send_ipc_json({
 				"cmd": "bullet_whiz",
 				"distance_cm": miss_cm,
 				"velocity_mps": 780.0,
-				"listener_pos": [player_eye.x, player_eye.y, player_eye.z],
+				"listener_pos": _vec3_arr(player_eye),
 			})
 
 
+# ============================================================================
+# Real Physics-Bouncing RigidBody3D Grenades + GPUParticles3D Blast/Smoke/Debris
+# ============================================================================
 func _throw_player_grenade() -> void:
 	if grenades_left <= 0:
 		return
 	grenades_left -= 1
 	var origin := harness_pivot.global_position + (-bodycam_camera.global_basis.z * 0.45)
 	var throw_dir := (-bodycam_camera.global_basis.z + Vector3(0.0, 0.28, 0.0)).normalized()
-	_spawn_live_grenade(origin, throw_dir * 14.5, 3.2, false)
-	_push_audio_event({"type": "grenade_throw"})
+	_spawn_live_grenade(origin, throw_dir * 13.5, 3.2, false)
+	_push_audio_event({
+		"type": "grenade_throw",
+		"pos": _vec3_arr(origin),
+		"occ": 0.0,
+		"indoor_factor": snappedf(indoor_factor, 0.02),
+	})
+	if ipc_connected:
+		# Notify C++20 TacticalAIKernel so enemies trigger 0.35s reaction callout + cover scatter!
+		var est_land := origin + throw_dir * 8.5
+		_send_ipc_json({"cmd": "ai_notify_grenade", "pos_m": _vec3_arr(est_land), "fuse_sec": 3.2})
 
 
 func _throw_enemy_grenade(origin: Vector3, target_pos: Vector3) -> void:
 	var to_t := target_pos - origin
 	var horiz_d := Vector2(to_t.x, to_t.z).length()
-	var vel := Vector3(to_t.x, 0.0, to_t.z).normalized() * clampf(horiz_d * 0.72, 5.5, 13.5)
+	var vel := Vector3(to_t.x, 0.0, to_t.z).normalized() * clampf(horiz_d * 0.72, 5.5, 13.0)
 	vel.y = 5.4
 	_spawn_live_grenade(origin, vel, 3.6, true)
 	var meta: Dictionary = MISSION_METADATA.get(active_world_key, MISSION_METADATA["hill_a1_bunker"])
 	active_speaker = String(meta.get("enemy_speaker", "FR"))
 	active_callout_text = "Grenade ! Attention !"
+	active_callout_en = "Grenade! Watch out!"
+	active_callout_pos = _vec3_arr(origin)
 	_push_audio_event({
 		"type": "callout_fr",
+		"loc_id": "LOC_FR_TAC_01",
 		"speaker": active_speaker,
+		"vi": active_callout_text,
+		"en": active_callout_en,
 		"text": active_callout_text,
+		"pos": active_callout_pos,
+		"occ": snappedf(_compute_audio_occlusion(origin), 0.02),
+		"indoor_factor": snappedf(indoor_factor, 0.02),
 	})
 
 
 func _spawn_live_grenade(origin: Vector3, vel: Vector3, fuse_s: float, is_enemy: bool) -> void:
-	# Glowing fuze OmniLight3D only (ZERO primitive SphereMesh/BoxMesh!)
+	var rb := RigidBody3D.new()
+	rb.name = "LiveGrenade_%d" % rng.randi()
+	rb.mass = 0.52
+	rb.continuous_cd = true
+	rb.contact_monitor = true
+	rb.max_contacts_reported = 4
+	var pmat := PhysicsMaterial.new()
+	pmat.bounce = 0.38
+	pmat.friction = 0.65
+	rb.physics_material_override = pmat
+
+	var cs := CollisionShape3D.new()
+	var sp := SphereShape3D.new()
+	sp.radius = 0.045
+	cs.shape = sp
+	rb.add_child(cs)
+
+	# Mount authentic grenade .glb prop if staged
+	if v3_grenade_glb_path != "":
+		var gvis := _load_glb_scene(v3_grenade_glb_path)
+		if gvis is Node3D:
+			rb.add_child(gvis)
+
 	var glight := OmniLight3D.new()
-	glight.light_color = Color(1.0, 0.35, 0.12, 1.0) if is_enemy else Color(1.0, 0.78, 0.35, 1.0)
-	glight.light_energy = 2.6
-	glight.omni_range = 3.2
+	glight.light_color = Color(1.0, 0.42, 0.14, 1.0) if is_enemy else Color(1.0, 0.78, 0.35, 1.0)
+	glight.light_energy = 1.8
+	glight.omni_range = 2.6
 	glight.shadow_enabled = false
-	dynamic_props_root.add_child(glight)
-	glight.global_position = origin
-	active_grenades.append({
-		"pos": origin,
-		"vel": vel,
+	rb.add_child(glight)
+
+	dynamic_props_root.add_child(rb)
+	rb.global_position = origin
+	rb.linear_velocity = vel
+	rb.angular_velocity = Vector3(rng.randf_range(-8.0, 8.0), rng.randf_range(-6.0, 6.0), rng.randf_range(-8.0, 8.0))
+
+	var gr_entry := {
+		"body": rb,
 		"fuse": fuse_s,
 		"is_enemy": is_enemy,
-		"light": glight,
-	})
+		"last_bounce_ts": -1.0,
+		"ai_land_notified": false,
+	}
+	rb.body_entered.connect(func(_other: Node) -> void:
+		if not is_instance_valid(rb):
+			return
+		if sim_time - float(gr_entry["last_bounce_ts"]) < 0.12:
+			return
+		gr_entry["last_bounce_ts"] = sim_time
+		var bpos := rb.global_position
+		_push_audio_event({
+			"type": "grenade_bounce",
+			"pos": _vec3_arr(bpos),
+			"occ": snappedf(_compute_audio_occlusion(bpos), 0.02),
+			"indoor_factor": snappedf(indoor_factor, 0.02),
+		})
+		if not is_enemy and not bool(gr_entry["ai_land_notified"]) and ipc_connected:
+			gr_entry["ai_land_notified"] = true
+			_send_ipc_json({"cmd": "ai_notify_grenade", "pos_m": _vec3_arr(bpos), "fuse_sec": maxf(0.25, float(gr_entry["fuse"]))})
+	)
+	active_grenades.append(gr_entry)
 
 
 func _tick_active_grenades(dt: float) -> void:
 	var kept: Array[Dictionary] = []
 	var nearest_enemy_gr := 99.0
 	for gr in active_grenades:
-		var pos: Vector3 = gr["pos"]
-		var vel: Vector3 = gr["vel"]
-		vel.y -= GRAVITY_M_S2 * dt
-		pos += vel * dt
-		var gy := _sample_ground_y(pos, player_rig.global_position.y)
-		if pos.y < gy + 0.08:
-			pos.y = gy + 0.08
-			vel.y *= -0.35
-			vel.x *= 0.58
-			vel.z *= 0.58
-		gr["pos"] = pos
-		gr["vel"] = vel
-		var glight := gr["light"] as OmniLight3D
-		if glight != null and is_instance_valid(glight):
-			glight.global_position = pos
+		var rb := gr["body"] as RigidBody3D
+		if rb == null or not is_instance_valid(rb):
+			continue
 		var fuse := float(gr["fuse"]) - dt
 		gr["fuse"] = fuse
+		var pos := rb.global_position
 		if fuse <= 0.0:
-			if glight != null and is_instance_valid(glight):
-				glight.queue_free()
+			rb.queue_free()
 			_detonate_grenade(pos, bool(gr["is_enemy"]))
 		else:
 			if bool(gr["is_enemy"]):
@@ -2303,13 +3390,22 @@ func _tick_active_grenades(dt: float) -> void:
 
 func _detonate_grenade(origin: Vector3, from_enemy: bool) -> void:
 	_spawn_blast_flash(origin + Vector3(0.0, 0.55, 0.0), Color(1.0, 0.58, 0.16, 1.0), 22.0, 14.0, 0.45)
+	_spawn_impact_spall(origin + Vector3(0.0, 0.25, 0.0), Vector3.UP, "blast", 2.8)
+	_spawn_impact_decal(origin, Vector3.UP, "scorch", 1.35)
 	explosive_detonated.emit(origin, 750.0, 0.14)
+
 	var pdist := origin.distance_to(player_rig.global_position)
 	_push_audio_event({
-		"type": "grenade_blast",
+		"type": "explosion_grenade",
 		"intensity": clampf(1.2 - pdist / 18.0, 0.2, 1.0),
 		"dist": snappedf(pdist, 0.1),
+		"pos": _vec3_arr(origin),
+		"occ": snappedf(_compute_audio_occlusion(origin), 0.02),
+		"indoor_factor": snappedf(indoor_factor, 0.02),
 	})
+	if ipc_connected:
+		_send_ipc_json({"cmd": "ai_notify_sound", "pos_m": _vec3_arr(origin), "loudness_db": 182.0, "source_faction": -1})
+
 	if pdist < 11.0:
 		var shake := clampf(1.0 - pdist / 11.0, 0.2, 1.0)
 		comfort["impact_pulse"] = maxf(float(comfort["impact_pulse"]), shake)
@@ -2321,12 +3417,13 @@ func _detonate_grenade(origin: Vector3, from_enemy: bool) -> void:
 			if dmg > 6.0:
 				_apply_player_damage(dmg, "grenade")
 
-	if not from_enemy:
-		for c in combatants:
-			if bool(c["is_enemy"]) and bool(c["alive"]):
-				var edist := (c["pivot"] as Node3D).global_position.distance_to(origin)
-				if edist < 6.5:
-					_apply_enemy_damage(String(c["id"]), 220.0, 1)
+	for c in combatants:
+		if bool(c["is_enemy"]) and bool(c["alive"]):
+			var epos := (c["pivot"] as Node3D).global_position
+			var edist := epos.distance_to(origin)
+			if edist < 6.5:
+				var blast_dir := (epos - origin + Vector3.UP * 0.8).normalized()
+				_apply_enemy_damage(String(c["id"]), int(c.get("agent_id", 0)), 220.0, 1, blast_dir * 8.5, epos + Vector3.UP)
 
 
 func _spawn_tracer_streak(start_pos: Vector3, end_pos: Vector3, is_enemy: bool) -> void:
@@ -2360,7 +3457,6 @@ func _spawn_blast_flash(pos: Vector3, col: Color, energy: float, radius: float, 
 
 
 func _tick_visual_tracers_and_blasts(dt: float) -> void:
-	# Render lightweight line tracers via ImmediateMesh (ZERO primitive boxes/spheres/cylinders!)
 	var kept_t: Array[Dictionary] = []
 	if tracer_immediate_mesh != null:
 		tracer_immediate_mesh.clear_surfaces()
@@ -2385,7 +3481,6 @@ func _tick_visual_tracers_and_blasts(dt: float) -> void:
 			tracer_immediate_mesh.surface_end()
 	active_tracers = kept_t
 
-	# Decay blast OmniLight3D flashes
 	var kept_b: Array[Dictionary] = []
 	for bl in active_blast_lights:
 		var age := float(bl["age"]) + dt
@@ -2401,10 +3496,22 @@ func _tick_visual_tracers_and_blasts(dt: float) -> void:
 			kept_b.append(bl)
 	active_blast_lights = kept_b
 
+	var kept_s: Array[Dictionary] = []
+	for sb in active_spall_bursts:
+		var ttl := float(sb["ttl"]) - dt
+		sb["ttl"] = ttl
+		var sn := sb["node"] as Node
+		if ttl <= 0.0:
+			if sn != null and is_instance_valid(sn):
+				sn.queue_free()
+		else:
+			kept_s.append(sb)
+	active_spall_bursts = kept_s
+
 
 func _tick_ally_callouts(dt: float) -> void:
 	callout_timer += dt
-	if callout_timer < 10.5:
+	if callout_timer < 11.5:
 		return
 	callout_timer = 0.0
 	var meta: Dictionary = MISSION_METADATA.get(active_world_key, MISSION_METADATA["hill_a1_bunker"])
@@ -2417,12 +3524,16 @@ func _tick_ally_callouts(dt: float) -> void:
 	_push_audio_event({
 		"type": "callout_vi",
 		"speaker": active_speaker,
+		"vi": active_callout_text,
 		"text": active_callout_text,
+		"pos": _vec3_arr(player_rig.global_position + Vector3(-2.0, 1.5, -2.5)),
+		"occ": 0.0,
+		"indoor_factor": snappedf(indoor_factor, 0.02),
 	})
 
 
 # ============================================================================
-# Stage 2: Authentic 1946 & 1954 Interactive Mission Objectives ([F], [B], [4])
+# Authentic 1946 & 1954 Interactive Mission Objectives ([F], [B], [4])
 # ============================================================================
 func _horiz_dist(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
@@ -2436,32 +3547,26 @@ func _handle_mission_interact() -> void:
 	var enemies_left := int(ec["alive"])
 
 	if active_world_key == "hanoi_1946":
-		# Obj 1B: Breach 14cm brick wall on left colonial shophouse
 		if not wall_breached and _horiz_dist(ppos, discovered_breach_pos) <= 4.2:
 			wall_breached = true
 			comfort["impact_pulse"] = maxf(float(comfort["impact_pulse"]), 0.72)
 			comfort["mud_splash"] = maxf(float(comfort["mud_splash"]), 0.35)
 			_spawn_blast_flash(discovered_breach_pos + Vector3(0.0, 1.3, 0.0), Color(1.0, 0.72, 0.35, 1.0), 14.0, 10.0, 0.35)
+			_spawn_impact_spall(discovered_breach_pos + Vector3(0.0, 1.2, 0.0), Vector3.RIGHT, "brick", 2.4)
 			active_speaker = "TỰ VỆ HÀNG ĐÀO"
 			active_callout_text = "Đục thông tường gạch 14cm rồi! Áp sát xe thiết giáp M8 bằng Bom Ba Càng [4]!"
-			_push_audio_event({"type": "wall_breach", "surface_tag": "brick"})
-			_push_audio_event({"type": "callout_vi", "speaker": active_speaker, "text": active_callout_text})
-			print("[P54-MISSION] Hanoi 1946: 14cm brick wall breached!")
+			_push_audio_event({"type": "wall_breach", "surface": "brick", "pos": _vec3_arr(discovered_breach_pos), "occ": 0.0, "indoor_factor": snappedf(indoor_factor, 0.02)})
 			return
-
-		# Obj 2: Close-assault M8 Greyhound with Bom Ba Cang ([4]) within 3.5m of M8 armor!
 		if _try_hanoi_bom_ba_cang_assault():
 			return
 
 	elif active_world_key == "hill_a1_bunker":
-		# Obj 2: Plant/raise Crimson 5-Star Victory Flag on Hill A1 summit after clearing defenders!
 		if not flag_planted and enemies_left == 0 and _horiz_dist(ppos, discovered_flag_pos) <= 4.2:
 			flag_planted = true
 			active_speaker = "ĐỒNG ĐỘI XUNG KÍCH A1"
 			active_callout_text = "Cờ đỏ sao vàng tung bay trên đỉnh Đồi A1! Toàn thắng!"
 			_spawn_blast_flash(discovered_flag_pos + Vector3(0.0, 2.2, 0.0), Color(1.0, 0.85, 0.45, 1.0), 8.0, 12.0, 1.2)
-			_push_audio_event({"type": "flag_plant"})
-			_push_audio_event({"type": "callout_vi", "speaker": active_speaker, "text": active_callout_text})
+			_push_audio_event({"type": "flag_plant", "pos": _vec3_arr(discovered_flag_pos), "occ": 0.0, "indoor_factor": snappedf(indoor_factor, 0.02)})
 			_trigger_victory()
 			return
 
@@ -2476,29 +3581,29 @@ func _try_hanoi_bom_ba_cang_assault() -> bool:
 	if active_weapon_id != "WPN_BomBaCang":
 		active_speaker = "TỰ VỆ HÀNG ĐÀO"
 		active_callout_text = "Bấm phím [4] trang bị Bom Ba Càng trước khi áp sát đánh xe thiết giáp M8!"
-		_push_audio_event({"type": "callout_vi", "speaker": active_speaker, "text": active_callout_text})
 		return false
 
-	# Dramatic HEAT shaped-charge detonation disabling the M8 Greyhound!
 	m8_disabled = true
 	comfort["impact_pulse"] = 1.0
 	comfort["mud_splash"] = 0.72
 	_spawn_blast_flash(discovered_m8_pos + Vector3(0.0, 1.4, 0.0), Color(1.0, 0.48, 0.10, 1.0), 42.0, 24.0, 0.95)
+	_spawn_impact_spall(discovered_m8_pos + Vector3(0.0, 1.0, 0.0), Vector3.UP, "blast", 3.4)
 	explosive_detonated.emit(discovered_m8_pos, 1200.0, 3.0)
 	_push_audio_event({
-		"type": "tnt960_tinnitus",
+		"type": "explosion_960kg_tnt",
 		"intensity": 0.95,
+		"pos": _vec3_arr(discovered_m8_pos),
+		"occ": 0.0,
+		"indoor_factor": snappedf(indoor_factor, 0.02),
 		"tinnitus_safe": bool(comfort["tinnitus_safe"]),
 	})
-	# Disable any surviving nearby French infantry caught in M8 blast & visibly disable M8 wreck
 	for c in combatants:
 		if bool(c["is_enemy"]) and bool(c["alive"]):
 			if _horiz_dist((c["pivot"] as Node3D).global_position, discovered_m8_pos) <= 5.5:
-				_kill_enemy(c)
+				_apply_enemy_damage(String(c["id"]), int(c.get("agent_id", 0)), 300.0, 1, Vector3(0.0, 2.5, -5.0), discovered_m8_pos)
 	if discovered_m8_node != null and is_instance_valid(discovered_m8_node):
 		discovered_m8_node.rotation.z = deg_to_rad(5.5)
 		_set_node_lights_enabled(discovered_m8_node, false)
-	print("[P54-MISSION] Hanoi 1946: M8 Greyhound disabled by Bom Ba Cang!")
 	_trigger_victory()
 	return true
 
@@ -2523,17 +3628,17 @@ func _update_objective_and_prompt() -> void:
 	if mission_state == "briefing":
 		objective_text = "SẴN SÀNG XUẤT KÍCH — Nhấn [Enter] hoặc Bắn để bắt đầu nhiệm vụ"
 		obj_dist = 0.0
-		interact_prompt = "[Enter] / Click Bắn — Bắt Đầu Nhiệm Vụ"
+		interact_prompt = ""
 		return
 	if mission_state == "victory":
 		objective_text = "HOÀN THÀNH: " + victory_title
 		obj_dist = 0.0
-		interact_prompt = "[Enter] Chơi Lại Màn Này"
+		interact_prompt = ""
 		return
 	if mission_state == "defeat":
 		objective_text = "TRẬN ĐỊA THẤT THỦ — Nhấn [Enter] để tái triển khai"
 		obj_dist = 0.0
-		interact_prompt = "[Enter] Tái Triển Khai Ngay"
+		interact_prompt = ""
 		return
 
 	interact_prompt = ""
@@ -2550,25 +3655,18 @@ func _update_objective_and_prompt() -> void:
 			objective_text = "Mục tiêu 2: Đổi [4] Bom Ba Càng & áp sát đánh xe thiết giáp M8 (<=3.5m)"
 			obj_dist = m8_surf_d
 			if m8_surf_d <= 3.5:
-				if active_weapon_id == "WPN_BomBaCang":
-					interact_prompt = "[F] / Chuột Trái — Ôm Bom Ba Càng Đánh Xe M8!"
-				else:
-					interact_prompt = "Bấm [4] Trang Bị Bom Ba Càng!"
+				interact_prompt = "[F] Ôm Bom Ba Càng Đánh Xe M8!" if active_weapon_id == "WPN_BomBaCang" else "Bấm [4] Trang Bị Bom Ba Càng!"
 	elif active_world_key == "hill_a1_trench":
 		var shelter_d := _horiz_dist(ppos, discovered_tnt_shelter_pos)
 		if alive_n > 0:
-			objective_text = "Mục tiêu 1: Tiến dọc chiến hào diệt lính gác Pháp (%d/%d)" % [cleared_n, total_n]
+			objective_text = "Mục tiêu 1: Tiến dọc chiến hào diệt chốt Pháp (%d/%d)" % [cleared_n, total_n]
 			var ne := _find_nearest_live_enemy(ppos)
 			obj_dist = _horiz_dist(ppos, (ne["pivot"] as Node3D).global_position) if not ne.is_empty() else shelter_d
 		else:
 			objective_text = "Mục tiêu 2: Bò thấp [Z] trong hố trú ẩn & bấm [B] kích nổ 960kg TNT!"
 			obj_dist = shelter_d
-			if stance == 2:
-				interact_prompt = "[B] KÍCH NỔ KHỐI BỘC PHÁ 960KG TNT!"
-			else:
-				interact_prompt = "Nhấn [Z] Bò Sát Đất Trú Ẩn Trước Khi Bấm [B]!"
+			interact_prompt = "[B] Kích nổ 960kg TNT!" if stance == 2 else "[Z] Bò sát đất trước khi bấm [B]!"
 	else:
-		# hill_a1_bunker
 		var flag_d := _horiz_dist(ppos, discovered_flag_pos)
 		if alive_n > 0:
 			objective_text = "Mục tiêu 1: Vượt cửa hầm ra bình minh & hạ địch chốt đỉnh (%d/%d)" % [cleared_n, total_n]
@@ -2582,7 +3680,6 @@ func _update_objective_and_prompt() -> void:
 
 
 func _trigger_tnt960_feedback() -> void:
-	# Strict Era-Lock safety guard: never fires in 1946 Hanoi
 	if active_world_key == "hanoi_1946":
 		return
 	tnt_detonated = true
@@ -2590,52 +3687,28 @@ func _trigger_tnt960_feedback() -> void:
 	comfort["mud_splash"] = 0.92
 	var blast_origin := player_rig.global_position + (-bodycam_camera.global_basis.z * 8.5)
 	_spawn_blast_flash(blast_origin + Vector3(0.0, 2.2, 0.0), Color(1.0, 0.56, 0.14, 1.0), 60.0, 38.0, 1.45)
+	_spawn_impact_spall(blast_origin + Vector3(0.0, 1.2, 0.0), Vector3.UP, "blast", 4.0)
 	explosive_detonated.emit(blast_origin, 1800.0, 960.0)
 	_push_audio_event({
-		"type": "tnt960_tinnitus",
+		"type": "explosion_960kg_tnt",
 		"intensity": 1.0,
+		"pos": _vec3_arr(blast_origin),
+		"occ": 0.0,
+		"indoor_factor": snappedf(indoor_factor, 0.02),
 		"tinnitus_safe": bool(comfort["tinnitus_safe"]),
 	})
-	_send_ipc_json({"cmd": "tnt960", "stance": stance})
+	_send_ipc_json({"cmd": "tnt960", "stance": stance, "pos_m": _vec3_arr(blast_origin)})
 
-	# Objective completion on hill_a1_trench: clear forward guards + drop Prone [Z] + [B] TNT!
 	if active_world_key == "hill_a1_trench" and mission_state == "active":
 		var ec := _count_enemies()
 		if int(ec["alive"]) == 0:
 			if stance == 2:
 				_trigger_victory()
 			else:
-				# Standing during 960kg shockwave hurts — warn player to drop prone [Z]!
 				active_speaker = "CHIẾN SĨ TIÊN PHONG A1"
 				active_callout_text = "Sóng xung kích quá mạnh! Bò sát đất [Z] trong hố trú ẩn rồi bấm [B]!"
-				_push_audio_event({"type": "callout_vi", "speaker": active_speaker, "text": active_callout_text})
 				if not ipc_connected:
 					_apply_player_damage(28.0, "tnt960_standing")
-
-
-func _update_asymmetric_auto_exposure() -> void:
-	if world_env == null or world_env.camera_attributes == null:
-		return
-	# Detect overhead ceiling via short upward ray to classify dark bunker vs bright sky
-	var space := get_world_3d().direct_space_state
-	var up_q := PhysicsRayQueryParameters3D.create(
-		harness_pivot.global_position,
-		harness_pivot.global_position + Vector3.UP * 5.0
-	)
-	up_q.exclude = [player_rig.get_rid()]
-	current_indoor_flag = not space.intersect_ray(up_q).is_empty()
-
-	var target_ev := -1.8 if current_indoor_flag else (4.6 if active_world_key == "hill_a1_bunker" else -0.4)
-	var adapt_rate := AUTO_EXPOSURE_SPEED_DOWN if current_indoor_flag else AUTO_EXPOSURE_SPEED_UP
-	current_ev100_est = lerpf(current_ev100_est, target_ev, clampf(0.0166 * adapt_rate, 0.0, 1.0))
-
-	if current_indoor_flag != prev_indoor_flag:
-		# Breaching dark -> bright uses SpeedUp=1.8 (brief realistic 0.5s white-out glare)
-		# Stepping bright -> dark uses SpeedDown=0.9 (tense brief dark blindness)
-		world_env.camera_attributes.auto_exposure_speed = (
-			AUTO_EXPOSURE_SPEED_DOWN if current_indoor_flag else AUTO_EXPOSURE_SPEED_UP
-		)
-		prev_indoor_flag = current_indoor_flag
 
 
 func _decay_transient_fx(dt: float) -> void:
@@ -2646,7 +3719,6 @@ func _decay_transient_fx(dt: float) -> void:
 	comfort["impact_pulse"] = maxf(0.0, float(comfort["impact_pulse"]) - dt * 3.2)
 	comfort["mud_splash"] = maxf(0.0, float(comfort["mud_splash"]) - dt * 0.08)
 	damage_flash = maxf(0.0, damage_flash - dt * 2.2)
-	hit_marker_timer = maxf(0.0, hit_marker_timer - dt)
 
 
 func _sync_optics_shader_uniforms() -> void:
@@ -2655,6 +3727,12 @@ func _sync_optics_shader_uniforms() -> void:
 	var mat := post_rect.material as ShaderMaterial
 	if mat == null:
 		return
+	var omode := 0.0
+	var om_str := String(comfort.get("camera_overlay_mode", "Raw1954"))
+	if om_str == "Archival16mm":
+		omode = 1.0
+	elif om_str == "ModernBodycam":
+		omode = 2.0
 	mat.set_shader_parameter("distortion_strength", float(comfort["distortion_strength"]))
 	mat.set_shader_parameter("ca_scale", float(comfort["ca_scale"]))
 	mat.set_shader_parameter("grain_amount", minf(float(comfort["grain_amount"]), 0.03))
@@ -2666,21 +3744,42 @@ func _sync_optics_shader_uniforms() -> void:
 	mat.set_shader_parameter("camera_stability", float(comfort["camera_stability"]))
 	mat.set_shader_parameter("sprint_velocity", float(comfort["sprint_velocity"]))
 	mat.set_shader_parameter("heartbeat_pulse", float(comfort["heartbeat_pulse"]))
+	mat.set_shader_parameter("overlay_mode", omode)
 
 
 func _collect_vulkan_metrics() -> Dictionary:
 	var vp_size := get_viewport().get_visible_rect().size
+	var scale_3d := float(get_viewport().scaling_3d_scale)
+	var render_w := int(round(vp_size.x * scale_3d))
+	var render_h := int(round(vp_size.y * scale_3d))
+	var fps_now := float(Performance.get_monitor(Performance.TIME_FPS))
+
+	# Compute real 1% low FPS from rolling frame_dt_ring (99th percentile frame time)
+	var sorted_dt := Array(frame_dt_ring)
+	sorted_dt.sort()
+	var p99_dt := float(sorted_dt[clampi(int(floor(sorted_dt.size() * 0.99)), 0, sorted_dt.size() - 1)])
+	var fps_1pct_low := clampf(1.0 / maxf(p99_dt, 0.001), 1.0, 240.0)
+
+	var vram_mb := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / (1024.0 * 1024.0)
+	peak_vram_mb = maxf(peak_vram_mb, vram_mb)
+
 	return {
 		"adapter_name": RenderingServer.get_video_adapter_name(),
 		"adapter_vendor": RenderingServer.get_video_adapter_vendor(),
-		"fps": snappedf(Performance.get_monitor(Performance.TIME_FPS), 0.1),
+		"backend": "godot44_forward_plus_vulkan",
+		"fps": snappedf(fps_now, 0.1),
+		"fps_1pct_low": snappedf(fps_1pct_low, 0.1),
 		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
-		"vram_used_mb": snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / (1024.0 * 1024.0), 1.0),
-		"resolution": "%dx%d" % [int(vp_size.x), int(vp_size.y)],
+		"vram_used_mb": snappedf(vram_mb, 1.0),
+		"peak_vram_gb": snappedf(peak_vram_mb / 1024.0, 0.001),
+		"render_width": render_w,
+		"render_height": render_h,
+		"resolution": "%dx%d" % [render_w, render_h],
 		"world_key": active_world_key,
 		"glb_path": active_glb_path,
 		"hdri_path": active_hdri_path,
+		"lightmap_path": active_lightmap_path,
 	}
 
 
@@ -2689,7 +3788,7 @@ func _collect_vulkan_metrics() -> Dictionary:
 # ============================================================================
 func _run_capture_shots_pipeline() -> void:
 	DirAccess.make_dir_recursive_absolute(capture_shots_dir)
-	var shots_order: Array[String] = ["hanoi_1946", "hill_a1_trench", "hill_a1_bunker"]
+	var shots_order: Array[String] = ["hill_a1_bunker", "hill_a1_trench", "hanoi_1946"]
 	var captured_entries: Array[Dictionary] = []
 
 	for key in shots_order:
@@ -2697,13 +3796,12 @@ func _run_capture_shots_pipeline() -> void:
 		var loaded := load_world(key, true)
 		_equip_weapon_mesh(String(cfg["default_weapon"]))
 
-		# Apply clean deterministic Bodycam framing for independent visual evaluation
 		harness_pivot.position = Vector3(HARNESS_STAND_RIGHT_M, HARNESS_STAND_HEIGHT_M, 0.0)
 		harness_pivot.rotation = Vector3(0.0, player_yaw_rad, 0.0)
 		bodycam_camera.rotation = Vector3(player_pitch_rad, 0.0, 0.0)
 		_sync_optics_shader_uniforms()
 
-		# Settle 24 real Forward+ Vulkan frames so SDFGI, FSR 2.2, VolumetricFog & Auto-Exposure converge!
+		# Settle 24 real Forward+ Vulkan frames so TAA, SSAO, VolumetricFog & Auto-Exposure converge
 		for _frame in range(24):
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -2717,12 +3815,14 @@ func _run_capture_shots_pipeline() -> void:
 		metrics["output_png"] = out_file
 		metrics["save_ok"] = (save_err == OK)
 		captured_entries.append(metrics)
-		print("[P54-CAPTURE] Saved %s | loaded=%s | draw_calls=%d | vram=%.1fMB | gpu=%s" % [
-			out_file, str(loaded), int(metrics["draw_calls"]), float(metrics["vram_used_mb"]), String(metrics["adapter_name"])
+		print("[P54-CAPTURE] Saved %s | %dx%d | dc=%d | vram=%.1fMB | gpu=%s" % [
+			out_file, int(metrics["render_width"]), int(metrics["render_height"]),
+			int(metrics["draw_calls"]), float(metrics["vram_used_mb"]), String(metrics["adapter_name"])
 		])
 
 	var telemetry := {
 		"render_backend": "godot44_forward_plus_vulkan",
+		"backend": "godot44_forward_plus_vulkan",
 		"adapter_name": RenderingServer.get_video_adapter_name(),
 		"adapter_vendor": RenderingServer.get_video_adapter_vendor(),
 		"assets_dir": assets_dir,

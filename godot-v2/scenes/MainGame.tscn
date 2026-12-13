@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/MainGame.gd" id="1_main"]
 [ext_resource type="Shader" path="res://shaders/bodycam_1954_raw_lens.gdshader" id="2_lens"]
@@ -15,7 +15,7 @@ radiance_size = 3
 background_mode = 2
 sky = SubResource("Sky_1")
 ambient_light_source = 3
-ambient_light_sky_contribution = 0.85
+ambient_light_sky_contribution = 0.72
 reflected_light_source = 2
 tonemap_mode = 4
 tonemap_exposure = 1.0
@@ -26,20 +26,14 @@ ssr_fade_in = 0.15
 ssr_fade_out = 1.8
 ssr_depth_tolerance = 0.25
 ssao_enabled = true
-ssao_radius = 1.25
-ssao_intensity = 2.1
-ssao_power = 1.6
-ssao_detail = 0.6
+ssao_radius = 1.15
+ssao_intensity = 2.35
+ssao_power = 1.65
+ssao_detail = 0.75
 ssil_enabled = true
-ssil_radius = 4.5
-ssil_intensity = 1.15
-sdfgi_enabled = true
-sdfgi_use_occlusion = true
-sdfgi_read_sky_light = true
-sdfgi_bounce_feedback = 0.65
-sdfgi_cascades = 4
-sdfgi_min_cell_size = 0.2
-sdfgi_y_scale = 1
+ssil_radius = 4.0
+ssil_intensity = 1.05
+sdfgi_enabled = false
 glow_enabled = true
 glow_normalized = true
 glow_intensity = 0.42
@@ -53,11 +47,11 @@ volumetric_fog_density = 0.022
 volumetric_fog_albedo = Color(0.68, 0.72, 0.76, 1)
 volumetric_fog_emission = Color(0, 0, 0, 1)
 volumetric_fog_emission_energy = 0.0
-volumetric_fog_gi_inject = 1.25
+volumetric_fog_gi_inject = 1.1
 volumetric_fog_anisotropy = 0.68
-volumetric_fog_length = 72.0
+volumetric_fog_length = 64.0
 volumetric_fog_detail_spread = 2.0
-volumetric_fog_ambient_inject = 0.25
+volumetric_fog_ambient_inject = 0.22
 volumetric_fog_temporal_reprojection_enabled = true
 volumetric_fog_temporal_reprojection_amount = 0.88
 
@@ -68,10 +62,10 @@ auto_exposure_enabled = true
 auto_exposure_scale = 0.4
 auto_exposure_speed = 1.2
 frustum_focus_distance = 5.5
-frustum_focal_length = 16.0
-frustum_near = 0.05
+frustum_focal_length = 14.0
+frustum_near = 0.04
 frustum_far = 350.0
-exposure_aperture = 2.2
+exposure_aperture = 8.0
 exposure_shutter_speed = 0.0166667
 auto_exposure_min_exposure_value = -2.0
 auto_exposure_max_exposure_value = 5.5
@@ -79,6 +73,12 @@ auto_exposure_max_exposure_value = 5.5
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.34
 height = 1.8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_WallCast"]
+radius = 0.09
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_LeanCast"]
+radius = 0.18
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_1"]
 shader = ExtResource("2_lens")
@@ -98,6 +98,94 @@ shader_parameter/condensation_amount = 0.24
 shader_parameter/overlay_mode = 0.0
 shader_parameter/time_sec = -1.0
 
+[sub_resource type="NavigationMesh" id="NavigationMesh_1"]
+agent_height = 1.8
+agent_radius = 0.34
+agent_max_climb = 0.46
+agent_max_slope = 28.0
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Rain"]
+emission_shape = 3
+emission_box_extents = Vector3(11, 0.5, 11)
+direction = Vector3(0.14, -1, 0.08)
+spread = 4.0
+initial_velocity_min = 12.0
+initial_velocity_max = 16.0
+gravity = Vector3(0, -14, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Rain"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.76, 0.82, 0.88, 0.32)
+billboard_mode = 2
+
+[sub_resource type="QuadMesh" id="QuadMesh_Rain"]
+material = SubResource("StandardMaterial3D_Rain")
+size = Vector2(0.012, 0.32)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Cordite"]
+direction = Vector3(0, 0.15, -1)
+spread = 24.0
+initial_velocity_min = 1.2
+initial_velocity_max = 3.2
+gravity = Vector3(0, 0.65, 0)
+damping_min = 2.4
+damping_max = 4.0
+scale_min = 0.18
+scale_max = 0.55
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Cordite"]
+transparency = 1
+shading_mode = 1
+albedo_color = Color(0.72, 0.70, 0.66, 0.34)
+roughness = 0.95
+billboard_mode = 3
+
+[sub_resource type="QuadMesh" id="QuadMesh_Cordite"]
+material = SubResource("StandardMaterial3D_Cordite")
+size = Vector2(0.24, 0.24)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Brass"]
+direction = Vector3(0.85, 0.55, 0.15)
+spread = 14.0
+initial_velocity_min = 2.2
+initial_velocity_max = 3.4
+angular_velocity_min = -360.0
+angular_velocity_max = 360.0
+gravity = Vector3(0, -9.8, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Brass"]
+albedo_color = Color(0.78, 0.62, 0.24, 1)
+metallic = 0.92
+roughness = 0.28
+billboard_mode = 3
+
+[sub_resource type="QuadMesh" id="QuadMesh_Brass"]
+material = SubResource("StandardMaterial3D_Brass")
+size = Vector2(0.014, 0.052)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_Spall"]
+direction = Vector3(0, 0.4, 1)
+spread = 48.0
+initial_velocity_min = 2.5
+initial_velocity_max = 7.5
+gravity = Vector3(0, -9.8, 0)
+damping_min = 0.8
+damping_max = 2.0
+scale_min = 0.06
+scale_max = 0.22
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Spall"]
+transparency = 1
+shading_mode = 1
+albedo_color = Color(0.46, 0.36, 0.28, 0.82)
+roughness = 0.92
+billboard_mode = 3
+
+[sub_resource type="QuadMesh" id="QuadMesh_Spall"]
+material = SubResource("StandardMaterial3D_Spall")
+size = Vector2(0.12, 0.12)
+
 [node name="MainGame" type="Node3D"]
 script = ExtResource("1_main")
 
@@ -110,12 +198,56 @@ transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0
 light_color = Color(0.84, 0.9, 0.98, 1)
 light_energy = 2.4
 shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 1.4
 directional_shadow_mode = 2
-directional_shadow_max_distance = 120.0
+directional_shadow_split_1 = 0.08
+directional_shadow_split_2 = 0.22
+directional_shadow_split_3 = 0.5
+directional_shadow_max_distance = 50.0
+
+[node name="LightmapGI" type="LightmapGI" parent="."]
+quality = 2
+bounces = 3
+directional = true
+use_texture_for_bounces = true
+
+[node name="BunkerInteriorReflectionProbe" type="ReflectionProbe" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 2.2)
+size = Vector3(12, 4.5, 10)
+blend_distance = 1.2
+box_projection = true
+interior = true
+enable_shadows = true
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_1")
 
 [node name="WorldRoot" type="Node3D" parent="."]
 
 [node name="DynamicPropsRoot" type="Node3D" parent="."]
+
+[node name="VFXRoot" type="Node3D" parent="."]
+
+[node name="RainCurtainParticles" type="GPUParticles3D" parent="VFXRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.5, 0)
+emitting = false
+amount = 640
+lifetime = 0.75
+visibility_aabb = AABB(-14, -10, -14, 28, 12, 28)
+process_material = SubResource("ParticleProcessMaterial_Rain")
+draw_pass_1 = SubResource("QuadMesh_Rain")
+
+[node name="ImpactSpallParticles" type="GPUParticles3D" parent="VFXRoot"]
+emitting = false
+amount = 24
+lifetime = 0.45
+one_shot = true
+explosiveness = 0.92
+process_material = SubResource("ParticleProcessMaterial_Spall")
+draw_pass_1 = SubResource("QuadMesh_Spall")
+
+[node name="DecalPool" type="Node3D" parent="."]
 
 [node name="PlayerRig" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
@@ -127,9 +259,19 @@ shape = SubResource("CapsuleShape3D_1")
 [node name="HarnessPivot" type="Node3D" parent="PlayerRig"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 1.42, 0)
 
+[node name="WallObstructionCast" type="ShapeCast3D" parent="PlayerRig/HarnessPivot"]
+enabled = true
+shape = SubResource("SphereShape3D_WallCast")
+target_position = Vector3(0, 0, -0.75)
+
+[node name="LeanSweepCast" type="ShapeCast3D" parent="PlayerRig/HarnessPivot"]
+enabled = true
+shape = SubResource("SphereShape3D_LeanCast")
+target_position = Vector3(0.32, 0, 0)
+
 [node name="BodycamCamera" type="Camera3D" parent="PlayerRig/HarnessPivot"]
 current = true
-fov = 96.0
+fov = 95.0
 near = 0.04
 far = 350.0
 
@@ -146,6 +288,25 @@ light_energy = 8.0
 shadow_enabled = false
 omni_range = 8.5
 omni_attenuation = 1.6
+
+[node name="MuzzleCorditeSmoke" type="GPUParticles3D" parent="PlayerRig/HarnessPivot/BodycamCamera/WeaponMount/MuzzleSocket"]
+emitting = false
+amount = 14
+lifetime = 0.65
+one_shot = true
+explosiveness = 0.85
+process_material = SubResource("ParticleProcessMaterial_Cordite")
+draw_pass_1 = SubResource("QuadMesh_Cordite")
+
+[node name="BrassCasingEjector" type="GPUParticles3D" parent="PlayerRig/HarnessPivot/BodycamCamera/WeaponMount"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.04, 0.04, -0.18)
+emitting = false
+amount = 6
+lifetime = 0.55
+one_shot = true
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_Brass")
+draw_pass_1 = SubResource("QuadMesh_Brass")
 
 [node name="BodycamOpticsLayer" type="CanvasLayer" parent="."]
 layer = 10

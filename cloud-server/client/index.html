@@ -3,326 +3,408 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Project: 54 — 1946–1954 Bodycam Tactical FPS (Cloud GPU Stream · Zero-WebGL)</title>
+<title>Project: 54 — 1946–1954 Bodycam Tactical FPS (V3 WebCodecs · 3D HRTF · Zero-HUD)</title>
 <style>
   :root {
-    --bg: #070809;
-    --panel: rgba(10, 12, 14, 0.76);
-    --border: rgba(255, 255, 255, 0.14);
-    --amber: #e2b857;
-    --danger: #d94c3d;
-    --ok: #78e0a3;
-    --text: #ece9df;
-    --muted: #a9a79d;
+    --bg: #070807;
+    --panel: rgba(12, 14, 12, 0.92);
+    --panel-soft: rgba(16, 18, 15, 0.84);
+    --border: rgba(210, 200, 170, 0.20);
+    --amber: #d8a657;
+    --olive: #5d6b4c;
+    --clay: #b94a38;
+    --ok: #78d89c;
+    --text: #eae5d5;
+    --muted: #9e9988;
+    --font-mono: "Consolas", "Courier New", ui-monospace, monospace;
+    --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
   }
+
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
   html, body {
     width: 100vw; height: 100vh; overflow: hidden;
     background: var(--bg); color: var(--text);
-    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  }
-  #stage { position: fixed; inset: 0; background: #050607; }
-  #video-canvas { width: 100%; height: 100%; object-fit: cover; cursor: crosshair; display: block; }
-
-  /* Subtle diegetic damage border flash (no arcade red splatter!) */
-  #damage-rim {
-    position: fixed; inset: 0; pointer-events: none; z-index: 8;
-    box-shadow: inset 0 0 110px rgba(175, 24, 18, 0);
-    transition: box-shadow 0.08s linear;
+    font-family: var(--font-sans);
   }
 
-  /* Minimal tactical hit confirm micro-tick (subtle, off in F9) */
-  #hit-tick {
-    position: fixed; left: 50%; top: 50%; width: 18px; height: 18px;
-    transform: translate(-50%, -50%); pointer-events: none; z-index: 12;
-    opacity: 0; transition: opacity 0.09s ease-out;
+  /* Pure Full-Bleed Cloud Video Canvas (0% WebGL) */
+  #stage { position: fixed; inset: 0; background: #050605; }
+  #video-canvas {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    transition: filter 0.25s ease-out;
   }
-  #hit-tick::before, #hit-tick::after {
-    content: ""; position: absolute; left: 8px; top: 0; width: 2px; height: 18px;
-    background: rgba(255, 244, 210, 0.9);
-  }
-  #hit-tick::before { transform: rotate(45deg); }
-  #hit-tick::after { transform: rotate(-45deg); }
-  #hit-tick.lethal::before, #hit-tick.lethal::after { background: #ff5844; }
 
-  /* Top Control Bar (Compact single row — zero clipping at 1280px!) */
-  .top-bar {
-    position: fixed; top: 8px; left: 8px; right: 8px; z-index: 20;
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    pointer-events: none;
-  }
-  .bar-group {
-    display: flex; align-items: center; gap: 4px; flex-wrap: nowrap;
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 999px; padding: 3px 7px; pointer-events: auto;
-  }
-  .brand {
-    font-weight: 800; font-size: 11px; letter-spacing: 0.06em;
-    color: #111; background: var(--amber); padding: 3px 8px; border-radius: 999px; white-space: nowrap;
-  }
-  .badge-cloud {
-    font-size: 10px; font-weight: 700; color: var(--ok);
-    border: 1px solid rgba(120,224,163,0.35); background: rgba(14,38,24,0.72);
-    padding: 2px 7px; border-radius: 999px; white-space: nowrap;
-  }
-  button.pill {
-    background: rgba(255,255,255,0.06); color: var(--text);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
-    padding: 3px 8px; font-size: 10.5px; font-weight: 600; cursor: pointer;
-    white-space: nowrap; transition: background 0.14s, border-color 0.14s;
-  }
-  button.pill:hover { background: rgba(255,255,255,0.18); }
-  button.pill.active { background: rgba(226,184,87,0.30); border-color: var(--amber); color: #fff4d1; }
-  button.pill.primary { background: var(--amber); color: #111; border-color: var(--amber); font-weight: 800; }
-  button.pill.danger { background: rgba(217,76,61,0.85); color: #fff; border-color: rgba(255,140,120,0.45); }
+  /* Lock cursor completely hidden during active combat or Pointer Lock */
+  body.combat-active #stage,
+  body.combat-active #video-canvas { cursor: none !important; }
 
-  /* Objective Tracker Pill (top-right under toolbar) */
-  .obj-box {
-    position: fixed; top: 44px; right: 10px; z-index: 16; max-width: 390px;
-    background: rgba(8, 10, 12, 0.78); border-left: 3px solid var(--amber);
-    border-radius: 6px; padding: 6px 11px; pointer-events: none;
+  /* Organic Diegetic Low-Health Periphery Vignette (ZERO arcade red splatter!) */
+  #injury-vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 6;
+    background: radial-gradient(
+      ellipse at center,
+      rgba(0, 0, 0, 0) 50%,
+      rgba(16, 11, 9, 0.48) 84%,
+      rgba(9, 6, 5, 0.88) 100%
+    );
+    opacity: 0;
+    transition: opacity 0.28s ease-out;
   }
-  .obj-title { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--amber); }
-  .obj-desc { font-size: 12px; color: #f4f1e8; margin-top: 2px; line-height: 1.3; }
 
-  /* Center Contextual Interact Prompt ([F] Breach / Plant Flag / [B] TNT) */
+  /* OPTIONAL CameraOverlayMode 1: Archival 16mm Viewfinder Gate (OFF by default) */
+  #overlay-archival-16mm {
+    position: fixed; inset: 24px; pointer-events: none; z-index: 7;
+    display: none; opacity: 0.26;
+  }
+  #overlay-archival-16mm .corner {
+    position: absolute; width: 20px; height: 20px;
+    border-color: var(--text); border-style: solid;
+  }
+  #overlay-archival-16mm .tl { top: 0; left: 0; border-width: 1px 0 0 1px; }
+  #overlay-archival-16mm .tr { top: 0; right: 0; border-width: 1px 1px 0 0; }
+  #overlay-archival-16mm .bl { bottom: 0; left: 0; border-width: 0 0 1px 1px; }
+  #overlay-archival-16mm .br { bottom: 0; right: 0; border-width: 0 1px 1px 0; }
+  #overlay-archival-16mm .etch {
+    position: absolute; top: 6px; left: 10px;
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.14em;
+    color: var(--text);
+  }
+
+  /* OPTIONAL CameraOverlayMode 2: Modern Bodycam Corner Stamp (OFF by default) */
+  #overlay-modern-bodycam {
+    position: fixed; top: 20px; right: 26px; pointer-events: none; z-index: 7;
+    display: none; text-align: right;
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.11em;
+    color: rgba(235, 240, 232, 0.82);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.88);
+    line-height: 1.45;
+  }
+  .rec-dot {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: #d44236; margin-right: 6px; vertical-align: middle;
+    animation: recBlink 1.5s ease-in-out infinite;
+  }
+  @keyframes recBlink { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.22; } }
+
+  /* Minimal Contextual [F] Circle Prompt (ONLY shown when server sends interact_prompt) */
   #interact-prompt {
-    position: fixed; bottom: 118px; left: 50%; transform: translateX(-50%); z-index: 18;
-    background: rgba(14, 16, 18, 0.90); border: 1px solid var(--amber);
-    color: #fff3cb; padding: 7px 16px; border-radius: 8px;
-    font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em;
-    display: none; cursor: pointer; white-space: nowrap;
+    position: fixed; bottom: 18%; left: 50%; transform: translateX(-50%); z-index: 12;
+    display: none; align-items: center; gap: 9px;
+    background: rgba(10, 12, 10, 0.62); border: 1px solid rgba(234, 229, 213, 0.30);
+    color: var(--text); padding: 6px 14px 6px 7px; border-radius: 999px;
+    font-size: 12px; font-weight: 500; letter-spacing: 0.03em;
+    backdrop-filter: blur(3px); cursor: pointer;
+  }
+  #interact-prompt .key-ring {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 1.5px solid rgba(216, 166, 87, 0.85);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--amber);
   }
 
-  /* Incoming Enemy Grenade Danger Banner */
-  #grenade-warn {
-    position: fixed; top: 96px; left: 50%; transform: translateX(-50%); z-index: 22;
-    background: rgba(175, 28, 20, 0.90); border: 1px solid #ffb3a7;
-    color: #fff; padding: 6px 15px; border-radius: 999px;
-    font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+  /* Minimal Bleeding Whisper (ONLY shown if bleeding continuously > 4.0s) */
+  #bleed-whisper {
+    position: fixed; bottom: 11%; left: 50%; transform: translateX(-50%); z-index: 11;
     display: none; pointer-events: none;
-    animation: pulseWarn 0.45s ease-in-out infinite alternate;
-  }
-  @keyframes pulseWarn {
-    from { opacity: 0.72; transform: translateX(-50%) scale(0.98); }
-    to   { opacity: 1.00; transform: translateX(-50%) scale(1.03); }
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em;
+    color: rgba(232, 205, 190, 0.78); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+    padding: 3px 10px; border-radius: 4px; background: rgba(12, 9, 8, 0.42);
   }
 
-  /* Compact Weapon Slot Strip (bottom-right, right above diegetic status) */
-  .weapon-slots {
-    position: fixed; bottom: 36px; right: 10px; z-index: 16;
-    display: flex; gap: 4px; pointer-events: auto;
+  /* Optional Directional Subtitles (Strictly OFF by default; max 2 lines bottom-safe) */
+  #subtitle-stage {
+    position: fixed; bottom: 5%; left: 50%; transform: translateX(-50%); z-index: 12;
+    display: none; flex-direction: column; align-items: center; gap: 4px;
+    pointer-events: none; max-width: min(620px, 84vw);
   }
-  .wslot {
-    background: rgba(10, 12, 14, 0.74); border: 1px solid rgba(255,255,255,0.14);
-    color: #c8c5ba; border-radius: 6px; padding: 2px 7px;
-    font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  .sub-line {
+    background: rgba(8, 10, 9, 0.76); border-left: 2px solid var(--amber);
+    padding: 5px 12px; border-radius: 4px; font-size: 12.5px; line-height: 1.35;
+    color: #f4f0e4; text-align: center; backdrop-filter: blur(2px);
   }
-  .wslot:hover { background: rgba(255,255,255,0.15); }
-  .wslot.active { background: rgba(226,184,87,0.32); border-color: var(--amber); color: #fff4d1; }
+  .sub-line.fr { border-left-color: #9bb5d6; }
+  .sub-meta {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+    color: var(--amber); margin-right: 6px; letter-spacing: 0.05em;
+  }
+  .sub-line.fr .sub-meta { color: #a7c5ea; }
+  .sub-en { display: block; font-size: 11px; color: #cbc5b4; margin-top: 2px; }
 
-  /* Bottom Callout Subtitle (strictly above bottom status/telemetry bars!) */
-  .callout-box {
-    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 15;
-    background: rgba(8, 10, 11, 0.80); border: 1px solid rgba(226,184,87,0.35);
-    border-radius: 8px; padding: 5px 14px; text-align: center; max-width: min(560px, 76vw);
-    pointer-events: none;
-  }
-  .callout-speaker { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--amber); }
-  .callout-text { font-size: 12px; font-weight: 500; margin-top: 1px; color: #f6f4ec; }
-
-  .telemetry-bar {
-    position: fixed; bottom: 8px; left: 10px; z-index: 15;
-    background: rgba(8,10,12,0.74); border: 1px solid var(--border);
-    border-radius: 7px; padding: 4px 8px; font-family: Consolas, monospace;
-    font-size: 10px; color: #c7c9c2; pointer-events: none; white-space: nowrap;
-  }
-  .diegetic-status {
-    position: fixed; bottom: 8px; right: 10px; z-index: 15;
-    background: rgba(8,10,12,0.74); border: 1px solid var(--border);
-    border-radius: 7px; padding: 4px 9px; font-size: 10.5px; color: #e8e6dd;
-    pointer-events: none; white-space: nowrap;
-  }
-  .bleed-warn { color: #ff7f6e; font-weight: 800; }
-  .action-tag { color: var(--amber); font-weight: 800; }
-
-  /* Responsive layout for Google Colab sandboxed iframes (860px - 1240px) — ZERO HUD overlap! */
-  @media (max-width: 1240px) {
-    .top-bar { flex-wrap: wrap; gap: 4px; }
-    .badge-cloud { display: none; }
-    button.pill { padding: 2px 6px; font-size: 10px; }
-    .telemetry-bar { font-size: 9.5px; max-width: 44vw; overflow: hidden; text-overflow: ellipsis; }
-    .diegetic-status { font-size: 10px; max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
-    .callout-box { bottom: 68px; max-width: 72vw; }
-  }
-  @media (max-width: 960px) {
-    .telemetry-bar { bottom: 34px; left: 8px; font-size: 9px; max-width: 90vw; }
-    .weapon-slots { bottom: 34px; right: 8px; }
-    .callout-box { bottom: 66px; }
+  /* Optional Dev Telemetry Pill (OFF by default — toggle inside [ESC] Drawer) */
+  #dev-telemetry-pill {
+    position: fixed; bottom: 10px; left: 10px; z-index: 14; display: none;
+    background: rgba(8, 10, 9, 0.78); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 9px; font-family: var(--font-mono);
+    font-size: 10.5px; color: #c9c7bc; pointer-events: none; white-space: nowrap;
   }
 
-  /* Settings Comfort Drawer */
-  .comfort-panel {
-    position: fixed; top: 44px; right: 10px; z-index: 30; width: 278px;
-    background: rgba(11,13,16,0.94); border: 1px solid var(--border);
-    border-radius: 10px; padding: 12px; display: none;
+  /* [ESC] Tactical Pause & Comfort Drawer (Right-Docked for Live Viewport Preview) */
+  #esc-backdrop {
+    position: fixed; inset: 0; z-index: 30; display: none;
+    background: linear-gradient(90deg, rgba(6, 7, 6, 0.14) 0%, rgba(6, 7, 6, 0.62) 60%, rgba(6, 7, 6, 0.84) 100%);
   }
-  .comfort-panel.open { display: block; }
-  .comfort-panel h4 { font-size: 12px; color: var(--amber); margin-bottom: 8px; }
-  .slider-row { margin-bottom: 7px; font-size: 11px; }
-  .slider-row label { display: flex; justify-content: space-between; margin-bottom: 2px; color: var(--muted); }
-  .slider-row input { width: 100%; accent-color: var(--amber); }
+  #esc-backdrop.open { display: block; }
 
-  /* Cinematic Start / Victory / Defeated Overlay Modal */
+  #esc-drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 32;
+    width: min(420px, 94vw); overflow-y: auto;
+    background: var(--panel); border-left: 1px solid var(--border);
+    padding: 18px 20px 26px; display: none; flex-direction: column; gap: 14px;
+    box-shadow: -20px 0 60px rgba(0, 0, 0, 0.75);
+  }
+  #esc-drawer.open { display: flex; }
+
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  .drawer-kicker { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; color: var(--amber); }
+  .drawer-title { font-size: 16px; font-weight: 700; color: var(--text); margin-top: 2px; }
+
+  .sec-box {
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 8px; padding: 11px 12px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .sec-title {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+    letter-spacing: 0.10em; color: var(--amber); text-transform: uppercase;
+  }
+
+  .ctrl-row { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+  .ctrl-row .ctrl-lbl { display: flex; justify-content: space-between; align-items: center; color: #d6d1c2; }
+  .ctrl-row .ctrl-val { font-family: var(--font-mono); font-size: 11px; color: var(--amber); }
+  .ctrl-row input[type="range"] { width: 100%; accent-color: var(--amber); cursor: pointer; }
+
+  .preset-strip { display: flex; gap: 6px; margin-top: 2px; }
+  .btn {
+    background: rgba(255, 255, 255, 0.06); color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px;
+    padding: 6px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    transition: background 0.14s, border-color 0.14s;
+  }
+  .btn:hover { background: rgba(216, 166, 87, 0.16); border-color: rgba(216, 166, 87, 0.55); }
+  .btn.active { background: rgba(216, 166, 87, 0.28); border-color: var(--amber); color: #fff4d4; }
+  .btn.primary { background: var(--amber); color: #121210; border-color: var(--amber); font-weight: 800; }
+  .btn.primary:hover { background: #e5b76b; }
+  .btn.danger { background: rgba(185, 74, 56, 0.85); color: #fff; border-color: rgba(255, 160, 140, 0.4); }
+  .btn.sm { padding: 4px 8px; font-size: 10.5px; }
+
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11.5px; color: #d6d1c2;
+  }
+  .toggle-row select {
+    background: #141714; color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 4px 8px; font-size: 11.5px; cursor: pointer;
+  }
+  .toggle-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--amber); cursor: pointer; }
+
+  .theater-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .status-mini {
+    font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+    line-height: 1.45; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px;
+  }
+  .status-mini .ok { color: var(--ok); }
+
+  /* Start / Victory / Defeat Fullscreen Archival Modal */
   .overlay-modal {
     position: fixed; inset: 0; z-index: 40;
-    background: radial-gradient(circle at center, rgba(10,12,14,0.68), rgba(4,5,6,0.92));
+    background: radial-gradient(circle at center, rgba(10, 12, 10, 0.66), rgba(4, 5, 4, 0.94));
     display: flex; align-items: center; justify-content: center;
   }
   .overlay-modal.hidden { display: none; }
   .modal-card {
-    width: min(640px, 92vw); background: rgba(13, 15, 18, 0.94);
-    border: 1px solid rgba(226,184,87,0.42); border-radius: 14px;
-    padding: 22px 26px; box-shadow: 0 24px 70px rgba(0,0,0,0.75);
+    width: min(650px, 92vw); background: rgba(13, 15, 13, 0.95);
+    border: 1px solid rgba(216, 166, 87, 0.36); border-radius: 12px;
+    padding: 24px 26px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.80);
   }
-  .modal-kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: var(--amber); }
-  .modal-title { font-size: 24px; font-weight: 800; margin-top: 4px; color: #fbf9f2; }
-  .modal-desc { font-size: 13px; color: #cbc8bc; margin-top: 8px; line-height: 1.5; }
-  .modal-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px;
-  }
+  .modal-kicker { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.15em; color: var(--amber); }
+  .modal-title { font-size: 23px; font-weight: 800; margin-top: 4px; color: #f8f5ea; }
+  .modal-desc { font-size: 12.5px; color: #c7c2b2; margin-top: 8px; line-height: 1.55; }
+  .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
   .theater-btn {
-    text-align: left; padding: 12px 14px; border-radius: 10px; cursor: pointer;
-    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.16);
+    text-align: left; padding: 12px 14px; border-radius: 8px; cursor: pointer;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14);
     color: var(--text); transition: border-color 0.15s, background 0.15s;
   }
-  .theater-btn:hover { background: rgba(226,184,87,0.15); border-color: var(--amber); }
-  .theater-btn .t-name { font-size: 13.5px; font-weight: 800; color: #fff4d1; }
-  .theater-btn .t-sub { font-size: 11.5px; color: #b9b7ac; margin-top: 3px; line-height: 1.35; }
+  .theater-btn:hover { background: rgba(216, 166, 87, 0.14); border-color: var(--amber); }
+  .theater-btn .t-name { font-size: 13px; font-weight: 800; color: #fff2cc; }
+  .theater-btn .t-sub { font-size: 11px; color: #b5b1a3; margin-top: 4px; line-height: 1.4; }
   .controls-strip {
-    margin-top: 14px; padding: 9px 12px; border-radius: 8px;
-    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-    font-size: 11px; color: #bbb9af; line-height: 1.5;
+    margin-top: 14px; padding: 10px 12px; border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 11px; color: #b8b4a6; line-height: 1.55;
   }
   .stats-row {
-    display: flex; gap: 14px; margin-top: 14px; font-family: Consolas, monospace; font-size: 12.5px;
-    color: var(--ok);
+    display: flex; gap: 14px; margin-top: 12px;
+    font-family: var(--font-mono); font-size: 12px; color: var(--ok);
   }
-
-  .clean-hud .top-bar,
-  .clean-hud .obj-box,
-  .clean-hud .callout-box,
-  .clean-hud .weapon-slots,
-  .clean-hud .telemetry-bar,
-  .clean-hud .diegetic-status,
-  .clean-hud .comfort-panel,
-  .clean-hud #interact-prompt,
-  .clean-hud #grenade-warn,
-  .clean-hud #hit-tick { display: none !important; }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="video-canvas"></canvas></div>
-<div id="damage-rim"></div>
-<div id="hit-tick"></div>
+<div id="injury-vignette"></div>
 
-<div class="top-bar">
-  <div class="bar-group">
-    <span class="brand">PROJECT: 54</span>
-    <span class="badge-cloud" id="cloud-badge">CLOUD GPU LIVE · 0% WebGL</span>
-    <button class="pill" data-theater="hanoi_1946" data-act="1">1946 · Hà Nội CQB</button>
-    <button class="pill" data-theater="hill_a1" data-act="1">A1 H1 · Hào Đêm</button>
-    <button class="pill" data-theater="hill_a1" data-act="2">H2 · Lô Cốt</button>
-    <button class="pill" data-theater="hill_a1" data-act="3">H3 · 960kg TNT</button>
-    <button class="pill active" data-theater="hill_a1" data-act="4">H4 · Đỉnh A1</button>
-  </div>
-  <div class="bar-group">
-    <button class="pill primary" id="btn-play">▶ Chơi FPS</button>
-    <button class="pill danger" id="btn-tnt">✦ Nổ 960kg [B]</button>
-    <button class="pill" id="btn-clean">F9 · Ẩn UI</button>
-    <button class="pill" id="btn-settings">⚙ Comfort</button>
-  </div>
+<!-- Optional CameraOverlayMode Layers (Raw1954 = BOTH hidden by default!) -->
+<div id="overlay-archival-16mm">
+  <div class="corner tl"></div><div class="corner tr"></div>
+  <div class="corner bl"></div><div class="corner br"></div>
+  <div class="etch" id="archival-stamp">07-05-1954 // A1</div>
+</div>
+<div id="overlay-modern-bodycam">
+  <div><span class="rec-dot"></span>CAM-54 // REC</div>
+  <div id="bodycam-clock">07/05/1954 05:30:00</div>
 </div>
 
-<div class="obj-box" id="obj-box">
-  <div class="obj-title" id="obj-title">MỤC TIÊU CHIẾN DỊCH</div>
-  <div class="obj-desc" id="obj-desc">Đang kết nối máy chủ Cloud GPU C++20...</div>
-</div>
+<!-- Ultra-Minimal Diegetic Combat Prompts (Hidden unless server triggers!) -->
+<button id="interact-prompt" type="button">
+  <span class="key-ring">F</span>
+  <span id="interact-label">Tương tác</span>
+</button>
+<div id="bleed-whisper">[Giữ H] Quấn băng cầm máu</div>
+<div id="subtitle-stage" aria-live="polite"></div>
+<div id="dev-telemetry-pill"></div>
 
-<div id="grenade-warn">⚠ LỰU ĐẠN ĐỊCH GẦN — TRÁNH RA NGAY!</div>
-<button id="interact-prompt"></button>
+<!-- [ESC] Tactical Pause & P0 Comfort / Accessibility Drawer -->
+<div id="esc-backdrop"></div>
+<aside id="esc-drawer" aria-label="Tactical Pause and Comfort Settings">
+  <div class="drawer-head">
+    <div>
+      <div class="drawer-kicker">PROJECT: 54 // V3 TACTICAL PAUSE</div>
+      <div class="drawer-title">Quang Học, Âm Thanh &amp; Hỗ Trợ</div>
+    </div>
+    <button class="btn primary" id="btn-resume" type="button">Tiếp tục [ESC]</button>
+  </div>
 
-<div class="comfort-panel" id="comfort-panel">
-  <h4>Cài Đặt Quang Học & Chống Chóng Mặt</h4>
-  <div class="slider-row">
-    <label><span>Ống Kính Fisheye 16mm</span><span id="val-dist">0.44</span></label>
-    <input type="range" id="sl-dist" min="0" max="1" step="0.02" value="0.44" />
-  </div>
-  <div class="slider-row">
-    <label><span>Chromatic Aberration</span><span id="val-ca">0.62</span></label>
-    <input type="range" id="sl-ca" min="0" max="1" step="0.04" value="0.62" />
-  </div>
-  <div class="slider-row">
-    <label><span>Độ Ổn Định Camera (Comfort)</span><span id="val-stab">1.00</span></label>
-    <input type="range" id="sl-stab" min="0.15" max="1" step="0.05" value="1.00" />
-  </div>
-  <div class="slider-row">
-    <label><span>Hạt Phim 1954 (Grain)</span><span id="val-grain">0.022</span></label>
-    <input type="range" id="sl-grain" min="0" max="0.03" step="0.002" value="0.022" />
-  </div>
-  <div class="slider-row" style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
-    <span style="color:var(--muted);">Lọc Ù Tai An Toàn (Tinnitus Safe)</span>
-    <input type="checkbox" id="chk-tinnitus-safe" style="width:auto;" />
-  </div>
-  <div class="slider-row" style="display:flex;justify-content:space-between;align-items:center;">
-    <span style="color:var(--muted);">Hiện Phụ Đề Chiến Trường (Ẩn khi F9)</span>
-    <input type="checkbox" id="chk-subtitles" checked style="width:auto;" />
-  </div>
-</div>
+  <!-- P0 Accessibility & Optics -->
+  <section class="sec-box">
+    <div class="sec-title">1. Quang Học &amp; Chống Say Chuyển Động (P0)</div>
 
-<div class="callout-box" id="callout-box">
-  <div class="callout-speaker" id="callout-speaker">PROJECT: 54 · CLOUD GPU SERVER</div>
-  <div class="callout-text" id="callout-text">Đang tải luồng hình ảnh Godot 4.4 Forward+ Vulkan từ GPU máy chủ...</div>
-</div>
+    <div class="ctrl-row">
+      <div class="ctrl-lbl"><span>Độ Ổn Định Camera / Shake</span><span class="ctrl-val" id="val-stab">100%</span></div>
+      <input type="range" id="sl-stab" min="15" max="100" step="5" value="100" />
+      <div class="preset-strip">
+        <button class="btn sm" data-stab="15" type="button">15% Comfort</button>
+        <button class="btn sm" data-stab="50" type="button">50% Balanced</button>
+        <button class="btn sm active" data-stab="100" type="button">100% Authentic</button>
+      </div>
+    </div>
 
-<div class="weapon-slots" id="weapon-slots">
-  <button class="wslot active" id="slot1-btn" data-wpn="mosin_m44">[1] Mosin</button>
-  <button class="wslot" id="slot2-btn" data-wpn="ppsh41">[2] PPSh-41</button>
-  <button class="wslot" id="slot3-btn" data-wpn="mat49">[3] MAT-49</button>
-  <button class="wslot" id="slot4-btn" data-wpn="mas36">[4] MAS-36</button>
-</div>
-<div class="telemetry-bar" id="telemetry-bar">Connecting to Native Cloud GPU Server...</div>
-<div class="diegetic-status" id="diegetic-status">Mosin-Nagant M44 · 5/5 · [F9] Zero-HUD</div>
+    <div class="ctrl-row">
+      <div class="ctrl-lbl"><span>Ống Kính Fisheye Distortion</span><span class="ctrl-val" id="val-dist">55%</span></div>
+      <input type="range" id="sl-dist" min="0" max="100" step="5" value="55" />
+    </div>
 
-<!-- 1-Click Start Mission Overlay (Unlocks WebAudio & Chooses Campaign!) -->
+    <div class="ctrl-row">
+      <div class="ctrl-lbl"><span>Góc Nhìn (Field of View — FOV)</span><span class="ctrl-val" id="val-fov">95°</span></div>
+      <input type="range" id="sl-fov" min="75" max="110" step="1" value="95" />
+    </div>
+
+    <div class="toggle-row">
+      <span>Chế Độ Khung Hình (CameraOverlayMode)</span>
+      <select id="sel-overlay">
+        <option value="Raw1954" selected>Raw1954 (Thuần 1954 · Mặc định)</option>
+        <option value="Archival16mm">Archival16mm (Kính ngắm 16mm)</option>
+        <option value="ModernBodycam">ModernBodycam (CAM-54 REC)</option>
+      </select>
+    </div>
+
+    <div class="ctrl-row">
+      <div class="ctrl-lbl"><span>Tách Sắc Biên (Chromatic Aberration)</span><span class="ctrl-val" id="val-ca">60%</span></div>
+      <input type="range" id="sl-ca" min="0" max="100" step="5" value="60" />
+    </div>
+
+    <div class="ctrl-row">
+      <div class="ctrl-lbl"><span>Hạt Phim 1954 (Film Grain)</span><span class="ctrl-val" id="val-grain">0.020</span></div>
+      <input type="range" id="sl-grain" min="0" max="0.03" step="0.002" value="0.020" />
+    </div>
+  </section>
+
+  <!-- P0 Spatial Audio & Hearing Protection -->
+  <section class="sec-box">
+    <div class="sec-title">2. Âm Thanh 3D HRTF &amp; Bảo Vệ Tai (P0)</div>
+
+    <div class="ctrl-row">
+      <div class="ctrl-lbl"><span>Âm Lượng Tổng (Master Volume)</span><span class="ctrl-val" id="val-vol">85%</span></div>
+      <input type="range" id="sl-vol" min="0" max="100" step="5" value="85" />
+    </div>
+
+    <div class="toggle-row">
+      <label for="chk-tinnitus-safe" style="cursor:pointer;">Tinnitus Safe Filter (Tắt 4.2 kHz → 65 Hz trầm)</label>
+      <input type="checkbox" id="chk-tinnitus-safe" />
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button class="btn sm" id="btn-test-tinnitus" type="button">Nghe thử Tinnitus (Test Preview)</button>
+      <button class="btn sm" id="btn-test-hrtf" type="button">Thử 3D HRTF (Trái → Phải)</button>
+    </div>
+
+    <div class="toggle-row">
+      <span>Phụ Đề Định Hướng (Directional Subtitles)</span>
+      <select id="sel-subtitles">
+        <option value="Off" selected>Off (Zero-HUD Mặc định)</option>
+        <option value="VI">VI (Tiếng Việt + [L/R])</option>
+        <option value="EN">EN (English + [L/R])</option>
+        <option value="VI+EN">VI+EN (Song ngữ + [L/R])</option>
+      </select>
+    </div>
+  </section>
+
+  <!-- Campaign / Theater Switcher & Dev Diagnostics -->
+  <section class="sec-box">
+    <div class="sec-title">3. Chuyển Chiến Trường &amp; Chẩn Đoán Stream</div>
+    <div class="theater-grid">
+      <button class="btn sm active" data-theater="hill_a1" data-act="4" type="button">Đồi A1 · Hầm → Bình Minh</button>
+      <button class="btn sm" data-theater="hill_a1" data-act="1" type="button">Đồi A1 · Hào Đêm (H1)</button>
+      <button class="btn sm" data-theater="hill_a1" data-act="2" type="button">Đồi A1 · Lô Cốt (H2)</button>
+      <button class="btn sm" data-theater="hill_a1" data-act="3" type="button">Đồi A1 · 960kg TNT (H3)</button>
+      <button class="btn sm" data-theater="hanoi_1946" data-act="1" type="button">Hà Nội 1946 · Hàng Đào</button>
+      <button class="btn sm" id="btn-reset-mission" type="button">↻ Khởi động lại màn</button>
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button class="btn sm danger" id="btn-tnt-drawer" type="button">✦ Kích nổ 960kg TNT [B]</button>
+    </div>
+
+    <div class="toggle-row" style="margin-top:4px;">
+      <label for="chk-dev-telemetry" style="cursor:pointer;">Hiển thị FPS / Stream Telemetry (Tắt mặc định)</label>
+      <input type="checkbox" id="chk-dev-telemetry" />
+    </div>
+
+    <div class="status-mini" id="drawer-stream-status">
+      Stream: Đang kết nối WebSocket Cloud GPU...
+    </div>
+  </section>
+</aside>
+
+<!-- 1-Click Start Mission Overlay (Unlocks WebAudio & Enters Pure Zero-HUD) -->
 <div class="overlay-modal" id="start-modal">
   <div class="modal-card">
     <div class="modal-kicker">MYTHFORGE INTERACTIVE · KHÁNG CHIẾN CHỐNG PHÁP 1946–1954</div>
-    <div class="modal-title">PROJECT: 54 — BODYCAM TACTICAL FPS</div>
+    <div class="modal-title">PROJECT: 54 — RAW BODYCAM FPS (V3)</div>
     <div class="modal-desc">
-      Chạy 100% trên <b>GPU Máy Chủ Cloud (Godot 4.4 Forward+ Vulkan Photogrammetry + Native C++20)</b> và truyền phát trực tiếp tới trình duyệt của bạn (<code>WebGL: 0%</code>). Chọn chiến trường hoặc nhấn <b>[Enter]</b> để xuất kích:
+      Truyền phát trực tiếp từ <b>GPU Máy Chủ Cloud (Godot 4.4.1 Forward+ Vulkan · <code>h264_nvenc</code> WebCodecs · 0% WebGL)</b> kèm <b>Âm thanh 3D HRTF + Occlusion</b> và chế độ mặc định <b>Zero-HUD 1954 Raw Lens</b>. Chọn chiến trường hoặc nhấn <b>[Enter]</b> để vào trận:
     </div>
     <div class="modal-grid">
-      <button class="theater-btn" id="start-a1-act4">
+      <button class="theater-btn" id="start-a1-act4" type="button">
         <div class="t-name">★ Đồi A1 — Hầm Ngầm → Bình Minh (1954)</div>
-        <div class="t-sub">Vượt cửa hầm gạch vỡ ra bình minh chói lòa, hạ lính gác Pháp & cắm cờ đỏ sao vàng lên đỉnh Đồi A1!</div>
+        <div class="t-sub">Vượt cửa hầm bê tông vỡ ra nắng bình minh chói lòa, giao tranh áp sát &amp; cắm cờ lên đỉnh Đồi A1.</div>
       </button>
-      <button class="theater-btn" id="start-hanoi">
-        <div class="t-name">★ Hà Nội Toàn Quốc Kháng Chiến (19/12/1946)</div>
-        <div class="t-sub">Phố cổ Hàng Đào mưa lạnh: đục tường gạch 14cm [F], dùng Sten Mk II & ôm Bom Ba Càng [4] đánh xe thiết giáp M8!</div>
+      <button class="theater-btn" id="start-a1-full" type="button">
+        <div class="t-name">★ Chiến Dịch Đồi A1 — Hào Đêm Pháo Sáng</div>
+        <div class="t-sub">Bắt đầu từ Hồi 1 chiến hào bùn đỏ dưới pháo sáng dù → Lô cốt → Kích nổ 960kg TNT → Đỉnh A1.</div>
       </button>
-      <button class="theater-btn" id="start-a1-full">
-        <div class="t-name">★ Chiến Dịch Đồi A1 Đủ 4 Hồi (Từ Hào Đêm)</div>
-        <div class="t-sub">Bắt đầu từ Hồi 1 chiến hào bùn đỏ dưới pháo sáng → Lô cốt → Kích nổ 960kg TNT [B] → Cắm cờ Đỉnh A1!</div>
-      </button>
-      <button class="theater-btn" id="start-a1-tnt">
+      <button class="theater-btn" id="start-a1-tnt" type="button">
         <div class="t-name">★ Hồi 3 — Đêm Kích Nổ 960 kg TNT</div>
-        <div class="t-sub">Bò thấp [Z] trú ẩn trong chiến hào & trực tiếp bấm [B] kích nổ khối bộc phá lịch sử rung chuyển Điện Biên Phủ!</div>
+        <div class="t-sub">Bò thấp [Z] trong hố trú ẩn &amp; bấm [B] điểm hỏa khối bộc phá lịch sử rung chuyển Điện Biên Phủ.</div>
+      </button>
+      <button class="theater-btn" id="start-hanoi" type="button">
+        <div class="t-name">★ Hà Nội Toàn Quốc Kháng Chiến (19/12/1946)</div>
+        <div class="t-sub">Phố Hàng Đào mưa lạnh sau giờ cúp điện 20:03: đục tường 14cm [F] &amp; đánh xe thiết giáp M8.</div>
       </button>
     </div>
     <div class="controls-strip">
-      <b>Điều khiển (Hỗ trợ cả Pointer Lock lẫn Google Colab iframe):</b><br/>
-      <b>WASD</b> Di chuyển · <b>Chuột (hoặc kéo chuột / Phím mũi tên / J-K-I-L)</b> Xoay góc nhìn · <b>Chuột Trái / Space</b> Bắn · <b>Chuột Phải</b> Ngắm ADS · <b>1–4</b> Đổi súng (Mosin / PPSh-41 / Sten / Bom Ba Càng) · <b>G</b> Ném lựu đạn · <b>F</b> Tương tác (Đục tường / Cắm cờ) · <b>Q/E</b> Nghiêng · <b>C/Z</b> Ngồi/Bò 360° · <b>R</b> Thay đạn · <b>Giữ H</b> Quấn băng · <b>F9</b> Ẩn UI.
+      <b>Điều khiển Zero-HUD (Hỗ trợ cả Pointer Lock lẫn Google Colab iframe):</b><br/>
+      <b>WASD</b> Di chuyển · <b>Chuột</b> Xoay súng (Free-Aim) · <b>LMB / Space</b> Bắn · <b>RMB</b> Ngắm thước ngắm sắt (ADS) · <b>1–4</b> Đổi súng · <b>Tap R</b> Thay đạn / <b>Hold R</b> Kiểm tra đạn · <b>G</b> Lựu đạn · <b>F</b> Tương tác · <b>Q/E</b> Nghiêng · <b>C/Z</b> Ngồi/Bò · <b>Giữ H</b> Quấn băng · <b>ESC</b> Mở Cài Đặt Quang Học &amp; Comfort.
     </div>
   </div>
 </div>
@@ -331,348 +413,1706 @@
 <div class="overlay-modal hidden" id="end-modal">
   <div class="modal-card">
     <div class="modal-kicker" id="end-kicker">KẾT THÚC NHIỆM VỤ</div>
-    <div class="modal-title" id="end-title">CHIẾN THẮNG!</div>
+    <div class="modal-title" id="end-title">CHIẾN THẮNG</div>
     <div class="modal-desc" id="end-summary"></div>
     <div class="stats-row" id="end-stats"></div>
     <div class="modal-grid" style="margin-top:16px;">
-      <button class="theater-btn" id="btn-replay"><div class="t-name">↻ Chơi Lại Màn Này</div><div class="t-sub">Khởi động lại đầy đủ đạn, băng bó và mục tiêu</div></button>
-      <button class="theater-btn" id="btn-other-theater"><div class="t-name">→ Chuyển Chiến Trường Khác</div><div class="t-sub">Đổi qua lại giữa Hà Nội 1946 và Đồi A1 1954</div></button>
+      <button class="theater-btn" id="btn-replay" type="button"><div class="t-name">↻ Chơi Lại Màn Này</div><div class="t-sub">Triển khai lại đầy đủ đạn, băng cá nhân và mục tiêu</div></button>
+      <button class="theater-btn" id="btn-other-theater" type="button"><div class="t-name">→ Chuyển Chiến Trường Khác</div><div class="t-sub">Chuyển đổi giữa Đồi A1 1954 và Hà Nội 1946</div></button>
     </div>
   </div>
 </div>
 
 <script>
 (() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. DOM References & Persistent P0 Comfort Settings (Zero-HUD Default!)
+  // =========================================================================
   const canvas = document.getElementById('video-canvas');
   const ctx2d = canvas.getContext('2d', { alpha: false, desynchronized: true });
-  const telEl = document.getElementById('telemetry-bar');
-  const badgeEl = document.getElementById('cloud-badge');
-  const spkEl = document.getElementById('callout-speaker');
-  const txtEl = document.getElementById('callout-text');
-  const statEl = document.getElementById('diegetic-status');
-  const objDescEl = document.getElementById('obj-desc');
-  const objTitleEl = document.getElementById('obj-title');
+  const injuryVignette = document.getElementById('injury-vignette');
+  const overlay16mm = document.getElementById('overlay-archival-16mm');
+  const overlayBodycam = document.getElementById('overlay-modern-bodycam');
+  const archivalStamp = document.getElementById('archival-stamp');
+  const bodycamClock = document.getElementById('bodycam-clock');
   const interactEl = document.getElementById('interact-prompt');
-  const grenadeWarnEl = document.getElementById('grenade-warn');
-  const slot1Btn = document.getElementById('slot1-btn');
-  const slot2Btn = document.getElementById('slot2-btn');
-  const slot3Btn = document.getElementById('slot3-btn');
-  const slot4Btn = document.getElementById('slot4-btn');
-  const calloutBox = document.getElementById('callout-box');
-  const chkTinnitusSafe = document.getElementById('chk-tinnitus-safe');
-  const chkSubtitles = document.getElementById('chk-subtitles');
-  const dmgRim = document.getElementById('damage-rim');
-  const hitTick = document.getElementById('hit-tick');
+  const interactLabel = document.getElementById('interact-label');
+  const bleedWhisper = document.getElementById('bleed-whisper');
+  const subtitleStage = document.getElementById('subtitle-stage');
+  const devTelemetryPill = document.getElementById('dev-telemetry-pill');
+  const escBackdrop = document.getElementById('esc-backdrop');
+  const escDrawer = document.getElementById('esc-drawer');
+  const drawerStatus = document.getElementById('drawer-stream-status');
   const startModal = document.getElementById('start-modal');
   const endModal = document.getElementById('end-modal');
 
+  const slStab = document.getElementById('sl-stab');
+  const slDist = document.getElementById('sl-dist');
+  const slFov = document.getElementById('sl-fov');
+  const slCa = document.getElementById('sl-ca');
+  const slGrain = document.getElementById('sl-grain');
+  const slVol = document.getElementById('sl-vol');
+  const chkTinnitusSafe = document.getElementById('chk-tinnitus-safe');
+  const chkDevTelemetry = document.getElementById('chk-dev-telemetry');
+  const selSubtitles = document.getElementById('sel-subtitles');
+  const selOverlay = document.getElementById('sel-overlay');
+
   const qs = new URLSearchParams(window.location.search);
-  if (qs.get('clean') === '1') {
-    document.body.classList.add('clean-hud');
+  const isCleanCapture = qs.get('clean') === '1';
+
+  const STORAGE_KEY = 'p54_v3_comfort_v1';
+  const settings = {
+    cameraStabilityPct: 100,
+    fisheyePct: 55,
+    fovDeg: 95,
+    caPct: 60,
+    grain: 0.020,
+    masterVolumePct: 85,
+    tinnitusSafe: false,
+    subtitleMode: 'Off',        // 'Off' | 'VI' | 'EN' | 'VI+EN' (Strictly Off by default!)
+    cameraOverlayMode: 'Raw1954', // 'Raw1954' | 'Archival16mm' | 'ModernBodycam'
+    showDevTelemetry: false,    // Strictly Off by default!
+    zeroHudClean: true,         // True Default Zero-HUD!
+  };
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    if (saved && typeof saved === 'object') {
+      if (Number.isFinite(saved.cameraStabilityPct)) settings.cameraStabilityPct = Math.max(15, Math.min(100, saved.cameraStabilityPct));
+      if (Number.isFinite(saved.fisheyePct)) settings.fisheyePct = Math.max(0, Math.min(100, saved.fisheyePct));
+      if (Number.isFinite(saved.fovDeg)) settings.fovDeg = Math.max(75, Math.min(110, saved.fovDeg));
+      if (Number.isFinite(saved.caPct)) settings.caPct = Math.max(0, Math.min(100, saved.caPct));
+      if (Number.isFinite(saved.grain)) settings.grain = Math.max(0, Math.min(0.03, saved.grain));
+      if (Number.isFinite(saved.masterVolumePct)) settings.masterVolumePct = Math.max(0, Math.min(100, saved.masterVolumePct));
+      if (typeof saved.tinnitusSafe === 'boolean') settings.tinnitusSafe = saved.tinnitusSafe;
+      if (['Off', 'VI', 'EN', 'VI+EN'].includes(saved.subtitleMode)) settings.subtitleMode = saved.subtitleMode;
+      if (['Raw1954', 'Archival16mm', 'ModernBodycam'].includes(saved.cameraOverlayMode)) settings.cameraOverlayMode = saved.cameraOverlayMode;
+    }
+  } catch (_) {}
+
+  function persistSettings() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (_) {}
+  }
+
+  function applyOverlayMode() {
+    const mode = isCleanCapture ? 'Raw1954' : settings.cameraOverlayMode;
+    overlay16mm.style.display = (mode === 'Archival16mm') ? 'block' : 'none';
+    overlayBodycam.style.display = (mode === 'ModernBodycam') ? 'block' : 'none';
+  }
+
+  function applyDevTelemetryVisibility() {
+    devTelemetryPill.style.display = (!isCleanCapture && settings.showDevTelemetry) ? 'block' : 'none';
+  }
+
+  function syncSettingsUI() {
+    slStab.value = String(settings.cameraStabilityPct);
+    document.getElementById('val-stab').textContent = `${settings.cameraStabilityPct}%`;
+    document.querySelectorAll('button[data-stab]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.stab) === settings.cameraStabilityPct);
+    });
+    slDist.value = String(settings.fisheyePct);
+    document.getElementById('val-dist').textContent = `${settings.fisheyePct}%`;
+    slFov.value = String(settings.fovDeg);
+    document.getElementById('val-fov').textContent = `${settings.fovDeg}°`;
+    slCa.value = String(settings.caPct);
+    document.getElementById('val-ca').textContent = `${settings.caPct}%`;
+    slGrain.value = String(settings.grain);
+    document.getElementById('val-grain').textContent = settings.grain.toFixed(3);
+    slVol.value = String(settings.masterVolumePct);
+    document.getElementById('val-vol').textContent = `${settings.masterVolumePct}%`;
+    chkTinnitusSafe.checked = settings.tinnitusSafe;
+    chkDevTelemetry.checked = settings.showDevTelemetry;
+    selSubtitles.value = settings.subtitleMode;
+    selOverlay.value = settings.cameraOverlayMode;
+    applyOverlayMode();
+    applyDevTelemetryVisibility();
+    if (settings.subtitleMode === 'Off') subtitleStage.style.display = 'none';
+  }
+
+  if (isCleanCapture) {
     startModal.classList.add('hidden');
+    settings.subtitleMode = 'Off';
+    settings.showDevTelemetry = false;
+    settings.cameraOverlayMode = 'Raw1954';
   }
 
   // =========================================================================
-  // 5-Layer Procedural Chest-Mic WebAudio Combat Synthesizer (0% 3D GPU load!)
+  // 2. Project54SpatialAudioV3 — Real 3D HRTF + Occlusion + Dual Convolution
+  //    Reverb + Chest-Mic Clipper + Brickwall Limiter + Safe Tinnitus DSP
+  //    (100% Acoustic Physics & Sample Bank — ZERO arcade tones or beeps!)
   // =========================================================================
-  let audioCtx = null;
-  let rainGain = null;
-  function ensureAudio() {
-    if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      audioCtx = new AC();
-      // Subtle ambient monsoon rain / wind bed
-      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
-      const ch = buf.getChannelData(0);
-      for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * 0.25;
-      const src = audioCtx.createBufferSource();
-      src.buffer = buf; src.loop = true;
-      const filt = audioCtx.createBiquadFilter();
-      filt.type = 'bandpass'; filt.frequency.value = 950; filt.Q.value = 0.7;
-      rainGain = audioCtx.createGain(); rainGain.gain.value = 0.0;
-      src.connect(filt).connect(rainGain).connect(audioCtx.destination);
-      src.start();
+  class Project54SpatialAudioV3 {
+    constructor() {
+      this.ctx = null;
+      this.unlocked = false;
+      this.bankProbed = false;
+      this.buffers = new Map();
+      this.noiseBuf = null;
+      this.tinnitusSafe = false;
+      this.masterVolume = 0.85;
+      this.indoorFactor = 0.35;
+      this.rainLevel = 0.0;
+      this.listenerPose = { pos: [0, 1.42, 0], fwd: [0, 0, -1], up: [0, 1, 0] };
+
+      // Master DSP nodes
+      this.worldBus = null;
+      this.worldLpf = null;
+      this.worldDuckGain = null;
+      this.dcHighPass = null;
+      this.micPreGain = null;
+      this.chestMicShaper = null;
+      this.masterLimiter = null;
+      this.masterGain = null;
+      this.tinnitusBus = null;
+
+      // Dual Convolution Reverb (Indoor Concrete/Brick 0.65s vs Outdoor Valley 2.4s)
+      this.reverbIndoorSend = null;
+      this.reverbIndoor = null;
+      this.reverbIndoorReturn = null;
+      this.reverbOutdoorSend = null;
+      this.reverbOutdoor = null;
+      this.reverbOutdoorReturn = null;
+
+      // Continuous Ambience & Diegetic Vitals
+      this.ambienceBus = null;
+      this.ambienceLpf = null;
+      this.ambienceDuckGain = null;
+      this.rainSource = null;
+      this.rainGain = null;
+      this.vitalsGain = null;
+      this.vitalsSource = null;
+      this.lastHeartbeatTs = 0;
+
+      // Active Tinnitus voices (cleaned up cleanly on retrigger)
+      this.activeTinnitusNodes = [];
     }
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-  }
 
-  function playNoiseBurst(dur, freq, q, vol, decayRate, type = 'bandpass') {
-    if (!audioCtx || audioCtx.state !== 'running') return;
-    const now = audioCtx.currentTime;
-    const buf = audioCtx.createBuffer(1, Math.max(256, Math.floor(audioCtx.sampleRate * dur)), audioCtx.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < ch.length; i++) {
-      const t = i / audioCtx.sampleRate;
-      ch[i] = (Math.random() * 2 - 1) * Math.exp(-t * decayRate);
-    }
-    const src = audioCtx.createBufferSource(); src.buffer = buf;
-    const f = audioCtx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-    const g = audioCtx.createGain(); g.gain.setValueAtTime(vol, now);
-    src.connect(f).connect(g).connect(audioCtx.destination);
-    src.start(now);
-  }
-
-  function playTone(f0, f1, dur, vol, wave = 'triangle') {
-    if (!audioCtx || audioCtx.state !== 'running') return;
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator(); osc.type = wave;
-    osc.frequency.setValueAtTime(f0, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(vol, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    osc.connect(g).connect(audioCtx.destination);
-    osc.start(now); osc.stop(now + dur + 0.01);
-  }
-
-  function playCombatSFX(ev) {
-    if (!audioCtx || audioCtx.state !== 'running') return;
-    if (ev.type === 'gunshot') {
-      const wid = String(ev.weapon_id || ev.weapon || '').toLowerCase();
-      const isRifle = wid.includes('mosin') || wid.includes('mas36');
-      const loudScale = Math.min(1.2, Math.max(0.7, ((ev.loudness_db || 160) - 130) / 35.0));
-      // 5-Layer Chest-Mic Gunshot: Mechanical bolt + low punch + muzzle blast + indoor slapback tail + reflection
-      playTone(isRifle ? 148 : 215, 36, isRifle ? 0.14 : 0.075, (isRifle ? 0.56 : 0.38) * loudScale, 'sawtooth');
-      playNoiseBurst(ev.indoor ? 0.52 : 0.24, isRifle ? 860 : 1450, 0.8, (isRifle ? 0.62 : 0.46) * loudScale, ev.indoor ? 7.2 : 15.0);
-      if (ev.indoor) {
-        setTimeout(() => playNoiseBurst(0.28, 620, 1.1, 0.24 * loudScale, 9.5), 42);
+    init() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        try {
+          this.ctx = new AC({ sampleRate: 48000, latencyHint: 'interactive' });
+        } catch (_) {
+          this.ctx = new AC();
+        }
+        this._buildMasterGraph();
+        this._buildFallbackNoiseBuffer();
+        this._installFallbackIRs();
+        this._startRainAmbience();
+        this._probeSampleBankOnce();
       }
-    } else if (ev.type === 'enemy_shot') {
-      const att = Math.max(0.10, 1.0 - (ev.dist || 12) / 32.0);
-      playNoiseBurst(0.18, 1200, 1.0, 0.34 * att, 18.0);
-      if ((ev.dist || 20) < 20) setTimeout(() => playTone(2200, 620, 0.06, 0.12 * att, 'sine'), 45);
-    } else if (ev.type === 'bullet_whiz') {
-      const dCm = Math.max(20, ev.distance_cm || 120);
-      const prox = Math.max(0.18, Math.min(1.0, 1.0 - dCm / 260.0));
-      playTone(2800, 520, 0.075, 0.24 * prox, 'sine');
-      playNoiseBurst(0.09, 2600, 1.4, 0.22 * prox, 24.0);
-    } else if (ev.type === 'tnt960' || ev.type === 'tnt960_tinnitus' || ev.type === 'grenade_blast') {
-      const big = (ev.type === 'tnt960' || ev.type === 'tnt960_tinnitus');
-      const safeTinnitus = !!(ev.tinnitus_safe || (chkTinnitusSafe && chkTinnitusSafe.checked));
-      playTone(big ? 92 : 130, 22, big ? 1.2 : 0.55, big ? 0.88 : 0.65, 'sawtooth');
-      playNoiseBurst(big ? 1.9 : 0.95, big ? 135 : 240, 0.6, big ? 0.9 : 0.72, big ? 2.0 : 4.2, 'lowpass');
-      if (big) {
-        if (safeTinnitus) {
-          // Ear-Safe Tinnitus Filter: warm low-pass muffled pressure instead of piercing 3.8 kHz ring
-          playNoiseBurst(2.2, 280, 0.9, 0.14, 1.2, 'lowpass');
-        } else {
-          playTone(3850, 3550, 2.6, 0.06, 'sine');
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      this.unlocked = true;
+      return true;
+    }
+
+    _makeAsymmetricChestMicCurve(samples = 2048) {
+      const curve = new Float32Array(samples);
+      for (let i = 0; i < samples; i++) {
+        const x = (i * 2) / (samples - 1) - 1;
+        // Asymmetric capsule compression: subtle warm even+odd saturation without digital harshness
+        const driven = (x + 0.05 * x * x) * 1.45;
+        curve[i] = Math.tanh(driven) / Math.tanh(1.52);
+      }
+      return curve;
+    }
+
+    _buildMasterGraph() {
+      const c = this.ctx;
+
+      // Master chain: worldBus -> worldLpf (Tinnitus) -> worldDuckGain -> dcHighPass (28Hz)
+      //               -> micPreGain -> chestMicShaper (tanh) -> masterLimiter -> masterGain -> destination
+      this.worldBus = c.createGain();
+      this.worldBus.gain.value = 1.0;
+
+      this.worldLpf = c.createBiquadFilter();
+      this.worldLpf.type = 'lowpass';
+      this.worldLpf.frequency.value = 20000;
+      this.worldLpf.Q.value = 0.72;
+
+      this.worldDuckGain = c.createGain();
+      this.worldDuckGain.gain.value = 1.0;
+
+      this.dcHighPass = c.createBiquadFilter();
+      this.dcHighPass.type = 'highpass';
+      this.dcHighPass.frequency.value = 28;
+      this.dcHighPass.Q.value = 0.7;
+
+      this.micPreGain = c.createGain();
+      this.micPreGain.gain.value = 1.0;
+
+      this.chestMicShaper = c.createWaveShaper();
+      this.chestMicShaper.curve = this._makeAsymmetricChestMicCurve();
+      this.chestMicShaper.oversample = '2x';
+
+      // Fast Brickwall Limiter (2 ms attack, 180 ms release)
+      this.masterLimiter = c.createDynamicsCompressor();
+      this.masterLimiter.threshold.value = -2.5;
+      this.masterLimiter.knee.value = 3.0;
+      this.masterLimiter.ratio.value = 20.0;
+      this.masterLimiter.attack.value = 0.002;
+      this.masterLimiter.release.value = 0.180;
+
+      this.masterGain = c.createGain();
+      this.masterGain.gain.value = this.masterVolume;
+
+      this.worldBus.connect(this.worldLpf);
+      this.worldLpf.connect(this.worldDuckGain);
+      this.worldDuckGain.connect(this.dcHighPass);
+      this.dcHighPass.connect(this.micPreGain);
+      this.micPreGain.connect(this.chestMicShaper);
+      this.chestMicShaper.connect(this.masterLimiter);
+      this.masterLimiter.connect(this.masterGain);
+      this.masterGain.connect(c.destination);
+
+      // Tinnitus bus bypasses worldLpf so ear-recovery layer stays articulate
+      this.tinnitusBus = c.createGain();
+      this.tinnitusBus.gain.value = 1.0;
+      this.tinnitusBus.connect(this.masterLimiter);
+
+      // Dual ConvolverNode Reverb Buses (Indoor 0.65s vs Outdoor 2.4s)
+      this.reverbIndoorSend = c.createGain();
+      this.reverbIndoor = c.createConvolver();
+      this.reverbIndoorReturn = c.createGain();
+      this.reverbIndoorReturn.gain.value = 0.30;
+      this.reverbIndoorSend.connect(this.reverbIndoor);
+      this.reverbIndoor.connect(this.reverbIndoorReturn);
+      this.reverbIndoorReturn.connect(this.worldBus);
+
+      this.reverbOutdoorSend = c.createGain();
+      this.reverbOutdoor = c.createConvolver();
+      this.reverbOutdoorReturn = c.createGain();
+      this.reverbOutdoorReturn.gain.value = 0.42;
+      this.reverbOutdoorSend.connect(this.reverbOutdoor);
+      this.reverbOutdoor.connect(this.reverbOutdoorReturn);
+      this.reverbOutdoorReturn.connect(this.worldBus);
+
+      // Ambience bus with Indoor Low-Pass & Sidechain Ducking (-9 dB on shot)
+      this.ambienceBus = c.createGain();
+      this.ambienceLpf = c.createBiquadFilter();
+      this.ambienceLpf.type = 'lowpass';
+      this.ambienceLpf.frequency.value = 6500;
+      this.ambienceLpf.Q.value = 0.65;
+
+      this.ambienceDuckGain = c.createGain();
+      this.ambienceDuckGain.gain.value = 1.0;
+
+      this.ambienceBus.connect(this.ambienceLpf);
+      this.ambienceLpf.connect(this.ambienceDuckGain);
+      this.ambienceDuckGain.connect(this.worldBus);
+
+      // Diegetic vitals (2D near-field breathing & heartbeat)
+      this.vitalsGain = c.createGain();
+      this.vitalsGain.gain.value = 0.0;
+      this.vitalsGain.connect(this.worldBus);
+
+      this.setIndoorFactor(this.indoorFactor);
+    }
+
+    _buildFallbackNoiseBuffer() {
+      const sr = this.ctx.sampleRate;
+      const len = sr * 3;
+      const buf = this.ctx.createBuffer(1, len, sr);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
+    }
+
+    _generateStereoVelvetIR(durationSec, rt60Sec, isIndoor) {
+      const sr = this.ctx.sampleRate;
+      const len = Math.floor(sr * durationSec);
+      const buf = this.ctx.createBuffer(2, len, sr);
+      const L = buf.getChannelData(0);
+      const R = buf.getChannelData(1);
+
+      const decayK = 6.907755 / Math.max(0.2, rt60Sec);
+      if (isIndoor) {
+        // Image-source early concrete/brick bunker reflections (6..55ms)
+        const taps = [
+          [6.2, 0.72, 0.56, 0.4], [9.4, -0.52, -0.66, -0.5], [12.8, 0.58, 0.44, 0.8],
+          [16.2, -0.45, 0.51, -0.6], [20.4, 0.40, -0.36, 1.1], [25.8, -0.33, -0.40, -0.9],
+          [31.5, 0.27, 0.24, 1.0], [38.2, -0.22, 0.25, -0.8], [46.0, 0.17, -0.18, 1.2],
+        ];
+        for (const [ms, gl, gr, itd] of taps) {
+          const il = Math.floor(sr * ms * 0.001);
+          const ir = Math.floor(sr * (ms + itd) * 0.001);
+          if (il >= 0 && il < len) L[il] += gl;
+          if (ir >= 0 && ir < len) R[ir] += gr;
+        }
+      } else {
+        // Muong Thanh valley & hill-crest slapback reflections
+        const ridges = [
+          [28, 0.52, 0.40, 3.2], [66, -0.36, -0.46, -4.1],
+          [122, 0.28, 0.22, 6.4], [192, -0.21, 0.25, -5.5], [310, 0.15, -0.13, 8.8],
+        ];
+        for (const [ms, gl, gr, off] of ridges) {
+          for (let s = 0; s < 4; s++) {
+            const il = Math.floor(sr * (ms + s * 2.8) * 0.001);
+            const ir = Math.floor(sr * (ms + off + s * 2.8) * 0.001);
+            const a = 0.42 * Math.pow(0.8, s);
+            if (il >= 0 && il < len) L[il] += gl * a;
+            if (ir >= 0 && ir < len) R[ir] += gr * a;
+          }
         }
       }
-    } else if (ev.type === 'impact_surface') {
-      const att = Math.max(0.15, 1.0 - (ev.dist || 12) / 45.0);
-      const st = ev.surface_type;
-      if (st === 5) {
-        playTone(1750, 640, 0.11, 0.20 * att, 'triangle'); // Armor steel clang
-      } else if (st === 4) {
-        playTone(1320, 420, 0.07, 0.16 * att, 'sine'); // Concrete spall/ricochet
-      } else if (st === 0) {
-        playNoiseBurst(0.08, 920, 1.2, 0.22 * att, 28.0); // Wood splinter
-      } else if (st === 6) {
-        playTone(190, 82, 0.06, 0.22 * att, 'sine'); // Flesh thud
-      } else {
-        playNoiseBurst(0.11, 560, 0.9, 0.20 * att, 22.0); // Brick / mud / sandbag dust
+
+      // Velvet-noise diffuse tail with progressive HF damping
+      const grid = isIndoor ? 20 : 26;
+      const startIdx = Math.floor(sr * (isIndoor ? 0.018 : 0.036));
+      for (let base = startIdx; base < len - grid; base += grid) {
+        const t = base / sr;
+        const env = Math.exp(-decayK * t) * (isIndoor ? 0.40 : 0.32);
+        const il = base + Math.floor(Math.random() * grid);
+        const ir = base + Math.floor(Math.random() * grid);
+        L[il] += (Math.random() > 0.5 ? 1 : -1) * env;
+        R[ir] += (Math.random() > 0.5 ? 1 : -1) * env;
       }
-    } else if (ev.type === 'wall_breach') {
-      playTone(110, 34, 0.45, 0.55, 'sawtooth');
-      playNoiseBurst(0.65, 340, 0.7, 0.55, 5.5, 'lowpass');
-    } else if (ev.type === 'flag_plant') {
-      playNoiseBurst(0.20, 740, 0.8, 0.20, 11.0);
-    } else if (ev.type === 'callout_vi' || ev.type === 'callout_fr') {
-      // Crisp tactical field-voice cue chirp (subtitles stay 100% hidden when F9 Zero-HUD is active)
-      playTone(ev.type === 'callout_vi' ? 680 : 520, ev.type === 'callout_vi' ? 760 : 460, 0.055, 0.06, 'sine');
-    } else if (ev.type === 'bolt_cycle' || ev.type === 'reload' || ev.type === 'dry_fire') {
-      playTone(ev.type === 'dry_fire' ? 1600 : 540, 190, 0.075, 0.16);
-    } else if (ev.type === 'hit_confirm') {
-      if (ev.headshot) {
-        playTone(1350, 920, 0.12, 0.26, 'triangle'); // crisp metallic helmet headshot ping!
-      } else {
-        playTone(ev.lethal ? 310 : 480, 110, 0.09, 0.22, 'sine');
+
+      const damp = (ch, fStart, fEnd) => {
+        let y = 0;
+        for (let i = 0; i < ch.length; i++) {
+          const frac = i / ch.length;
+          const fc = fStart * Math.pow(fEnd / fStart, frac);
+          const w = (2 * Math.PI * fc) / sr;
+          const a = w / (1 + w);
+          y += a * (ch[i] - y);
+          ch[i] = y;
+        }
+      };
+      damp(L, isIndoor ? 9200 : 5200, isIndoor ? 2100 : 620);
+      damp(R, isIndoor ? 9200 : 5200, isIndoor ? 2100 : 620);
+
+      let energy = 0;
+      for (let i = 0; i < len; i++) energy += L[i] * L[i] + R[i] * R[i];
+      const norm = 1.05 / Math.max(Math.sqrt(energy * 0.5), 1e-4);
+      for (let i = 0; i < len; i++) {
+        L[i] = Math.max(-0.95, Math.min(0.95, L[i] * norm));
+        R[i] = Math.max(-0.95, Math.min(0.95, R[i] * norm));
       }
-    } else if (ev.type === 'victory') {
-      playTone(392, 392, 0.22, 0.16, 'triangle');
-      setTimeout(() => playTone(523.25, 523.25, 0.42, 0.18, 'triangle'), 210);
-    } else if (ev.type === 'defeat') {
-      playTone(220, 146, 0.55, 0.22, 'triangle');
-    } else if (ev.type === 'player_hit') {
-      playTone(120, 48, 0.18, 0.42, 'sine');
-    } else if (ev.type === 'grenade_throw') {
-      playTone(420, 240, 0.11, 0.14, 'sine');
+      return buf;
+    }
+
+    _installFallbackIRs() {
+      this.reverbIndoor.buffer = this._generateStereoVelvetIR(0.72, 0.65, true);
+      this.reverbOutdoor.buffer = this._generateStereoVelvetIR(2.50, 2.40, false);
+    }
+
+    async _probeSampleBankOnce() {
+      if (this.bankProbed) return;
+      this.bankProbed = true;
+      try {
+        const resp = await fetch('/audio/bank_index.json', { cache: 'force-cache' });
+        if (!resp.ok) return;
+        const idx = await resp.json();
+        if (idx && idx.ir) {
+          if (idx.ir.ir_indoor_concrete_brick_065s) {
+            this._loadAudioBuffer(idx.ir.ir_indoor_concrete_brick_065s).then((b) => {
+              if (b && this.reverbIndoor) this.reverbIndoor.buffer = b;
+            });
+          }
+          if (idx.ir.ir_outdoor_valley_240s) {
+            this._loadAudioBuffer(idx.ir.ir_outdoor_valley_240s).then((b) => {
+              if (b && this.reverbOutdoor) this.reverbOutdoor.buffer = b;
+            });
+          }
+        }
+        if (idx && idx.sfx && typeof idx.sfx === 'object') {
+          const entries = Object.entries(idx.sfx);
+          for (const [key, url] of entries) {
+            this._loadAudioBuffer(url).then((buf) => {
+              if (buf) {
+                this.buffers.set(key, buf);
+                if (key === 'rain_ambience') this._restartRainWithBuffer(buf);
+              }
+            });
+          }
+        }
+      } catch (_) {
+        // Server does not expose /audio/bank_index.json yet -> seamlessly use physics fallback!
+      }
+    }
+
+    async _loadAudioBuffer(url) {
+      try {
+        const res = await fetch(url, { cache: 'force-cache' });
+        if (!res.ok) return null;
+        const ab = await res.arrayBuffer();
+        return await this.ctx.decodeAudioData(ab);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    _startRainAmbience() {
+      const c = this.ctx;
+      const sr = c.sampleRate;
+      const len = sr * 4;
+      const buf = c.createBuffer(2, len, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const out = buf.getChannelData(ch);
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.99765 * b0 + w * 0.099046;
+          b1 = 0.96300 * b1 + w * 0.296516;
+          b2 = 0.57000 * b2 + w * 1.052691;
+          const pink = (b0 + b1 + b2 + w * 0.1848) * 0.14;
+          const droplet = (Math.random() < 0.0018) ? (Math.random() * 1.2 - 0.6) : 0;
+          out[i] = pink + droplet;
+        }
+      }
+      this._restartRainWithBuffer(buf);
+    }
+
+    _restartRainWithBuffer(buf) {
+      if (!this.ctx || !this.ambienceBus) return;
+      if (this.rainSource) {
+        try { this.rainSource.stop(); } catch (_) {}
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      if (!this.rainGain) {
+        this.rainGain = this.ctx.createGain();
+        this.rainGain.gain.value = 0.0;
+        this.rainGain.connect(this.ambienceBus);
+      }
+      src.connect(this.rainGain);
+      src.start();
+      this.rainSource = src;
+    }
+
+    setMasterVolume(vol01) {
+      this.masterVolume = Math.max(0, Math.min(1, vol01));
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.02);
+      }
+    }
+
+    setTinnitusSafe(enabled) {
+      this.tinnitusSafe = !!enabled;
+    }
+
+    setIndoorFactor(f) {
+      const clamped = Math.max(0, Math.min(1, Number.isFinite(f) ? f : 0));
+      this.indoorFactor = clamped;
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      if (this.reverbIndoorReturn) {
+        this.reverbIndoorReturn.gain.setTargetAtTime(0.06 + 0.64 * clamped, now, 0.08);
+      }
+      if (this.reverbOutdoorReturn) {
+        this.reverbOutdoorReturn.gain.setTargetAtTime(0.56 * (1.0 - clamped * 0.86), now, 0.08);
+      }
+      if (this.ambienceLpf) {
+        // Outdoor rain crisp (11 kHz) -> Indoor bunker roof muffled (780 Hz)
+        const rainCut = 11000 * Math.pow(780 / 11000, clamped);
+        this.ambienceLpf.frequency.setTargetAtTime(rainCut, now, 0.12);
+      }
+    }
+
+    setRain(intensity01) {
+      this.rainLevel = Math.max(0, Math.min(1, Number.isFinite(intensity01) ? intensity01 : 0));
+      if (this.rainGain && this.ctx) {
+        this.rainGain.gain.setTargetAtTime(this.rainLevel * 0.22, this.ctx.currentTime, 0.25);
+      }
+    }
+
+    updateListener(listener) {
+      if (!listener || typeof listener !== 'object') return;
+      const toVec3 = (v, fb) => {
+        if (Array.isArray(v) && v.length >= 3) {
+          const x = Number(v[0]), y = Number(v[1]), z = Number(v[2]);
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) return [x, y, z];
+        } else if (v && typeof v === 'object') {
+          const x = Number(v.x), y = Number(v.y), z = Number(v.z);
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) return [x, y, z];
+        }
+        return fb;
+      };
+      const pos = toVec3(listener.pos, this.listenerPose.pos);
+      const fwd = toVec3(listener.fwd, this.listenerPose.fwd);
+      const up = toVec3(listener.up, this.listenerPose.up);
+      this.listenerPose = { pos, fwd, up };
+
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const l = this.ctx.listener;
+      const now = this.ctx.currentTime;
+      if (l.positionX) {
+        l.positionX.setTargetAtTime(pos[0], now, 0.012);
+        l.positionY.setTargetAtTime(pos[1], now, 0.012);
+        l.positionZ.setTargetAtTime(pos[2], now, 0.012);
+        l.forwardX.setTargetAtTime(fwd[0], now, 0.012);
+        l.forwardY.setTargetAtTime(fwd[1], now, 0.012);
+        l.forwardZ.setTargetAtTime(fwd[2], now, 0.012);
+        l.upX.setTargetAtTime(up[0], now, 0.012);
+        l.upY.setTargetAtTime(up[1], now, 0.012);
+        l.upZ.setTargetAtTime(up[2], now, 0.012);
+      } else if (typeof l.setPosition === 'function') {
+        l.setPosition(pos[0], pos[1], pos[2]);
+        l.setOrientation(fwd[0], fwd[1], fwd[2], up[0], up[1], up[2]);
+      }
+    }
+
+    computeDirectionalTag(srcPos) {
+      if (!srcPos) return '';
+      const sx = Array.isArray(srcPos) ? Number(srcPos[0]) : Number(srcPos.x);
+      const sy = Array.isArray(srcPos) ? Number(srcPos[1]) : Number(srcPos.y);
+      const sz = Array.isArray(srcPos) ? Number(srcPos[2]) : Number(srcPos.z);
+      if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(sz)) return '';
+      const lp = this.listenerPose.pos;
+      const lf = this.listenerPose.fwd;
+      const lu = this.listenerPose.up;
+      const dx = sx - lp[0], dy = sy - lp[1], dz = sz - lp[2];
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 0.35) return '';
+      const nx = dx / len, ny = dy / len, nz = dz / len;
+      // Right = normalize(cross(fwd, up))
+      const rx = lf[1] * lu[2] - lf[2] * lu[1];
+      const ry = lf[2] * lu[0] - lf[0] * lu[2];
+      const rz = lf[0] * lu[1] - lf[1] * lu[0];
+      const rLen = Math.hypot(rx, ry, rz) || 1;
+      const dotFwd = nx * lf[0] + ny * lf[1] + nz * lf[2];
+      const dotRight = (nx * rx + ny * ry + nz * rz) / rLen;
+      if (dotFwd > 0.65) return '[FRONT]';
+      if (dotFwd < -0.65) return '[REAR]';
+      return dotRight >= 0 ? '[R]' : '[L]';
+    }
+
+    _sidechainDuckAmbience(duckDb = -9.0, releaseSec = 0.28) {
+      if (!this.ambienceDuckGain || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const targetLin = Math.pow(10, duckDb / 20);
+      this.ambienceDuckGain.gain.cancelScheduledValues(now);
+      this.ambienceDuckGain.gain.setTargetAtTime(targetLin, now, 0.004);
+      this.ambienceDuckGain.gain.setTargetAtTime(1.0, now + 0.035, releaseSec * 0.45);
+    }
+
+    _driveChestMicClipper(drivePeak = 2.6, decaySec = 0.09) {
+      if (!this.micPreGain || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      this.micPreGain.gain.cancelScheduledValues(now);
+      this.micPreGain.gain.setValueAtTime(Math.max(1.0, drivePeak), now);
+      this.micPreGain.gain.exponentialRampToValueAtTime(1.0, now + decaySec);
+    }
+
+    /**
+     * Per-voice 3D Spatial Chain:
+     *   inputGain -> occlusionLpf (20000 -> 680 Hz) -> PannerNode (HRTF, inverse)
+     *   -> direct (worldBus) + wet sends (reverbIndoorSend / reverbOutdoorSend)
+     */
+    _createSpatialVoice(opts = {}) {
+      const c = this.ctx;
+      const input = c.createGain();
+      input.gain.value = opts.gain ?? 1.0;
+
+      const occ = Math.max(0, Math.min(1, Number(opts.occ ?? 0)));
+      const occFilter = c.createBiquadFilter();
+      occFilter.type = 'lowpass';
+      const cutoffHz = 20000 * Math.pow(680 / 20000, occ);
+      occFilter.frequency.value = Math.max(680, Math.min(20000, cutoffHz));
+      occFilter.Q.value = 0.85;
+
+      // Subtle occlusion attenuation (respects critical floor if requested)
+      const occGain = c.createGain();
+      const maxAttDb = opts.criticalFloorDb ?? -18.0;
+      occGain.gain.value = Math.pow(10, (maxAttDb * occ) / 20);
+
+      input.connect(occFilter);
+      occFilter.connect(occGain);
+
+      let tailOut = occGain;
+      const pos = opts.pos;
+      if (!opts.is2D && pos) {
+        const px = Array.isArray(pos) ? Number(pos[0]) : Number(pos.x);
+        const py = Array.isArray(pos) ? Number(pos[1]) : Number(pos.y);
+        const pz = Array.isArray(pos) ? Number(pos[2]) : Number(pos.z);
+        if (Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(pz)) {
+          const panner = c.createPanner();
+          panner.panningModel = 'HRTF';
+          panner.distanceModel = 'inverse';
+          panner.refDistance = opts.refDistance ?? 1.8;
+          panner.maxDistance = opts.maxDistance ?? 180;
+          panner.rolloffFactor = opts.rolloffFactor ?? 1.15;
+          if (panner.positionX) {
+            panner.positionX.value = px;
+            panner.positionY.value = py;
+            panner.positionZ.value = pz;
+          } else if (typeof panner.setPosition === 'function') {
+            panner.setPosition(px, py, pz);
+          }
+          occGain.connect(panner);
+          tailOut = panner;
+        }
+      }
+
+      tailOut.connect(this.worldBus);
+
+      const wetScale = opts.reverbSend ?? 0.55;
+      if (wetScale > 0.01) {
+        const indoor = Number.isFinite(opts.indoorFactor) ? opts.indoorFactor : this.indoorFactor;
+        const sendIn = c.createGain();
+        sendIn.gain.value = wetScale * (0.12 + 0.88 * indoor);
+        const sendOut = c.createGain();
+        sendOut.gain.value = wetScale * (1.0 - indoor * 0.82);
+        tailOut.connect(sendIn);
+        sendIn.connect(this.reverbIndoorSend);
+        tailOut.connect(sendOut);
+        sendOut.connect(this.reverbOutdoorSend);
+      }
+
+      return input;
+    }
+
+    _playLoadedBuffer(key, voiceIn, playbackRate = 1.0, offsetSec = 0) {
+      const buf = this.buffers.get(key);
+      if (!buf || !this.ctx) return false;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = playbackRate;
+      src.connect(voiceIn);
+      src.start(this.ctx.currentTime + offsetSec);
+      return true;
+    }
+
+    // =======================================================================
+    // Physically Modeled Acoustic Fallback Transients (ZERO arcade waveforms!)
+    // =======================================================================
+    _playFilteredNoiseImpulse(dest, startOffset, dur, filterType, freq, q, peakGain, decayTau) {
+      const c = this.ctx;
+      const now = c.currentTime + startOffset;
+      const src = c.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      const maxOff = Math.max(0, this.noiseBuf.duration - 0.1);
+      const randOff = Math.random() * maxOff;
+
+      const f = c.createBiquadFilter();
+      f.type = filterType;
+      f.frequency.setValueAtTime(Math.max(30, freq), now);
+      f.Q.value = q;
+
+      const env = c.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(Math.max(0.0002, peakGain), now + Math.min(0.0025, dur * 0.15));
+      env.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.01, dur));
+
+      src.connect(f);
+      f.connect(env);
+      env.connect(dest);
+      src.start(now, randOff, dur + 0.02);
+    }
+
+    _playDampedPressurePulse(dest, startOffset, fStart, fEnd, dur, peakGain) {
+      const c = this.ctx;
+      const now = c.currentTime + startOffset;
+      // Pure damped sine sub-bass shock impulse
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(Math.max(24, fStart), now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(22, fEnd), now + dur);
+
+      const env = c.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(Math.max(0.0002, peakGain), now + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      osc.connect(env);
+      env.connect(dest);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    _synthGunshot5Layer(weaponKey, voiceIn, indoor, isPlayer) {
+      // Weapon acoustic profiles matching sfx-manifest-v3.json
+      const profiles = {
+        mosin_fire: { crackHz: 1850, bodyHz: 165, sub0: 112, sub1: 48, mechHz: 2700, dur: 0.16, drive: 3.3, gain: 0.96 },
+        mas36_fire: { crackHz: 2350, bodyHz: 190, sub0: 105, sub1: 46, mechHz: 3450, dur: 0.14, drive: 2.9, gain: 0.90 },
+        ppsh_fire:  { crackHz: 2600, bodyHz: 260, sub0: 122, sub1: 66, mechHz: 4100, dur: 0.085, drive: 2.5, gain: 0.80 },
+        mat49_fire: { crackHz: 1650, bodyHz: 210, sub0: 125, sub1: 72, mechHz: 2200, dur: 0.08, drive: 2.2, gain: 0.76 },
+        sten_fire:  { crackHz: 1550, bodyHz: 230, sub0: 130, sub1: 74, mechHz: 3150, dur: 0.075, drive: 2.1, gain: 0.74 },
+      };
+      const p = profiles[weaponKey] || profiles.mosin_fire;
+
+      // Layer 1: Mechanical core (firing pin + bolt/stock click)
+      this._playFilteredNoiseImpulse(voiceIn, 0.0, 0.024, 'bandpass', p.mechHz, 3.4, 0.42 * p.gain, 0.008);
+      // Layer 2: Muzzle transient pressure crack (high-SPL broadband shock)
+      this._playFilteredNoiseImpulse(voiceIn, 0.001, p.dur, 'bandpass', p.crackHz, 0.85, 1.05 * p.gain, p.dur * 0.3);
+      // Layer 3/4: Near-field breech body (ConvolverNode adds true Indoor/Outdoor tails!)
+      this._playFilteredNoiseImpulse(voiceIn, 0.002, p.dur * 1.4, 'bandpass', p.bodyHz, 1.3, 0.62 * p.gain, p.dur * 0.5);
+      // Layer 5: Sub-bass clavicle chest-mic thump (45-120 Hz damped sine pulse)
+      this._playDampedPressurePulse(voiceIn, 0.0, p.sub0, p.sub1, isPlayer ? 0.12 : 0.08, (isPlayer ? 0.82 : 0.48) * p.gain);
+
+      if (isPlayer) {
+        this._driveChestMicClipper(1.3 + (p.drive - 1.0) * (0.45 + 0.55 * indoor), 0.085);
+        this._sidechainDuckAmbience(-9.0, 0.28);
+      }
+    }
+
+    _synthBoltCycle(voiceIn) {
+      const stages = [
+        [0.00, 0.045, 2900, 4.5, 0.44],
+        [0.09, 0.110, 1850, 2.2, 0.34],
+        [0.21, 0.040, 4400, 6.0, 0.30],
+        [0.32, 0.120, 1650, 2.4, 0.38],
+        [0.47, 0.055, 2400, 4.0, 0.50],
+      ];
+      for (const [t, d, f, q, g] of stages) {
+        this._playFilteredNoiseImpulse(voiceIn, t, d, 'bandpass', f, q, g, d * 0.35);
+      }
+    }
+
+    _synthReload(voiceIn) {
+      const stages = [
+        [0.00, 0.05, 3150, 4.8, 0.38],
+        [0.12, 0.18, 2250, 2.6, 0.32],
+        [0.36, 0.05, 5100, 7.2, 0.26],
+        [0.54, 0.14, 1720, 2.5, 0.38],
+        [0.72, 0.06, 2100, 4.0, 0.52],
+      ];
+      for (const [t, d, f, q, g] of stages) {
+        this._playFilteredNoiseImpulse(voiceIn, t, d, 'bandpass', f, q, g, d * 0.4);
+      }
+    }
+
+    _synthMagCheck(voiceIn) {
+      this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.14, 'bandpass', 950, 1.0, 0.20, 0.06);
+      this._playFilteredNoiseImpulse(voiceIn, 0.15, 0.04, 'bandpass', 3400, 5.2, 0.32, 0.015);
+      this._playFilteredNoiseImpulse(voiceIn, 0.34, 0.05, 'bandpass', 2550, 4.5, 0.35, 0.018);
+    }
+
+    _synthDryFire(voiceIn) {
+      this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.022, 'bandpass', 3900, 5.5, 0.48, 0.006);
+      this._playFilteredNoiseImpulse(voiceIn, 0.002, 0.025, 'bandpass', 1650, 3.0, 0.30, 0.008);
+    }
+
+    _synthShellDrop(voiceIn, surface) {
+      const isMud = surface === 'mud';
+      const bounces = isMud ? 2 : 4;
+      const rest = { mud: 0.35, wood: 0.58, brick: 0.65, concrete: 0.72, metal: 0.75 }[surface] || 0.64;
+      const floorHz = { mud: 420, wood: 1050, brick: 2450, concrete: 3150, metal: 4600 }[surface] || 2200;
+      let t = 0.01, dt = 0.125, amp = 0.34;
+      for (let b = 0; b < bounces; b++) {
+        this._playFilteredNoiseImpulse(voiceIn, t, isMud ? 0.03 : 0.065, 'bandpass', floorHz, isMud ? 1.4 : 6.5, amp, 0.02);
+        if (!isMud) {
+          this._playFilteredNoiseImpulse(voiceIn, t, 0.075, 'bandpass', 6200, 11.0, amp * 0.55, 0.025);
+        }
+        t += dt; dt *= rest; amp *= rest * 0.85;
+      }
+    }
+
+    _synthFootstep(voiceIn, surface, isEnemyBoot) {
+      const bootBoost = isEnemyBoot ? 1.25 : 0.85;
+      if (surface === 'mud') {
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.09, 'lowpass', 480, 0.9, 0.40, 0.04);
+        this._playFilteredNoiseImpulse(voiceIn, 0.06, 0.11, 'bandpass', 1320, 2.2, 0.22 * bootBoost, 0.04);
+      } else if (surface === 'wood') {
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.075, 'bandpass', 190, 2.6, 0.44, 0.03);
+        this._playFilteredNoiseImpulse(voiceIn, 0.06, 0.08, 'bandpass', 1500, 1.4, 0.24 * bootBoost, 0.03);
+      } else if (surface === 'brick') {
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.06, 'bandpass', 2850, 1.5, 0.34 * bootBoost, 0.02);
+        this._playFilteredNoiseImpulse(voiceIn, 0.055, 0.09, 'bandpass', 720, 1.6, 0.28, 0.03);
+      } else if (surface === 'metal') {
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.09, 'bandpass', 820, 5.2, 0.36 * bootBoost, 0.04);
+        this._playFilteredNoiseImpulse(voiceIn, 0.05, 0.08, 'bandpass', 3300, 2.5, 0.30 * bootBoost, 0.03);
+      } else {
+        // Concrete
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.055, 'bandpass', 1950, 1.8, 0.36 * bootBoost, 0.02);
+        this._playFilteredNoiseImpulse(voiceIn, 0.05, 0.07, 'lowpass', 620, 0.9, 0.26, 0.03);
+      }
+    }
+
+    _synthBulletCrack(voiceIn) {
+      // Sharp supersonic Mach-cone whip crack (< 2 ms impulse) + brief high-freq turbulent wake
+      this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.018, 'highpass', 1800, 0.9, 0.92, 0.005);
+      this._playFilteredNoiseImpulse(voiceIn, 0.004, 0.09, 'bandpass', 3100, 1.3, 0.42, 0.025);
+    }
+
+    _synthImpact(voiceIn, surface) {
+      if (surface === 'metal') {
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.22, 'bandpass', 2350, 9.5, 0.56, 0.08);
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.18, 'bandpass', 4150, 11.0, 0.42, 0.07);
+      } else if (surface === 'concrete') {
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.14, 'bandpass', 2600, 1.8, 0.52, 0.04);
+        this._playFilteredNoiseImpulse(voiceIn, 0.02, 0.22, 'bandpass', 1200, 1.2, 0.26, 0.08);
+      } else if (surface === 'wood') {
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.11, 'bandpass', 1150, 2.1, 0.54, 0.03);
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.12, 'lowpass', 420, 0.8, 0.36, 0.04);
+      } else if (surface === 'flesh') {
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.08, 'lowpass', 340, 0.9, 0.50, 0.03);
+      } else {
+        // Brick / mud / sandbag debris
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.12, 'bandpass', 880, 1.4, 0.48, 0.04);
+        this._playFilteredNoiseImpulse(voiceIn, 0.03, 0.26, 'bandpass', 1800, 1.1, 0.24, 0.09);
+      }
+    }
+
+    _synthExplosion(voiceIn, isTnt960) {
+      if (isTnt960) {
+        // 0.0..0.36s Underground seismic ground heave -> 0.36s massive earth eruption -> debris rain
+        this._playDampedPressurePulse(voiceIn, 0.00, 62, 28, 0.45, 0.65);
+        this._playFilteredNoiseImpulse(voiceIn, 0.02, 0.42, 'lowpass', 160, 0.7, 0.55, 0.25);
+        this._playDampedPressurePulse(voiceIn, 0.36, 78, 24, 1.45, 1.00);
+        this._playFilteredNoiseImpulse(voiceIn, 0.36, 2.40, 'lowpass', 320, 0.65, 1.05, 0.95);
+        this._playFilteredNoiseImpulse(voiceIn, 0.36, 0.55, 'bandpass', 1150, 0.9, 0.65, 0.16);
+        // Falling red-clay & splintered timber debris taps (0.9..3.2s)
+        for (let i = 0; i < 8; i++) {
+          const td = 0.85 + i * 0.26 + Math.random() * 0.12;
+          this._playFilteredNoiseImpulse(voiceIn, td, 0.06, 'bandpass', 950 + Math.random() * 1400, 1.6, 0.18, 0.025);
+        }
+        this._driveChestMicClipper(4.2, 0.35);
+      } else {
+        // Dry HE grenade brisance blast
+        this._playDampedPressurePulse(voiceIn, 0.00, 96, 30, 0.52, 0.92);
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.95, 'lowpass', 580, 0.7, 0.95, 0.32);
+        this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.14, 'bandpass', 2100, 0.9, 0.78, 0.045);
+        for (let i = 0; i < 4; i++) {
+          this._playFilteredNoiseImpulse(voiceIn, 0.35 + i * 0.18, 0.05, 'bandpass', 1600, 1.8, 0.15, 0.02);
+        }
+        this._driveChestMicClipper(3.4, 0.18);
+      }
+      this._sidechainDuckAmbience(-11.0, 0.65);
+    }
+
+    _synthEE8Radio(voiceIn) {
+      // Carbon-mic handset bandpass static + faint metallic relay click (ZERO arcade beep!)
+      this._playFilteredNoiseImpulse(voiceIn, 0.00, 0.03, 'bandpass', 2400, 4.0, 0.32, 0.01);
+      this._playFilteredNoiseImpulse(voiceIn, 0.02, 1.25, 'bandpass', 1320, 1.8, 0.24, 0.55);
+      this._playFilteredNoiseImpulse(voiceIn, 1.22, 0.025, 'bandpass', 2100, 4.5, 0.26, 0.01);
+    }
+
+    /**
+     * Real Explosion Tinnitus Snapshot:
+     *   - Sweeps Master World LPF down to 550 Hz (Authentic) or 480 Hz (Safe) in 15ms
+     *   - Ducks World -12 dB recovering smoothly over 4.5s
+     *   - When tinnitusSafe=true: mutes 4.2 kHz ring (-inf) and plays warm 65 Hz sub-pressure!
+     */
+    triggerTinnitus(intensity01 = 1.0, durationSec = 4.5) {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const c = this.ctx;
+      const now = c.currentTime;
+      const inten = Math.max(0.25, Math.min(1.0, intensity01));
+      const dur = Math.max(1.2, durationSec);
+
+      // Clean up any previous tinnitus oscillator cleanly
+      for (const n of this.activeTinnitusNodes) {
+        try { n.stop(now + 0.02); } catch (_) {}
+      }
+      this.activeTinnitusNodes = [];
+
+      const lpfTarget = this.tinnitusSafe ? 480 : 550;
+      // 15ms sharp acoustic reflex sweep -> 4.5s exponential recovery to 20 kHz
+      this.worldLpf.frequency.cancelScheduledValues(now);
+      this.worldLpf.frequency.setValueAtTime(Math.max(480, this.worldLpf.frequency.value), now);
+      this.worldLpf.frequency.exponentialRampToValueAtTime(lpfTarget, now + 0.015);
+      this.worldLpf.frequency.exponentialRampToValueAtTime(20000, now + dur);
+
+      // -12 dB (0.251 linear) world duck recovering smoothly over 4.5s
+      const duckTarget = 1.0 - (1.0 - 0.251) * inten;
+      this.worldDuckGain.gain.cancelScheduledValues(now);
+      this.worldDuckGain.gain.setValueAtTime(Math.max(0.1, this.worldDuckGain.gain.value), now);
+      this.worldDuckGain.gain.linearRampToValueAtTime(duckTarget, now + 0.015);
+      this.worldDuckGain.gain.exponentialRampToValueAtTime(1.0, now + dur);
+
+      if (this.tinnitusSafe) {
+        // SAFE FILTER: 4.2 kHz muted (-inf) -> warm 65 Hz sub-pressure + muffled underwater warmth
+        const subOsc = c.createOscillator();
+        subOsc.type = 'sine';
+        subOsc.frequency.setValueAtTime(65, now);
+        subOsc.frequency.linearRampToValueAtTime(58, now + dur);
+
+        const subGain = c.createGain();
+        subGain.gain.setValueAtTime(0.0001, now);
+        subGain.gain.linearRampToValueAtTime(0.14 * inten, now + 0.06);
+        subGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        subOsc.connect(subGain);
+        subGain.connect(this.tinnitusBus);
+        subOsc.start(now);
+        subOsc.stop(now + dur + 0.05);
+        this.activeTinnitusNodes.push(subOsc);
+      } else {
+        // AUTHENTIC: Subtle 4.2 kHz ear ring capped safely below -18 dBFS
+        const ringOsc = c.createOscillator();
+        ringOsc.type = 'sine';
+        ringOsc.frequency.setValueAtTime(4200, now);
+        ringOsc.frequency.linearRampToValueAtTime(4140, now + dur);
+
+        const ringGain = c.createGain();
+        ringGain.gain.setValueAtTime(0.0001, now);
+        ringGain.gain.linearRampToValueAtTime(0.055 * inten, now + 0.035);
+        ringGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        ringOsc.connect(ringGain);
+        ringGain.connect(this.tinnitusBus);
+        ringOsc.start(now);
+        ringOsc.stop(now + dur + 0.05);
+        this.activeTinnitusNodes.push(ringOsc);
+      }
+    }
+
+    updateVitals(health, stamina, bpm, bleeding) {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const stress = Math.max(
+        bleeding ? 0.55 : 0,
+        Math.max(0, (68 - health) / 68),
+        Math.max(0, (42 - stamina) / 42) * 0.55
+      );
+      const rateBpm = Math.max(68, Math.min(165, Number.isFinite(bpm) ? bpm : 85));
+
+      // Prefer real loaded breath_heartbeat sample loop when bank is available
+      const vitalsBuf = this.buffers.get('breath_heartbeat');
+      if (vitalsBuf && this.vitalsGain) {
+        if (!this.vitalsSource) {
+          const src = this.ctx.createBufferSource();
+          src.buffer = vitalsBuf;
+          src.loop = true;
+          src.connect(this.vitalsGain);
+          src.start();
+          this.vitalsSource = src;
+        }
+        const now = this.ctx.currentTime;
+        this.vitalsSource.playbackRate.setTargetAtTime(Math.max(0.8, Math.min(2.4, rateBpm / 55)), now, 0.25);
+        this.vitalsGain.gain.setTargetAtTime(stress < 0.14 ? 0.0 : Math.min(0.45, stress * 0.45), now, 0.22);
+        return;
+      }
+
+      if (stress < 0.14) return;
+      const periodMs = 60000 / rateBpm;
+      const nowMs = performance.now();
+      if (nowMs - this.lastHeartbeatTs < periodMs) return;
+      this.lastHeartbeatTs = nowMs;
+
+      // Fallback low-passed cardiac lub-dub + close-mic ragged breath (2D near-field)
+      const vol = Math.min(0.32, stress * 0.30);
+      this._playDampedPressurePulse(this.worldBus, 0.0, 62, 42, 0.12, vol);
+      this._playDampedPressurePulse(this.worldBus, 0.21, 74, 48, 0.10, vol * 0.65);
+      if (stress > 0.42) {
+        this._playFilteredNoiseImpulse(this.worldBus, 0.08, 0.34, 'bandpass', 780, 0.9, vol * 0.22, 0.14);
+      }
+    }
+
+    _resolveWeaponKey(ev) {
+      const raw = String(ev.weapon_id || ev.weapon || '').toLowerCase();
+      if (raw.includes('ppsh')) return 'ppsh_fire';
+      if (raw.includes('mat49') || raw.includes('mat_49')) return 'mat49_fire';
+      if (raw.includes('sten')) return 'sten_fire';
+      if (raw.includes('mas36') || raw.includes('mas_36')) return 'mas36_fire';
+      return 'mosin_fire';
+    }
+
+    _resolveSurface(ev) {
+      if (typeof ev.surface === 'string' && ev.surface) {
+        const s = ev.surface.toLowerCase();
+        if (s.includes('wood')) return 'wood';
+        if (s.includes('brick') || s.includes('plaster')) return 'brick';
+        if (s.includes('mud') || s.includes('clay') || s.includes('sandbag') || s.includes('dirt')) return 'mud';
+        if (s.includes('concrete')) return 'concrete';
+        if (s.includes('metal') || s.includes('iron') || s.includes('armor') || s.includes('steel')) return 'metal';
+        if (s.includes('flesh')) return 'flesh';
+      }
+      // Godot MainGame.gd numeric surface_type mapping (0..6)
+      const map = { 0: 'wood', 1: 'brick', 2: 'mud', 3: 'mud', 4: 'concrete', 5: 'metal', 6: 'flesh' };
+      return map[ev.surface_type] || 'concrete';
+    }
+
+    playEvent(ev) {
+      if (!ev || !this.ctx || this.ctx.state !== 'running') return;
+      const type = String(ev.type || '').toLowerCase();
+      const occ = Number.isFinite(ev.occ) ? ev.occ : (Number.isFinite(ev.wall_occlusion) ? ev.wall_occlusion : 0);
+      const indoor = Number.isFinite(ev.indoor_factor)
+        ? ev.indoor_factor
+        : (typeof ev.indoor === 'boolean' ? (ev.indoor ? 1.0 : 0.0) : this.indoorFactor);
+      const pos = ev.pos || null;
+
+      // 1. Player & Enemy 5-Layer Firearms
+      if (type === 'gunshot' || type === 'mosin_fire' || type === 'ppsh_fire' || type === 'mat49_fire' || type === 'sten_fire' || type === 'mas36_fire') {
+        const wKey = type === 'gunshot' ? this._resolveWeaponKey(ev) : type;
+        const isPlayer = !pos || Boolean(ev.is_player);
+        const voice = this._createSpatialVoice({ pos, is2D: isPlayer, occ, indoorFactor: indoor, gain: 0.95, reverbSend: 0.68 });
+        if (!this._playLoadedBuffer(wKey, voice, 0.96 + Math.random() * 0.08)) {
+          this._synthGunshot5Layer(wKey, voice, indoor, isPlayer);
+        } else if (isPlayer) {
+          this._driveChestMicClipper(1.8 + 1.5 * indoor, 0.085);
+          this._sidechainDuckAmbience(-9.0, 0.28);
+        }
+        return;
+      }
+
+      if (type === 'enemy_shot') {
+        const wKey = this._resolveWeaponKey(ev);
+        const dist = Number.isFinite(ev.dist) ? ev.dist : 14;
+        const fallbackAtt = pos ? 1.0 : Math.max(0.14, 1.0 - dist / 48);
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.82 * fallbackAtt, reverbSend: 0.62 });
+        if (!this._playLoadedBuffer(wKey, voice, 0.95 + Math.random() * 0.1)) {
+          this._synthGunshot5Layer(wKey, voice, indoor, false);
+        }
+        return;
+      }
+
+      // 2. Mechanical Weapon Handling
+      if (type === 'bolt_cycle') {
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.62, reverbSend: 0.24 });
+        if (!this._playLoadedBuffer('bolt_cycle', voice)) this._synthBoltCycle(voice);
+        return;
+      }
+      if (type === 'reload') {
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.65, reverbSend: 0.22 });
+        if (!this._playLoadedBuffer('reload', voice)) this._synthReload(voice);
+        return;
+      }
+      if (type === 'mag_check') {
+        const voice = this._createSpatialVoice({ is2D: true, gain: 0.55, reverbSend: 0.10 });
+        if (!this._playLoadedBuffer('mag_check', voice)) this._synthMagCheck(voice);
+        return;
+      }
+      if (type === 'dry_fire') {
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.60, reverbSend: 0.14 });
+        if (!this._playLoadedBuffer('dry_fire', voice)) this._synthDryFire(voice);
+        return;
+      }
+
+      // 3. Shell Drop & Footsteps & Gear Rustle
+      if (type === 'shell_drop') {
+        const surf = this._resolveSurface(ev);
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.45, reverbSend: 0.28 });
+        if (!this._playLoadedBuffer(`shell_drop_${surf}`, voice, 0.92 + Math.random() * 0.16)) {
+          this._synthShellDrop(voice, surf);
+        }
+        return;
+      }
+      if (type === 'footstep') {
+        const surf = this._resolveSurface(ev);
+        const isEnemy = Boolean(ev.is_enemy || ev.faction === 'CEFEO');
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: isEnemy ? 0.72 : 0.42, reverbSend: 0.30 });
+        if (!this._playLoadedBuffer(`footstep_${surf}`, voice, (isEnemy ? 1.06 : 0.94) + Math.random() * 0.08)) {
+          this._synthFootstep(voice, surf, isEnemy);
+        }
+        return;
+      }
+      if (type === 'gear_rustle' || type === 'grenade_throw' || type === 'flag_plant') {
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.45, reverbSend: 0.18 });
+        if (!this._playLoadedBuffer('gear_rustle', voice)) {
+          this._playFilteredNoiseImpulse(voice, 0.0, 0.26, 'bandpass', 1150, 0.9, 0.34, 0.10);
+        }
+        return;
+      }
+
+      // 4. Supersonic Bullet Snap & Surface Impacts
+      if (type === 'bullet_crack' || type === 'bullet_whiz') {
+        const dCm = Math.max(20, Number(ev.distance_cm ?? 120));
+        const prox = pos ? 1.0 : Math.max(0.22, Math.min(1.0, 1.0 - dCm / 260));
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ: occ * 0.4, indoorFactor: indoor, gain: 0.88 * prox, reverbSend: 0.35 });
+        if (!this._playLoadedBuffer('bullet_crack', voice, 0.94 + Math.random() * 0.12)) {
+          this._synthBulletCrack(voice);
+        }
+        this._sidechainDuckAmbience(-5.5, 0.18);
+        return;
+      }
+      if (type === 'impact' || type === 'impact_surface') {
+        const surf = this._resolveSurface(ev);
+        const dist = Number.isFinite(ev.dist) ? ev.dist : 10;
+        const att = pos ? 1.0 : Math.max(0.18, 1.0 - dist / 45);
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.72 * att, reverbSend: 0.34 });
+        if (!this._playLoadedBuffer(`impact_${surf}`, voice, 0.92 + Math.random() * 0.16)) {
+          this._synthImpact(voice, surf);
+        }
+        return;
+      }
+
+      // 5. Explosives & Real Tinnitus Recovery Snapshot
+      if (type === 'grenade_bounce') {
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.64, reverbSend: 0.35 });
+        if (!this._playLoadedBuffer('grenade_bounce', voice)) {
+          this._playFilteredNoiseImpulse(voice, 0.0, 0.07, 'bandpass', 1480, 4.2, 0.48, 0.025);
+          this._playFilteredNoiseImpulse(voice, 0.14, 0.05, 'bandpass', 1320, 3.8, 0.28, 0.02);
+        }
+        return;
+      }
+      if (type === 'explosion_960kg_tnt' || type === 'tnt960' || type === 'tnt960_tinnitus') {
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ: occ * 0.3, indoorFactor: indoor, gain: 1.0, reverbSend: 0.82 });
+        if (!this._playLoadedBuffer('explosion_960kg_tnt', voice)) {
+          this._synthExplosion(voice, true);
+        } else {
+          this._driveChestMicClipper(4.2, 0.35);
+          this._sidechainDuckAmbience(-11.0, 0.65);
+        }
+        this.triggerTinnitus(Number(ev.intensity ?? 1.0), 4.5);
+        return;
+      }
+      if (type === 'explosion_grenade' || type === 'grenade_blast' || type === 'wall_breach') {
+        const dist = Number.isFinite(ev.dist) ? ev.dist : 4.5;
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ: occ * 0.5, indoorFactor: indoor, gain: 0.96, reverbSend: 0.74 });
+        if (!this._playLoadedBuffer('explosion_grenade', voice)) {
+          this._synthExplosion(voice, false);
+        } else {
+          this._driveChestMicClipper(3.4, 0.18);
+          this._sidechainDuckAmbience(-10.0, 0.50);
+        }
+        if (dist <= 8.0) {
+          this.triggerTinnitus(Math.max(0.45, 1.0 - dist / 9.0), 4.5);
+        }
+        return;
+      }
+
+      // 6. Diegetic Field Radio, Injury & Mission Cues (ZERO arcade beeps / ZERO Mario tones!)
+      if (type === 'ee8_radio_french') {
+        const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.55, reverbSend: 0.22, criticalFloorDb: -12.0 });
+        if (!this._playLoadedBuffer('ee8_radio_french', voice)) this._synthEE8Radio(voice);
+        return;
+      }
+      if (type === 'callout_vi' || type === 'callout_fr') {
+        // Play real dry VO sample if available in bank; NEVER emit an arcade beep!
+        const locKey = ev.loc_id ? String(ev.loc_id) : '';
+        if (locKey && this.buffers.has(locKey)) {
+          const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.88, reverbSend: 0.32, criticalFloorDb: -12.0 });
+          this._playLoadedBuffer(locKey, voice);
+        } else if (ev.is_radio || (type === 'callout_fr' && ev.source === 'ee8')) {
+          const voice = this._createSpatialVoice({ pos, is2D: !pos, occ, indoorFactor: indoor, gain: 0.36, reverbSend: 0.18, criticalFloorDb: -12.0 });
+          if (!this._playLoadedBuffer('ee8_radio_french', voice)) this._synthEE8Radio(voice);
+        }
+        return;
+      }
+      if (type === 'player_hit') {
+        // Visceral dull chest impact + breath knock
+        this._playDampedPressurePulse(this.worldBus, 0.0, 92, 38, 0.16, 0.55);
+        this._playFilteredNoiseImpulse(this.worldBus, 0.01, 0.12, 'lowpass', 420, 0.8, 0.34, 0.05);
+        return;
+      }
+      if (type === 'victory') {
+        // Subtle morning wind cloth-snap (NO Mario melody!)
+        this._playFilteredNoiseImpulse(this.worldBus, 0.0, 0.45, 'bandpass', 620, 0.9, 0.22, 0.20);
+        return;
+      }
+      if (type === 'defeat') {
+        // Organic consciousness low-pass fade
+        if (this.worldLpf && this.ctx) {
+          const now = this.ctx.currentTime;
+          this.worldLpf.frequency.setTargetAtTime(340, now, 0.45);
+        }
+        return;
+      }
+      // NOTE: 'hit_confirm' is intentionally SILENT (Zero-Arcade Hitmarker Ping Policy!)
+    }
+
+    previewHRTFSweep() {
+      if (!this.init()) return;
+      // Demonstrates Left -> Front -> Right 3D HRTF boot footsteps with occlusion sweep
+      const steps = [
+        { t: 0,   pos: [-2.6, 1.2, -1.2], occ: 0.45 },
+        { t: 360, pos: [-1.1, 1.2, -2.0], occ: 0.15 },
+        { t: 720, pos: [ 1.1, 1.2, -2.0], occ: 0.10 },
+        { t: 1080, pos: [ 2.6, 1.2, -1.2], occ: 0.40 },
+      ];
+      for (const s of steps) {
+        setTimeout(() => {
+          this.playEvent({ type: 'footstep', surface: 'brick', is_enemy: true, pos: s.pos, occ: s.occ, indoor_factor: 0.85 });
+        }, s.t);
+      }
+    }
+  }
+
+  const audio = new Project54SpatialAudioV3();
+  audio.setTinnitusSafe(settings.tinnitusSafe);
+  audio.setMasterVolume(settings.masterVolumePct / 100);
+
+  // =========================================================================
+  // 3. Hardware-Accelerated WebCodecs H.264 Annex-B Decoder (P54H) + JPEG Fallback
+  // =========================================================================
+  const hasWebCodecs = ('VideoDecoder' in window) && (typeof EncodedVideoChunk !== 'undefined');
+  let h264Decoder = null;
+  let h264Configured = false;
+  let h264InitPromise = null;
+  let h264AwaitingKey = true;
+  let h264SelectedCodec = 'avc1.42E01F';
+  let jpegDecoding = false;
+  let activeCodecLabel = hasWebCodecs ? 'WebCodecs Ready' : 'JPEG Fallback';
+  let clientFrames = 0;
+  let lastFpsTick = performance.now();
+  let streamFps = 0;
+  let lastKb = 0;
+  let glassDecodeMs = 0;
+  const enqueueTimes = new Map();
+
+  function containsH264Keyframe(nalBytes) {
+    // Scan Annex-B 00 00 01 / 00 00 00 01 start codes for IDR slice (5) or SPS (7)
+    const len = nalBytes.byteLength;
+    for (let i = 0; i < len - 3; i++) {
+      if (nalBytes[i] === 0 && nalBytes[i + 1] === 0) {
+        let headerIdx = -1;
+        if (nalBytes[i + 2] === 1) {
+          headerIdx = i + 3;
+        } else if (nalBytes[i + 2] === 0 && nalBytes[i + 3] === 1 && i + 4 < len) {
+          headerIdx = i + 4;
+        }
+        if (headerIdx !== -1 && headerIdx < len) {
+          const nalType = nalBytes[headerIdx] & 0x1F;
+          if (nalType === 5 || nalType === 7) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function recordRenderedFrame() {
+    clientFrames++;
+    const now = performance.now();
+    if (now - lastFpsTick >= 1000) {
+      streamFps = Math.round((clientFrames * 1000) / (now - lastFpsTick));
+      clientFrames = 0;
+      lastFpsTick = now;
+    }
+  }
+
+  function initH264Decoder() {
+    if (!hasWebCodecs) return Promise.resolve(false);
+    if (h264Decoder && h264Decoder.state === 'configured') return Promise.resolve(true);
+    if (h264InitPromise) return h264InitPromise;
+
+    h264InitPromise = (async () => {
+      if (h264Decoder) {
+        try { h264Decoder.close(); } catch (_) {}
+        h264Decoder = null;
+      }
+      h264Configured = false;
+      h264AwaitingKey = true;
+
+      const candidates = ['avc1.42E01F', 'avc1.4D401F', 'avc1.64001F'];
+      let chosenConfig = { codec: 'avc1.42E01F', optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' };
+      for (const codec of candidates) {
+        try {
+          const cfg = { codec, optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' };
+          const sup = await VideoDecoder.isConfigSupported(cfg);
+          if (sup && sup.supported) {
+            chosenConfig = cfg;
+            h264SelectedCodec = codec;
+            break;
+          }
+        } catch (_) {}
+      }
+
+      try {
+        h264Decoder = new VideoDecoder({
+          output: (frame) => {
+            const w = frame.displayWidth || frame.codedWidth;
+            const h = frame.displayHeight || frame.codedHeight;
+            if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) {
+              canvas.width = w;
+              canvas.height = h;
+            }
+            ctx2d.drawImage(frame, 0, 0);
+            const t0 = enqueueTimes.get(frame.timestamp);
+            if (t0 !== undefined) {
+              glassDecodeMs = Math.round(performance.now() - t0);
+              enqueueTimes.delete(frame.timestamp);
+            }
+            frame.close();
+            activeCodecLabel = `H.264 NVENC (${h264SelectedCodec})`;
+            recordRenderedFrame();
+          },
+          error: () => {
+            h264Configured = false;
+            h264AwaitingKey = true;
+            enqueueTimes.clear();
+          },
+        });
+        h264Decoder.configure(chosenConfig);
+        h264Configured = true;
+        return true;
+      } catch (_) {
+        h264Configured = false;
+        return false;
+      } finally {
+        h264InitPromise = null;
+      }
+    })();
+    return h264InitPromise;
+  }
+
+  async function handleBinaryFrame(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    lastKb = Math.round(bytes.byteLength / 1024);
+    if (bytes.byteLength < 4) return;
+
+    // Path A: P54H Annex-B H.264 packet (0x50 0x35 0x34 0x48 + 4B flags + 8B timestamp_us + NAL)
+    if (bytes.byteLength > 16 && bytes[0] === 0x50 && bytes[1] === 0x35 && bytes[2] === 0x34 && bytes[3] === 0x48) {
+      if (!hasWebCodecs) {
+        activeCodecLabel = 'Browser lacks WebCodecs';
+        return;
+      }
+      if (!h264Configured || !h264Decoder || h264Decoder.state !== 'configured') {
+        const ok = await initH264Decoder();
+        if (!ok) return;
+      }
+      const dv = new DataView(arrayBuffer);
+      const flags = dv.getUint32(4, true);
+      const tsLo = dv.getUint32(8, true);
+      const tsHi = dv.getUint32(12, true);
+      const rawTs = tsLo + tsHi * 4294967296;
+      const timestampUs = rawTs > 0 ? rawTs : Math.round(performance.now() * 1000);
+      const nalPayload = bytes.subarray(16);
+      const isKey = ((flags & 1) !== 0) || containsH264Keyframe(nalPayload);
+
+      if (h264AwaitingKey && !isKey) return;
+      if (isKey) h264AwaitingKey = false;
+
+      // Latency protection: drop stale delta frame if decoder queue > 3 frames
+      if (!isKey && h264Decoder.decodeQueueSize > 3) return;
+
+      try {
+        if (enqueueTimes.size > 32) enqueueTimes.clear();
+        enqueueTimes.set(timestampUs, performance.now());
+        const chunk = new EncodedVideoChunk({
+          type: isKey ? 'key' : 'delta',
+          timestamp: timestampUs,
+          data: nalPayload,
+        });
+        h264Decoder.decode(chunk);
+      } catch (_) {
+        h264AwaitingKey = true;
+      }
+      return;
+    }
+
+    // Path B: Clean JPEG Fallback (0xFF 0xD8 SOI)
+    if (bytes[0] === 0xFF && bytes[1] === 0xD8) {
+      if (jpegDecoding) return;
+      jpegDecoding = true;
+      const t0 = performance.now();
+      try {
+        const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+        if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+          canvas.width = bmp.width;
+          canvas.height = bmp.height;
+        }
+        ctx2d.drawImage(bmp, 0, 0);
+        bmp.close();
+        glassDecodeMs = Math.round(performance.now() - t0);
+        activeCodecLabel = 'JPEG Fallback';
+        recordRenderedFrame();
+      } catch (_) {
+      } finally {
+        jpegDecoding = false;
+      }
     }
   }
 
   // =========================================================================
-  // Binary WebSocket Cloud Streaming Client (Zero-WebGL!)
+  // 4. Optional Directional Subtitles (Strictly OFF by default!)
+  // =========================================================================
+  const activeSubtitles = [];
+  let lastCalloutKey = '';
+
+  function pushSubtitle(textVi, textEn, faction, srcPos) {
+    if (isCleanCapture || settings.subtitleMode === 'Off') return;
+    const vi = String(textVi || '').trim();
+    const en = String(textEn || '').trim();
+    if (!vi && !en) return;
+    const dedup = `${faction}:${vi}:${en}`;
+    if (dedup === lastCalloutKey) return;
+    lastCalloutKey = dedup;
+
+    const dirTag = audio.computeDirectionalTag(srcPos);
+    const facTag = faction === 'CEFEO' ? '[FR]' : '[VI]';
+    const item = {
+      id: Math.random(),
+      facTag,
+      dirTag,
+      isFr: faction === 'CEFEO',
+      vi: vi || en,
+      en: en || vi,
+      expiresAt: performance.now() + 3800,
+    };
+    activeSubtitles.push(item);
+    while (activeSubtitles.length > 2) activeSubtitles.shift();
+    renderSubtitles();
+  }
+
+  function renderSubtitles() {
+    if (isCleanCapture || settings.subtitleMode === 'Off') {
+      subtitleStage.style.display = 'none';
+      return;
+    }
+    const now = performance.now();
+    for (let i = activeSubtitles.length - 1; i >= 0; i--) {
+      if (activeSubtitles[i].expiresAt <= now) activeSubtitles.splice(i, 1);
+    }
+    if (activeSubtitles.length === 0) {
+      subtitleStage.style.display = 'none';
+      lastCalloutKey = '';
+      return;
+    }
+    subtitleStage.style.display = 'flex';
+    subtitleStage.innerHTML = '';
+    for (const s of activeSubtitles) {
+      const div = document.createElement('div');
+      div.className = `sub-line${s.isFr ? ' fr' : ''}`;
+      const meta = document.createElement('span');
+      meta.className = 'sub-meta';
+      meta.textContent = `${s.dirTag ? s.dirTag + ' ' : ''}${s.facTag}`;
+      div.appendChild(meta);
+
+      if (settings.subtitleMode === 'VI') {
+        div.appendChild(document.createTextNode(s.vi));
+      } else if (settings.subtitleMode === 'EN') {
+        div.appendChild(document.createTextNode(s.en));
+      } else {
+        div.appendChild(document.createTextNode(s.vi));
+        if (s.en && s.en !== s.vi) {
+          const enSpan = document.createElement('span');
+          enSpan.className = 'sub-en';
+          enSpan.textContent = s.en;
+          div.appendChild(enSpan);
+        }
+      }
+      subtitleStage.appendChild(div);
+    }
+  }
+  setInterval(renderSubtitles, 400);
+
+  // =========================================================================
+  // 5. WebSocket Telemetry & Zero-HUD Diegetic State Plumbing
   // =========================================================================
   const wsProto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
   const basePath = window.location.pathname.endsWith('/') ? window.location.pathname : window.location.pathname + '/';
   const wsUrl = wsProto + window.location.host + (basePath + 'ws').replace('//ws', '/ws');
 
   let ws = null;
-  let decoding = false;
-  let clientFrames = 0;
-  let lastFpsTick = performance.now();
-  let streamFps = 0;
-  let lastKb = 0;
+  let wsConnected = false;
   let currentTheater = 'hill_a1';
-  let lastStatus = 'playing';
+  let lastStatus = 'briefing';
+  let bleedingStartMs = 0;
+  let drawerOpen = false;
+  let wasPointerLocked = false;
 
   function sendMsg(obj) {
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(obj));
+    }
   }
 
-  function setActiveBtn(theater, act) {
-    document.querySelectorAll('button[data-theater]').forEach((b) => {
+  function pushAllComfortToServer() {
+    sendMsg({ type: 'zero_hud', enabled: settings.zeroHudClean });
+    sendMsg({
+      type: 'comfort',
+      camera_stability: settings.cameraStabilityPct / 100,
+      distortion: settings.fisheyePct / 100,
+      fov_deg: settings.fovDeg,
+      ca_scale: settings.caPct / 100,
+      grain: settings.grain,
+      tinnitus_safe: settings.tinnitusSafe,
+      subtitles_enabled: settings.subtitleMode !== 'Off',
+      subtitle_mode: settings.subtitleMode,
+      camera_overlay_mode: settings.cameraOverlayMode,
+    });
+  }
+
+  function updateCursorLockVisual() {
+    const modalVisible = !startModal.classList.contains('hidden') || !endModal.classList.contains('hidden');
+    const hideCursor = (document.pointerLockElement === canvas) || (!modalVisible && !drawerOpen);
+    document.body.classList.toggle('combat-active', hideCursor);
+  }
+
+  function setDrawerOpen(open) {
+    drawerOpen = !!open;
+    escBackdrop.classList.toggle('open', drawerOpen);
+    escDrawer.classList.toggle('open', drawerOpen);
+    if (drawerOpen && document.pointerLockElement) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    updateCursorLockVisual();
+  }
+
+  function setActiveTheaterBtn(theater, act) {
+    document.querySelectorAll('#esc-drawer button[data-theater]').forEach((b) => {
       b.classList.toggle('active', b.dataset.theater === theater && Number(b.dataset.act) === Number(act));
     });
+    const isHanoi = theater === 'hanoi_1946';
+    document.getElementById('btn-tnt-drawer').style.display = isHanoi ? 'none' : '';
+    archivalStamp.textContent = isHanoi ? '19-12-1946 // HN' : '07-05-1954 // A1';
+  }
+
+  function updateBodycamClock(elapsedSec) {
+    if (settings.cameraOverlayMode !== 'ModernBodycam') return;
+    const isHanoi = currentTheater === 'hanoi_1946';
+    const baseSec = isHanoi ? (20 * 3600 + 3 * 60) : (5 * 3600 + 30 * 60);
+    const tot = baseSec + Math.max(0, Math.floor(elapsedSec || 0));
+    const hh = String(Math.floor(tot / 3600) % 24).padStart(2, '0');
+    const mm = String(Math.floor((tot % 3600) / 60)).padStart(2, '0');
+    const ss = String(tot % 60).padStart(2, '0');
+    bodycamClock.textContent = `${isHanoi ? '19/12/1946' : '07/05/1954'} ${hh}:${mm}:${ss}`;
   }
 
   function connect() {
     ws = new WebSocket(wsUrl);
-    ws.binaryType = 'blob';
-    ws.onopen = () => { badgeEl.textContent = 'SERVER GPU LIVE · 0% WebGL'; };
-    ws.onclose = () => { badgeEl.textContent = 'RECONNECTING CLOUD GPU...'; setTimeout(connect, 1200); };
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      wsConnected = true;
+      sendMsg({ type: 'client_caps', webcodecs_h264: hasWebCodecs, audio_hrtf_v3: true });
+      pushAllComfortToServer();
+      drawerStatus.innerHTML = `<span class="ok">CONNECTED</span> · ${activeCodecLabel} · 3D HRTF · 0% WebGL`;
+    };
+    ws.onclose = () => {
+      wsConnected = false;
+      drawerStatus.textContent = 'RECONNECTING CLOUD GPU WEBSOCKET...';
+      setTimeout(connect, 1200);
+    };
     ws.onmessage = async (ev) => {
-      if (typeof ev.data === 'string') {
-        const tel = JSON.parse(ev.data);
-        currentTheater = tel.theater || 'hill_a1';
-        setActiveBtn(currentTheater, tel.act);
-
-        const mState = tel.mission_state || tel.status || 'briefing';
-        if (typeof tel.zero_hud_clean === 'boolean' && qs.get('clean') !== '1') {
-          document.body.classList.toggle('clean-hud', tel.zero_hud_clean);
-        }
-
-        const subsOn = !(chkSubtitles && !chkSubtitles.checked);
-        calloutBox.style.display = (subsOn && (tel.callout || '')) ? '' : 'none';
-        spkEl.textContent = tel.speaker || 'PROJECT: 54';
-        txtEl.textContent = tel.callout || '';
-        const remTag = (typeof tel.enemies_remaining === 'number') ? ` · Địch còn ${tel.enemies_remaining}` : '';
-        objTitleEl.textContent = `MỤC TIÊU${remTag}${tel.obj_dist > 0 ? ' · ' + tel.obj_dist + 'm' : ''}`;
-        objDescEl.textContent = tel.objective_text || tel.objective || '';
-
-        if (tel.interact_prompt) {
-          interactEl.textContent = tel.interact_prompt;
-          interactEl.style.display = 'block';
-        } else {
-          interactEl.style.display = 'none';
-        }
-
-        if (tel.grenade_danger) {
-          grenadeWarnEl.textContent = `⚠ LỰU ĐẠN ĐỊCH GẦN (${tel.grenade_dist}m) — TRÁNH RA NGAY!`;
-          grenadeWarnEl.style.display = 'block';
-        } else {
-          grenadeWarnEl.style.display = 'none';
-        }
-
-        // Strict Historical Era-Lock Weapon Slots & Hill A1-only 960kg TNT button!
-        const isHanoi = currentTheater === 'hanoi_1946';
-        document.getElementById('btn-tnt').style.display = isHanoi ? 'none' : '';
-        slot1Btn.dataset.wpn = isHanoi ? 'mas36' : 'mosin_m44';
-        slot1Btn.textContent = isHanoi ? '[1] MAS-36' : '[1] Mosin M44';
-        slot2Btn.dataset.wpn = isHanoi ? 'sten_mk2' : 'ppsh41';
-        slot2Btn.textContent = isHanoi ? '[2] Sten Mk II' : '[2] PPSh-41';
-        slot3Btn.dataset.wpn = isHanoi ? 'sten_mk2' : 'mat49';
-        slot3Btn.textContent = isHanoi ? '[3] Sten Mk II' : '[3] MAT-49';
-        slot4Btn.dataset.wpn = isHanoi ? 'bom_ba_cang' : 'mas36';
-        slot4Btn.textContent = isHanoi ? '[4] Bom Ba Càng' : '[4] MAS-36';
-        const activeWpn = String(tel.weapon || '').toLowerCase();
-        const activeWid = String(tel.active_weapon_id || '').toLowerCase();
-        document.querySelectorAll('.wslot').forEach((b) => {
-          const dw = b.dataset.wpn;
-          b.classList.toggle('active', dw === activeWpn || activeWid.includes(dw.replace('_mk2', 'mkii').replace('_', '')));
-        });
-
-        const stanceNames = ['Đứng', 'Ngồi', 'Bò 360°'];
-        const actionTag = tel.bandaging
-          ? ' · <span class="action-tag">ĐANG QUẤN BĂNG...</span>'
-          : (tel.reloading ? ' · <span class="action-tag">THAY ĐẠN...</span>' : '');
-        const bleedHtml = tel.bleeding ? ' · <span class="bleed-warn">CHẢY MÁU [H]</span>' : '';
-        statEl.innerHTML = `<b>${tel.weapon_name}</b> · <b>${tel.ammo}/${tel.mag_cap}</b> (${tel.reserve}) · [G] ${tel.grenades} · [H] ${tel.bandages} · HP ${Math.round(tel.health)} · ${stanceNames[tel.stance] || ''} · ${tel.bpm} BPM${actionTag}${bleedHtml}`;
-        const shortGpu = String(tel.gpu || 'Cloud GPU').replace(/\(TM\)|Graphics|PCIe\/SSE2/gi, '').trim().slice(0, 22);
-        telEl.textContent = `GPU: ${shortGpu} · ${tel.server_fps}/${streamFps} FPS (${lastKb}KB) · EV ${tel.ev100} · Hạ ${tel.kills || 0} · 0% WebGL`;
-
-        // Damage rim flash + hit confirm micro-tick
-        dmgRim.style.boxShadow = `inset 0 0 120px rgba(175, 24, 18, ${(tel.damage_flash || 0) * 0.65})`;
-        hitTick.style.opacity = tel.hit_marker ? '1' : '0';
-        hitTick.classList.toggle('lethal', !!(tel.hit_lethal || tel.hit_headshot));
-
-        if (rainGain && audioCtx) {
-          rainGain.gain.setTargetAtTime((tel.rain || 0) * 0.08, audioCtx.currentTime, 0.25);
-        }
-
-        const normState = (mState === 'defeated') ? 'defeat' : (mState === 'playing' ? 'active' : mState);
-        if (normState !== lastStatus) {
-          lastStatus = normState;
-          if (normState === 'active') {
-            startModal.classList.add('hidden');
-            endModal.classList.add('hidden');
-          } else if (normState === 'victory' || normState === 'defeat') {
-            if (document.pointerLockElement) document.exitPointerLock();
-            document.getElementById('end-kicker').textContent = normState === 'victory' ? 'NHIỆM VỤ HOÀN THÀNH' : 'TRẬN ĐỊA THẤT THỦ';
-            document.getElementById('end-title').textContent = normState === 'victory' ? (tel.victory_title || 'CHIẾN THẮNG!') : 'BẠN ĐÃ HY SINH';
-            document.getElementById('end-summary').textContent = normState === 'victory' ? (tel.victory_summary || '') : 'Lực lượng địch đã áp đảo — hãy tận dụng chỗ nấp [C]/[Z], quấn băng cầm máu [Giữ H] kịp thời, hoặc nhấn [Enter] để tái triển khai!';
-            document.getElementById('end-stats').textContent = `Hạ địch: ${tel.kills || 0} | Chính xác: ${tel.accuracy || 0}% | Thời gian: ${tel.elapsed || 0}s`;
-            endModal.classList.remove('hidden');
-          } else {
-            endModal.classList.add('hidden');
-          }
-        }
-
-        const sfxList = Array.isArray(tel.audio_events) ? tel.audio_events : (Array.isArray(tel.audio) ? tel.audio : []);
-        for (const a of sfxList) playCombatSFX(a);
+      if (typeof ev.data !== 'string') {
+        await handleBinaryFrame(ev.data);
         return;
       }
-      lastKb = Math.round(ev.data.size / 1024);
-      if (decoding) return;
-      decoding = true;
-      try {
-        const bmp = await createImageBitmap(ev.data);
-        if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
-          canvas.width = bmp.width; canvas.height = bmp.height;
+      let tel;
+      try { tel = JSON.parse(ev.data); } catch (_) { return; }
+
+      currentTheater = tel.theater || 'hill_a1';
+      setActiveTheaterBtn(currentTheater, tel.act);
+      updateBodycamClock(tel.elapsed);
+
+      // Update 3D Audio Listener & Environment Acoustics
+      if (tel.listener) audio.updateListener(tel.listener);
+      if (Number.isFinite(tel.indoor_factor)) {
+        audio.setIndoorFactor(tel.indoor_factor);
+      } else if (typeof tel.is_indoor === 'boolean') {
+        audio.setIndoorFactor(tel.is_indoor ? 1.0 : 0.0);
+      }
+      audio.setRain(Number.isFinite(tel.rain) ? tel.rain : 0.35);
+
+      const mState = tel.mission_state || tel.status || 'briefing';
+      const normState = (mState === 'defeated') ? 'defeat' : (mState === 'playing' ? 'active' : mState);
+
+      // Organic Low-Health Periphery Vignette & Controlled Desaturation (<= 35%, ZERO arcade red!)
+      const health = Number.isFinite(tel.health) ? tel.health : 100;
+      const dmgFlash = Math.max(0, Math.min(1, Number(tel.damage_flash || 0)));
+      const injuryAlpha = Math.min(0.46, Math.max(0, (70 - health) / 70) * 0.42 + dmgFlash * 0.24);
+      injuryVignette.style.opacity = injuryAlpha.toFixed(3);
+      const desat = Math.min(0.35, Math.max(0, (70 - health) / 70) * 0.35);
+      canvas.style.filter = desat > 0.02 ? `saturate(${(1.0 - desat).toFixed(3)})` : '';
+
+      // Continuous Diegetic Cardiac / Respiratory Audio
+      if (normState === 'active') {
+        audio.updateVitals(health, Number(tel.stamina ?? 100), Number(tel.bpm ?? 72), Boolean(tel.bleeding));
+      }
+
+      // Minimal Contextual [F] Circle Prompt (ONLY when active & server provides prompt)
+      if (!isCleanCapture && normState === 'active' && tel.interact_prompt) {
+        const cleanLabel = String(tel.interact_prompt).replace(/^\[?F\]?\s*/i, '').trim();
+        interactLabel.textContent = cleanLabel || 'Tương tác';
+        interactEl.style.display = 'inline-flex';
+      } else {
+        interactEl.style.display = 'none';
+      }
+
+      // Minimal [Giữ H] Bleeding Whisper ONLY if bleeding > 4.0s continuously
+      const nowMs = performance.now();
+      if (normState === 'active' && tel.bleeding && !tel.bandaging) {
+        if (bleedingStartMs === 0) bleedingStartMs = nowMs;
+        bleedWhisper.style.display = (!isCleanCapture && (nowMs - bleedingStartMs) > 4000) ? 'block' : 'none';
+      } else {
+        bleedingStartMs = 0;
+        bleedWhisper.style.display = 'none';
+      }
+
+      // Optional Directional Subtitles (Strictly OFF unless enabled in [ESC]!)
+      if (tel.callout && normState === 'active') {
+        const spk = String(tel.speaker || '');
+        const isFr = spk.includes('(FR)') || spk.toLowerCase().includes('fr');
+        pushSubtitle(tel.callout, tel.callout_en || tel.callout, isFr ? 'CEFEO' : 'PAVN', tel.callout_pos || null);
+      }
+
+      // Optional Dev Telemetry (Inside [ESC] status + optional corner pill if enabled)
+      const shortGpu = String(tel.gpu || 'Cloud GPU').replace(/\(TM\)|Graphics|PCIe\/SSE2/gi, '').trim().slice(0, 22);
+      const telLine = `GPU: ${shortGpu} · ${tel.server_fps || 0}/${streamFps} FPS · ${activeCodecLabel} (${lastKb}KB, ${glassDecodeMs}ms) · EV ${tel.ev100 ?? 0} · 3D HRTF · 0% WebGL`;
+      drawerStatus.innerHTML = `<span class="ok">${wsConnected ? 'LIVE' : 'WAIT'}</span> · ${telLine}`;
+      if (settings.showDevTelemetry && !isCleanCapture) {
+        devTelemetryPill.textContent = telLine;
+      }
+
+      // Mission State Modal Transitions
+      if (normState !== lastStatus) {
+        lastStatus = normState;
+        if (normState === 'active') {
+          startModal.classList.add('hidden');
+          endModal.classList.add('hidden');
+          if (audio.worldLpf && audio.ctx) {
+            audio.worldLpf.frequency.setTargetAtTime(20000, audio.ctx.currentTime, 0.08);
+          }
+        } else if (normState === 'victory' || normState === 'defeat') {
+          if (document.pointerLockElement) document.exitPointerLock();
+          setDrawerOpen(false);
+          document.getElementById('end-kicker').textContent = normState === 'victory' ? 'NHIỆM VỤ HOÀN THÀNH' : 'TRẬN ĐỊA THẤT THỦ';
+          document.getElementById('end-title').textContent = normState === 'victory' ? (tel.victory_title || 'CHIẾN THẮNG') : 'BẠN ĐÃ HY SINH';
+          document.getElementById('end-summary').textContent = normState === 'victory'
+            ? (tel.victory_summary || '')
+            : 'Lực lượng địch đã áp đảo — hãy tận dụng chỗ nấp [C]/[Z], quấn băng cầm máu [Giữ H] kịp thời, hoặc nhấn [Enter] để tái triển khai.';
+          document.getElementById('end-stats').textContent = `Hạ địch: ${tel.kills || 0} | Chính xác: ${tel.accuracy || 0}% | Thời gian: ${tel.elapsed || 0}s`;
+          endModal.classList.remove('hidden');
+        } else {
+          endModal.classList.add('hidden');
         }
-        ctx2d.drawImage(bmp, 0, 0);
-        bmp.close();
-        clientFrames++;
-        const now = performance.now();
-        if (now - lastFpsTick >= 1000) {
-          streamFps = Math.round((clientFrames * 1000) / (now - lastFpsTick));
-          clientFrames = 0; lastFpsTick = now;
+        updateCursorLockVisual();
+      }
+
+      // Dispatch Spatial 3D Audio Events
+      const sfxList = Array.isArray(tel.audio_events) ? tel.audio_events : (Array.isArray(tel.audio) ? tel.audio : []);
+      for (const a of sfxList) {
+        audio.playEvent(a);
+        if (a && (a.type === 'callout_vi' || a.type === 'callout_fr') && (a.vi || a.en || a.text)) {
+          pushSubtitle(a.vi || a.text, a.en || a.text, a.type === 'callout_fr' ? 'CEFEO' : 'PAVN', a.pos || null);
         }
-      } catch (_) {} finally { decoding = false; }
+      }
     };
   }
   connect();
 
   // =========================================================================
-  // Dual Controls: Pointer Lock + Clean Colab-Iframe Drag-vs-Click Separation!
+  // 6. Dual Controls: Pointer Lock + Colab-Iframe Drag-vs-Click Separation
   // =========================================================================
   let dragging = false;
   let dragMoved = false;
   let dragStartX = 0, dragStartY = 0;
   let lastMouseX = 0, lastMouseY = 0;
 
-  function lockPointer() {
-    ensureAudio();
+  function lockPointerAndStart() {
+    audio.init();
+    setDrawerOpen(false);
     startModal.classList.add('hidden');
+    endModal.classList.add('hidden');
     sendMsg({ type: 'start' });
+    pushAllComfortToServer();
     try {
       const p = canvas.requestPointerLock && canvas.requestPointerLock();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch (_) {}
+    updateCursorLockVisual();
   }
 
-  document.getElementById('btn-play').addEventListener('click', lockPointer);
+  document.addEventListener('pointerlockchange', () => {
+    const nowLocked = (document.pointerLockElement === canvas);
+    const modalVisible = !startModal.classList.contains('hidden') || !endModal.classList.contains('hidden');
+    // Browser consumes [ESC] to exit Pointer Lock -> seamlessly open Tactical Pause & Comfort Drawer!
+    if (wasPointerLocked && !nowLocked && !modalVisible && !drawerOpen) {
+      setDrawerOpen(true);
+    }
+    wasPointerLocked = nowLocked;
+    updateCursorLockVisual();
+  });
+
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('mousedown', (e) => {
-    ensureAudio();
+    if (drawerOpen) return;
+    audio.init();
     if (document.pointerLockElement === canvas) {
       sendMsg({ type: 'mouse_btn', btn: e.button, down: true });
       return;
     }
-    // Non-Pointer-Lock mode (Google Colab iframe): separate Drag (>5px = look only) from Click (<5px = fire)!
+    // Non-Pointer-Lock fallback (Google Colab iframe): Drag (>5px = look) vs Click (<5px = fire)
     if (e.button === 0) {
       dragging = true;
       dragMoved = false;
@@ -682,7 +2122,9 @@
       sendMsg({ type: 'mouse_btn', btn: 2, down: true });
     }
   });
+
   window.addEventListener('mouseup', (e) => {
+    if (drawerOpen) return;
     if (document.pointerLockElement === canvas) {
       sendMsg({ type: 'mouse_btn', btn: e.button, down: false });
       return;
@@ -691,7 +2133,6 @@
       const wasClick = !dragMoved;
       dragging = false;
       if (wasClick) {
-        // Quick click in Colab iframe -> clean single shot (or lock pointer if allowed) without wasting ammo on drag!
         sendMsg({ type: 'start' });
         sendMsg({ type: 'mouse_btn', btn: 0, down: true });
         setTimeout(() => sendMsg({ type: 'mouse_btn', btn: 0, down: false }), 65);
@@ -704,7 +2145,9 @@
       sendMsg({ type: 'mouse_btn', btn: 2, down: false });
     }
   });
+
   window.addEventListener('mousemove', (e) => {
+    if (drawerOpen) return;
     if (document.pointerLockElement === canvas) {
       sendMsg({ type: 'mouse_move', dx: e.movementX || 0, dy: e.movementY || 0 });
     } else if (dragging) {
@@ -714,109 +2157,190 @@
       if (dragMoved) {
         const dx = (e.clientX - lastMouseX) * 1.40;
         const dy = (e.clientY - lastMouseY) * 1.40;
-        lastMouseX = e.clientX; lastMouseY = e.clientY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
         sendMsg({ type: 'mouse_move', dx, dy });
       }
     }
   });
 
-  document.querySelectorAll('.wslot').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      ensureAudio();
-      sendMsg({ type: 'weapon', id: btn.dataset.wpn });
-    });
-  });
-
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'F9') {
+    if (e.code === 'Escape' && !e.repeat) {
+      const modalVisible = !startModal.classList.contains('hidden') || !endModal.classList.contains('hidden');
+      if (!modalVisible) {
+        e.preventDefault();
+        if (drawerOpen) {
+          lockPointerAndStart();
+        } else {
+          setDrawerOpen(true);
+        }
+      }
+      return;
+    }
+    if (e.code === 'F9' && !e.repeat) {
       e.preventDefault();
-      document.body.classList.toggle('clean-hud');
-      sendMsg({ type: 'zero_hud', enabled: document.body.classList.contains('clean-hud') });
+      settings.zeroHudClean = !settings.zeroHudClean;
+      sendMsg({ type: 'zero_hud', enabled: settings.zeroHudClean });
       return;
     }
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) {
       e.preventDefault();
-      ensureAudio();
+      audio.init();
       if (!startModal.classList.contains('hidden')) {
-        lockPointer();
+        lockPointerAndStart();
+        return;
+      }
+      if (drawerOpen) {
+        lockPointerAndStart();
         return;
       }
       if (!endModal.classList.contains('hidden')) {
         endModal.classList.add('hidden');
         sendMsg({ type: 'reset' });
-        lockPointer();
+        lockPointerAndStart();
         return;
       }
       sendMsg({ type: 'key', code: e.code, down: true });
       return;
     }
+    if (drawerOpen) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (!e.repeat) sendMsg({ type: 'key', code: e.code, down: true });
   });
+
   window.addEventListener('keyup', (e) => {
+    if (drawerOpen) return;
     sendMsg({ type: 'key', code: e.code, down: false });
   });
 
-  // Start Overlay Buttons
+  // =========================================================================
+  // 7. Start / End / [ESC] Comfort Drawer Bindings
+  // =========================================================================
   const launchCampaign = (theater, act) => {
-    ensureAudio();
+    audio.init();
+    setDrawerOpen(false);
     startModal.classList.add('hidden');
     endModal.classList.add('hidden');
     sendMsg({ type: 'switch', theater, act, auto_start: true });
-    lockPointer();
+    pushAllComfortToServer();
+    lockPointerAndStart();
   };
+
   document.getElementById('start-a1-act4').addEventListener('click', () => launchCampaign('hill_a1', 4));
-  document.getElementById('start-hanoi').addEventListener('click', () => launchCampaign('hanoi_1946', 1));
   document.getElementById('start-a1-full').addEventListener('click', () => launchCampaign('hill_a1', 1));
   document.getElementById('start-a1-tnt').addEventListener('click', () => launchCampaign('hill_a1', 3));
+  document.getElementById('start-hanoi').addEventListener('click', () => launchCampaign('hanoi_1946', 1));
 
   document.getElementById('btn-replay').addEventListener('click', () => {
-    ensureAudio(); endModal.classList.add('hidden'); sendMsg({ type: 'reset' }); lockPointer();
+    audio.init(); endModal.classList.add('hidden'); sendMsg({ type: 'reset' }); lockPointerAndStart();
   });
   document.getElementById('btn-other-theater').addEventListener('click', () => {
     launchCampaign(currentTheater === 'hanoi_1946' ? 'hill_a1' : 'hanoi_1946', currentTheater === 'hanoi_1946' ? 4 : 1);
   });
 
-  document.querySelectorAll('button[data-theater]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      ensureAudio(); startModal.classList.add('hidden'); endModal.classList.add('hidden');
-      sendMsg({ type: 'switch', theater: btn.dataset.theater, act: Number(btn.dataset.act), auto_start: true });
-    });
+  document.getElementById('btn-resume').addEventListener('click', lockPointerAndStart);
+  escBackdrop.addEventListener('click', lockPointerAndStart);
+  interactEl.addEventListener('click', () => { audio.init(); sendMsg({ type: 'interact' }); });
+  document.getElementById('btn-tnt-drawer').addEventListener('click', () => {
+    audio.init(); setDrawerOpen(false); sendMsg({ type: 'tnt' });
+  });
+  document.getElementById('btn-reset-mission').addEventListener('click', () => {
+    audio.init(); setDrawerOpen(false); sendMsg({ type: 'reset' }); lockPointerAndStart();
+  });
+  document.querySelectorAll('#esc-drawer button[data-theater]').forEach((btn) => {
+    btn.addEventListener('click', () => launchCampaign(btn.dataset.theater, Number(btn.dataset.act)));
   });
 
-  interactEl.addEventListener('click', () => { ensureAudio(); sendMsg({ type: 'interact' }); });
-  document.getElementById('btn-tnt').addEventListener('click', () => { ensureAudio(); sendMsg({ type: 'tnt' }); });
-  document.getElementById('btn-clean').addEventListener('click', () => {
-    document.body.classList.toggle('clean-hud');
-    sendMsg({ type: 'zero_hud', enabled: document.body.classList.contains('clean-hud') });
-  });
-  document.getElementById('btn-settings').addEventListener('click', () => {
-    document.getElementById('comfort-panel').classList.toggle('open');
+  // P0 Control 1: Camera Stability / Shake (15% - 100%)
+  function setStabilityPct(pct) {
+    settings.cameraStabilityPct = Math.max(15, Math.min(100, Number(pct)));
+    syncSettingsUI();
+    persistSettings();
+    sendMsg({ type: 'comfort', camera_stability: settings.cameraStabilityPct / 100 });
+  }
+  slStab.addEventListener('input', () => setStabilityPct(slStab.value));
+  document.querySelectorAll('button[data-stab]').forEach((b) => {
+    b.addEventListener('click', () => setStabilityPct(b.dataset.stab));
   });
 
-  const bindSlider = (id, lbl, key) => {
-    const el = document.getElementById(id);
-    el.addEventListener('input', () => {
-      document.getElementById(lbl).textContent = el.value;
-      sendMsg({ type: 'comfort', [key]: Number(el.value) });
-    });
-  };
-  bindSlider('sl-dist', 'val-dist', 'distortion');
-  bindSlider('sl-ca', 'val-ca', 'ca_scale');
-  bindSlider('sl-stab', 'val-stab', 'camera_stability');
-  bindSlider('sl-grain', 'val-grain', 'grain');
-  if (chkTinnitusSafe) {
-    chkTinnitusSafe.addEventListener('change', () => {
-      sendMsg({ type: 'comfort', tinnitus_safe: chkTinnitusSafe.checked });
-    });
-  }
-  if (chkSubtitles) {
-    chkSubtitles.addEventListener('change', () => {
-      calloutBox.style.display = chkSubtitles.checked ? '' : 'none';
-      sendMsg({ type: 'comfort', subtitles_enabled: chkSubtitles.checked });
-    });
-  }
+  // P0 Control 2: Fisheye Distortion (0% - 100%)
+  slDist.addEventListener('input', () => {
+    settings.fisheyePct = Math.max(0, Math.min(100, Number(slDist.value)));
+    syncSettingsUI();
+    persistSettings();
+    sendMsg({ type: 'comfort', distortion: settings.fisheyePct / 100 });
+  });
+
+  // P0 Control 3: Field of View — FOV (75° - 110°)
+  slFov.addEventListener('input', () => {
+    settings.fovDeg = Math.max(75, Math.min(110, Number(slFov.value)));
+    syncSettingsUI();
+    persistSettings();
+    sendMsg({ type: 'comfort', fov_deg: settings.fovDeg });
+  });
+
+  // Secondary Optics: CA & Film Grain
+  slCa.addEventListener('input', () => {
+    settings.caPct = Math.max(0, Math.min(100, Number(slCa.value)));
+    syncSettingsUI();
+    persistSettings();
+    sendMsg({ type: 'comfort', ca_scale: settings.caPct / 100 });
+  });
+  slGrain.addEventListener('input', () => {
+    settings.grain = Math.max(0, Math.min(0.03, Number(slGrain.value)));
+    syncSettingsUI();
+    persistSettings();
+    sendMsg({ type: 'comfort', grain: settings.grain });
+  });
+
+  // Master Volume
+  slVol.addEventListener('input', () => {
+    settings.masterVolumePct = Math.max(0, Math.min(100, Number(slVol.value)));
+    syncSettingsUI();
+    persistSettings();
+    audio.setMasterVolume(settings.masterVolumePct / 100);
+  });
+
+  // P0 Control 4: Tinnitus Safe Filter + Live Test Preview Button
+  chkTinnitusSafe.addEventListener('change', () => {
+    settings.tinnitusSafe = chkTinnitusSafe.checked;
+    persistSettings();
+    audio.setTinnitusSafe(settings.tinnitusSafe);
+    sendMsg({ type: 'comfort', tinnitus_safe: settings.tinnitusSafe });
+  });
+  document.getElementById('btn-test-tinnitus').addEventListener('click', () => {
+    audio.init();
+    audio.setTinnitusSafe(settings.tinnitusSafe);
+    audio.triggerTinnitus(0.85, 2.8);
+  });
+  document.getElementById('btn-test-hrtf').addEventListener('click', () => {
+    audio.previewHRTFSweep();
+  });
+
+  // P0 Control 5: Directional Subtitles (Off / VI / EN / VI+EN)
+  selSubtitles.addEventListener('change', () => {
+    settings.subtitleMode = selSubtitles.value;
+    syncSettingsUI();
+    persistSettings();
+    sendMsg({ type: 'comfort', subtitles_enabled: settings.subtitleMode !== 'Off', subtitle_mode: settings.subtitleMode });
+  });
+
+  // Control 6: CameraOverlayMode (Raw1954 / Archival16mm / ModernBodycam)
+  selOverlay.addEventListener('change', () => {
+    settings.cameraOverlayMode = selOverlay.value;
+    syncSettingsUI();
+    persistSettings();
+    sendMsg({ type: 'comfort', camera_overlay_mode: settings.cameraOverlayMode });
+  });
+
+  // Optional Dev Telemetry Toggle (OFF by default)
+  chkDevTelemetry.addEventListener('change', () => {
+    settings.showDevTelemetry = chkDevTelemetry.checked;
+    applyDevTelemetryVisibility();
+  });
+
+  syncSettingsUI();
+  updateCursorLockVisual();
 })();
 </script>
 </body>

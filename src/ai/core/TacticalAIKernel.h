@@ -558,6 +558,7 @@ namespace Project54::AI
 
         void RegisterGrenade(const ActiveGrenadeThreat& Grenade);
         void TickGrenades(float DtSec);
+        void TickGrenadesAtTime(float DtSec, float NowSec);
         [[nodiscard]] const std::vector<ActiveGrenadeThreat>& GetActiveGrenades() const noexcept { return ActiveGrenades; }
 
         bool TryEmitCallout(const CalloutEvent& Event, float MinSpeakerCooldownSec, std::vector<CalloutEvent>& OutLog);
@@ -576,7 +577,9 @@ namespace Project54::AI
         std::unordered_map<std::string, float> AgentLastSwitchTimeSec;
         std::unordered_map<std::string, RecentCoverTaboo> AgentRecentTaboo;
         std::unordered_map<std::string, float> SpeakerLastCalloutTimeSec;
+        std::unordered_map<std::string, float> SpeakerCalloutKeyLastTimeSec;
         std::vector<ActiveGrenadeThreat> ActiveGrenades;
+        float LastGrenadeTickTimeSec = -1.0f;
     };
 
     // -------------------------------------------------------------------------

@@ -1,0 +1,164 @@
+{
+  "schema_version": "3.0.0",
+  "project": "Project: 54",
+  "studio": "MythForge Interactive",
+  "owner": "fps-qa-performance-auditor",
+  "co_maintainers": [
+    "photoreal-tech-artist",
+    "project54-cloud-producer",
+    "spatial-audio-ux-director"
+  ],
+  "budget_usd": 0.0,
+  "commercial_cleared": true,
+  "engine_year1": "Godot 4.4.1 Forward+ Vulkan",
+  "active_phase": "v3_0_foundation",
+  "registry_contract": {
+    "allowed_origin_types": [
+      "photogrammetry_scan",
+      "verified_3d_library",
+      "ai_reconstructed_retopo_baked",
+      "mpfb2_cc0_cloth_sim"
+    ],
+    "allowed_licenses": [
+      "CC0 1.0",
+      "CC-BY 4.0",
+      "MIT",
+      "Apache-2.0",
+      "Fab Standard Free",
+      "Mixamo Runtime-Compiled Only",
+      "Sonniss GDC Royalty-Free",
+      "FMOD Indie Free (<$200k Revenue)"
+    ],
+    "ai_reconstructed_prop_cap": {
+      "phase_3a_max": 4,
+      "vertical_slice_max": 12,
+      "require_ai_albedo_discarded": true,
+      "require_cc0_pbr_retexture": true,
+      "disallowed_categories_for_ai_3d": [
+        "weapon_1p",
+        "character_1p",
+        "character_3p",
+        "human_face_or_hands"
+      ]
+    },
+    "required_hero_entry_fields": [
+      "asset_id",
+      "display_name",
+      "category",
+      "theater",
+      "origin_type",
+      "source_platform",
+      "source_url",
+      "author",
+      "license",
+      "commercial_cleared",
+      "file_path",
+      "sha256",
+      "lod0_tris",
+      "texture_max_px"
+    ]
+  },
+  "phase_3a_required_hero_ids": [
+    {
+      "asset_id": "HERO_WPN_MosinM44_1954",
+      "category": "weapon_1p",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["verified_3d_library", "photogrammetry_scan"],
+      "lod0_tris_range": [18000, 35000],
+      "required_bones": ["BoltBone", "MagBone", "TriggerBone"],
+      "required_sockets": [
+        "GripSocket_L",
+        "GripSocket_R",
+        "RearSightSocket",
+        "FrontSightSocket",
+        "MuzzleSocket",
+        "EjectSocket",
+        "BoltHandleSocket",
+        "MagWellSocket"
+      ],
+      "notes": "Historically accurate 1954 Mosin-Nagant M44 carbine (internal 5-round box magazine, straight bolt handle, folding cruciform bayonet; zero detachable modern box mag)."
+    },
+    {
+      "asset_id": "HERO_1P_Hands_Sleeve_PAVN",
+      "category": "character_1p",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["mpfb2_cc0_cloth_sim", "verified_3d_library"],
+      "lod0_tris_max": 16000,
+      "notes": "MPFB2 CC0 human hands with realistic skin pores/knuckles/nails + Blender Cloth Sim khaki sleeve (linear albedo 0.08-0.18, zero crushed black)."
+    },
+    {
+      "asset_id": "HERO_3P_Soldier_PAVN_1954",
+      "category": "character_3p",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["mpfb2_cc0_cloth_sim"],
+      "lod0_tris_max": 18000,
+      "notes": "Dynamic skinned prefab .glb (<=65 bones, Southeast Asian 164-168cm proportion, pith helmet with camo netting/leaves, white night-ID cloth strip, rubber sandals). Mixamo raw .fbx stays strictly outside public git."
+    },
+    {
+      "asset_id": "HERO_PROP_Banyan_Stump_Charred",
+      "category": "organic_hero_prop",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["ai_reconstructed_retopo_baked", "photogrammetry_scan"],
+      "notes": "TripoSG (MIT) + u2net (Apache-2.0) ortho reconstruction -> AI albedo discarded -> Blender retopo + 4K CC0 charred bark PBR."
+    },
+    {
+      "asset_id": "HERO_PROP_Sandbag_Cluster_A",
+      "category": "organic_hero_prop",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["ai_reconstructed_retopo_baked", "photogrammetry_scan", "verified_3d_library"],
+      "notes": "Slumped burlap sandbag breastwork cluster calibrated to 108-112 cm cover height."
+    },
+    {
+      "asset_id": "HERO_PROP_Sandbag_Cluster_B",
+      "category": "organic_hero_prop",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["ai_reconstructed_retopo_baked", "photogrammetry_scan", "verified_3d_library"],
+      "notes": "Secondary slumped burlap sandbag cluster with woven burlap micro-normal and mud-stained base skirt."
+    },
+    {
+      "asset_id": "HERO_PROP_Bunker_Concrete_Threshold",
+      "category": "architecture_hero",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["ai_reconstructed_retopo_baked", "photogrammetry_scan", "verified_3d_library"],
+      "notes": "Spalled reinforced concrete bunker doorway arch with exposed rebar, splintered timber jamb, and grounded 3D rubble transition skirt."
+    },
+    {
+      "asset_id": "HERO_PROP_Hurricane_Lantern_1954",
+      "category": "historical_prop",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["photogrammetry_scan", "verified_3d_library"],
+      "notes": "Real glass globe + tin shroud hurricane kerosene lantern (warm controlled filament glow, zero pure white blowout)."
+    },
+    {
+      "asset_id": "HERO_PROP_FieldPhone_EE8",
+      "category": "historical_prop",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["photogrammetry_scan", "verified_3d_library"],
+      "notes": "1954 wartime EE-8 / captured field telephone unit with coiled handset cord."
+    },
+    {
+      "asset_id": "HERO_PROP_StickGrenade_1954",
+      "category": "historical_prop",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["photogrammetry_scan", "verified_3d_library"],
+      "notes": "Historically accurate wooden-handle stick grenade resting on bunker ammo crate."
+    },
+    {
+      "asset_id": "HERO_PROP_AmmoCrate_Wood",
+      "category": "historical_prop",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["photogrammetry_scan", "verified_3d_library"],
+      "notes": "Weathered timber ammunition crate with iron clasps and mud wear."
+    },
+    {
+      "asset_id": "HERO_PROP_Flag_1954_RoundedStar",
+      "category": "historical_prop",
+      "theater": "hill_a1_shot1",
+      "allowed_origins": ["mpfb2_cc0_cloth_sim", "verified_3d_library"],
+      "notes": "1945-1955 historical rounded-point yellow star on red field, cloth-simulated fabric with frayed hem on bamboo pole."
+    }
+  ],
+  "hero_assets": [],
+  "environment_materials": [],
+  "audio_assets": []
+}

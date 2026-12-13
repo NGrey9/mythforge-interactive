@@ -1,0 +1,1394 @@
+{
+  "schema_version": "3.0.0",
+  "contract_id": "P54-V3-WEAPON-RIG-SOCKET-CONTRACT",
+  "project": "Project: 54",
+  "studio": "MythForge Interactive",
+  "owner": "gunplay-ballistics-designer",
+  "approved_master_plan": "art-pipeline/V3-PHOTOREAL-REFORM-MASTER-PLAN.md",
+  "upstream_ballistics_sources": [
+    "design/gunplay/data/weapons-1954-hill-a1.json",
+    "design/gunplay/data/weapons-full-campaign-1946-1954.json",
+    "design/gunplay/data/penetration-matrix.json"
+  ],
+  "downstream_consumers": [
+    "photoreal-tech-artist",
+    "ue5-animation-physics-architect",
+    "fps-gameplay-programmer",
+    "fps-qa-performance-auditor"
+  ],
+  "commercial_ip_clean": true,
+  "units": {
+    "linear_rig_and_dimensions": "mm",
+    "ballistic_geometry_legacy_compat": "cm",
+    "velocity": "m/s",
+    "distance": "m",
+    "angles": "deg",
+    "time_sec": "sec",
+    "time_ms": "ms",
+    "mass": "kg"
+  },
+  "coordinate_convention": {
+    "canonical_contract_space": {
+      "forward_axis": "+X (Bore/Muzzle Direction)",
+      "right_axis": "+Y (Weapon Right / Right Ejection Side)",
+      "up_axis": "+Z (Toward Iron Sights)",
+      "origin_datum_mm": [0.0, 0.0, 0.0],
+      "origin_description": "WeaponRoot pivot anchored at GripSocket_R (right-hand wrist/pistol-grip neutral palm center) so 1P dual-arm IK and recoil springs operate around natural shoulder-hand torque pivot."
+    },
+    "engine_adapters": {
+      "cpp20_and_ue5": {
+        "scale_from_mm": 0.1,
+        "output_unit": "cm",
+        "axis_mapping": "(X_out, Y_out, Z_out) = (+X_mm * 0.1, +Y_mm * 0.1, +Z_mm * 0.1)"
+      },
+      "godot4_and_gltf2": {
+        "scale_from_mm": 0.001,
+        "output_unit": "m",
+        "axis_mapping": "(X_out, Y_out, Z_out) = (+Y_mm * 0.001, +Z_mm * 0.001, -X_mm * 0.001)",
+        "note": "Matches single C++20 GDExtension CoordinateAdapter: C++ (+X Fwd, +Y Right, +Z Up) <-> Godot (-Z Fwd, +X Right, +Y Up)."
+      },
+      "blender_authoring": {
+        "scale_from_mm": 0.001,
+        "output_unit": "m",
+        "axis_mapping": "(X_out, Y_out, Z_out) = (+Y_mm * 0.001, +X_mm * 0.001, +Z_mm * 0.001)",
+        "note": "Blender +Y Forward / +X Right / +Z Up exports cleanly to glTF 2.0 (-Z Forward / +X Right / +Y Up) with standard +Y Up glTF export."
+      }
+    }
+  },
+  "global_v3_mechanical_invariants": {
+    "mandatory_weapon_sockets": [
+      "GripSocket_L",
+      "GripSocket_R",
+      "RearSightSocket",
+      "FrontSightSocket",
+      "MuzzleSocket",
+      "EjectSocket",
+      "BoltHandleSocket",
+      "MagWellSocket"
+    ],
+    "mandatory_weapon_socket_count": 8,
+    "mandatory_articulated_bones": [
+      "BoltBone",
+      "MagBone",
+      "TriggerBone"
+    ],
+    "mandatory_articulated_bone_count": 3,
+    "root_skeleton_bone": "WeaponRoot",
+    "spawn_from_camera_center": false,
+    "spawn_socket_name": "MuzzleSocket",
+    "procedural_bmesh_hero_weapons_forbidden": true,
+    "ai_image_to_3d_weapons_forbidden": true,
+    "hold_r_diegetic_ammo_check_threshold_sec": 0.35,
+    "tap_r_reload_max_hold_sec": 0.349,
+    "bolt_cycle_commit_progress_ratio": 0.75,
+    "spring_recoil_damping_ratio_bounds": {
+      "formula": "zeta = c / (2 * sqrt(k))",
+      "min_hard": 0.55,
+      "max_hard": 1.15,
+      "recommended_campaign_band_min": 0.60,
+      "recommended_campaign_band_max": 1.05,
+      "max_substep_dt_sec": 0.008333,
+      "schur_cohn_stable_at_20fps_dt_0_05s": true
+    },
+    "ik_grip_lock_rules": {
+      "hand_l_target_socket": "GripSocket_L",
+      "hand_r_target_socket": "GripSocket_R",
+      "max_ik_stretch_ratio": 0.9995,
+      "max_hand_mesh_penetration_mm": 0.5,
+      "zero_frame_drift_via_skeleton_modifier_3d": true
+    },
+    "socket_semantic_roles": {
+      "GripSocket_L": "Support-hand 2-bone IK palm target (+X along palm forward, +Z out of thumb-ridge).",
+      "GripSocket_R": "Primary trigger-hand 2-bone IK palm target and WeaponRoot attachment datum.",
+      "RearSightSocket": "Optical center of rear V-notch or aperture peep sight (ADS sightline origin).",
+      "FrontSightSocket": "Top tip/center of front sight post/blade (ADS sightline forward alignment point).",
+      "MuzzleSocket": "Exact barrel crown bore centerline (physical projectile, muzzle flash, cordite smoke, gunshot audio origin).",
+      "EjectSocket": "Ejection port exit datum with unit local ejection velocity vector (casing spawn + bounce audio).",
+      "BoltHandleSocket": "Charging handle / bolt knob anchor for IK hand-off during 4-phase bolt cycling or open-bolt cocking.",
+      "MagWellSocket": "Magazine catch / internal stripper-clip feed bridge datum for reload & Hold-R ammo check."
+    }
+  },
+  "ads_iron_sight_closeup_validation_gate": {
+    "gate_id": "V3-GATE-ADS-IRONSIGHT-CLOSEUP",
+    "applies_to_qa_checks": ["CHECK_1", "CHECK_11", "CHECK_12", "CHECK_14", "CHECK_15"],
+    "hard_auto_veto_if_failed": "VETO-WEAPON",
+    "bodycam_optics_requirements": {
+      "sensor_width_mm": 6.4,
+      "sensor_class": "1/1.9-inch Rugged Bodycam CMOS (replaces defective V2 36mm DSLR DoF blur)",
+      "ads_dof_blur_on_hands_and_receiver_forbidden": true,
+      "camera_near_clip_max_mm": 30.0,
+      "eye_to_rear_sight_distance_mm_range": {
+        "min": 135.0,
+        "max": 195.0
+      },
+      "min_recoil_peak_clearance_to_near_clip_mm": 55.0
+    },
+    "collinearity_and_ballistic_zero_criteria": {
+      "rear_to_front_sight_vertical_delta_mm_max": 0.05,
+      "rear_to_front_sight_lateral_delta_mm_max": 0.05,
+      "ads_sightline_to_muzzle_zero_convergence_tolerance_mrad": 0.5,
+      "point_of_aim_equals_point_of_impact_at_zero_range_m": true,
+      "rear_sight_opening_unobstructed_visibility_required": true,
+      "front_sight_post_width_mm_range": {
+        "min": 1.6,
+        "max": 2.6
+      },
+      "rear_sight_notch_or_aperture_mm_range": {
+        "min": 1.5,
+        "max": 3.5
+      }
+    },
+    "mesh_and_pbr_closeup_criteria": {
+      "primary_firearm_lod0_tris_range": {
+        "min": 18000,
+        "max": 35000
+      },
+      "thrown_ordnance_lod0_tris_range": {
+        "min": 4000,
+        "max": 10000
+      },
+      "texture_resolution_px": 2048,
+      "texture_compression_formats": ["KTX2_BC7_Albedo_ORM", "KTX2_BC5_Normal"],
+      "min_texel_density_receiver_sights_px_per_cm": 64.0,
+      "machined_edge_chamfer_bevel_mm_range": {
+        "min": 0.4,
+        "max": 1.2
+      },
+      "required_micro_surface_features": [
+        "Blued/parkerized steel edge wear along bolt rails, sight hood, and receiver bridge",
+        "Gun oil micro-roughness breakup (no uniform plastic roughness)",
+        "Wood stock open grain, shellac wear, and monsoon moisture variation (where wooded)",
+        "Zero black-crushed pixels (mean crop luminance >= 0.04 on sunlit/bunker-rim steel)",
+        "Zero unsmoothed cylinder faceting visible at 15 cm ADS distance"
+      ],
+      "required_6crop_evidence": "Crop 1 (1:1 >= 384x384 uncompressed PNG) must include both 1P Hipfire Receiver/Hands close-up and 100% ADS Iron-Sight aligned frame."
+    }
+  },
+  "phase_deployment_manifest": {
+    "Phase_3A_HillA1_Shot1_PoC": [
+      "WPN_MosinM44",
+      "WPN_OF37_ThuPhao"
+    ],
+    "Phase_3B_HillA1_Full_Vertical_Slice": [
+      "WPN_PPSh41",
+      "WPN_MAT49",
+      "WPN_MAS36"
+    ],
+    "Chapter_2_Hanoi_1946_Post_VS": [
+      "WPN_StenMkII"
+    ]
+  },
+  "weapons": [
+    {
+      "WeaponId": "WPN_MosinM44",
+      "DisplayName": "Mosin-Nagant M44 / Type 53 Carbine",
+      "DisplayNameVI": "Sung truong ky binh Mosin-Nagant M44 / Kieu 53",
+      "V3DeploymentPhase": "Phase_3A_HillA1_Shot1_PoC",
+      "TheaterScope": ["T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "WeaponCategory": "BoltActionRifle",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": true,
+      "ai_usable": true,
+      "Caliber": "7.62x54mmR",
+      "MuzzleVelocityMPS": 820.0,
+      "RPM": 20,
+      "MagCapacity": 5,
+      "WeightKg": 3.90,
+      "ObstructionPullbackCm": 74.0,
+      "ADSTransitionSec": 0.24,
+      "ZeroRangeM": 50.0,
+      "dimensions_mm": {
+        "oal_mm": 1018.0,
+        "oal_bayonet_extended_mm": 1330.0,
+        "barrel_length_mm": 514.0,
+        "sight_radius_mm": 415.0,
+        "sight_height_over_bore_mm": 24.0,
+        "receiver_outer_diameter_mm": 34.5,
+        "stock_buttplate_x_mm": -310.0,
+        "muzzle_crown_x_mm": 708.0,
+        "breech_face_x_mm": 194.0
+      },
+      "mechanical_action": {
+        "action_type": "TurnBolt_4Phase_InternalBox",
+        "open_bolt": false,
+        "sear_delay_ms": 0.0,
+        "chamber_round_supported": true,
+        "feed_mechanism": "InternalBox_5RdStripperClip",
+        "detachable_box_mag_forbidden": true,
+        "flush_internal_magazine_required": true,
+        "max_mag_protrusion_below_trigger_guard_housing_mm": 0.0,
+        "straight_bolt_handle_with_round_knob_required": true,
+        "bolt_knob_diameter_mm": 18.5,
+        "folding_cruciform_bayonet_right_side_required": true,
+        "bayonet_default_state": "Folded_Locked_RightForendRecess",
+        "top_feed_stripper_clip_bridge_required": true,
+        "historical_anti_veto_notes": "STRICT P0 LAW: Zero detachable modern hunting/box magazine below stock. 5-rd staggered internal box sits flush inside birch/beech stock floorplate; straight 90-deg horizontal bolt handle with round knob; side-folding 4-flute cruciform spike bayonet folded on right side."
+      },
+      "lod_and_material_budget": {
+        "lod0_tris_min": 18000,
+        "lod0_tris_max": 35000,
+        "lod1_tris_max": 12000,
+        "lod2_tris_max": 5000,
+        "texture_set": "2K KTX2 BC7 Albedo/ORM + BC5 Normal",
+        "approved_sourcing": "Sketchfab CC0/CC-BY 4.0 verified historical M44 or millimeter CAD hard-surface in Blender (ZERO bmesh primitive / ZERO AI-3D)"
+      },
+      "sockets_mm": {
+        "GripSocket_L": {
+          "pos_mm": [355.0, -4.0, -16.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Left hand cradling wooden birch forend ahead of internal magazine well; clears folded bayonet on +Y right side."
+        },
+        "GripSocket_R": {
+          "pos_mm": [0.0, 0.0, 0.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Right hand gripping straight wrist stock tang immediately behind trigger guard."
+        },
+        "RearSightSocket": {
+          "pos_mm": [265.0, 0.0, 48.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "TangentLeaf_VNotch",
+          "notch_width_mm": 2.0,
+          "note": "Optical center of tangent V-notch leaf sight (24.0 mm above bore axis Z=+24.0 mm)."
+        },
+        "FrontSightSocket": {
+          "pos_mm": [680.0, 0.0, 48.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "HoodedRing_CylindricalPost",
+          "post_width_mm": 2.1,
+          "note": "Exact tip of hooded front post; 415.0 mm sight radius; 0.00 mm vertical/lateral delta to RearSightSocket."
+        },
+        "MuzzleSocket": {
+          "pos_mm": [708.0, 0.0, 24.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Exact barrel crown bore centerline (514.0 mm barrel from breech X=+194 mm). Spawns physical 7.62x54mmR projectile + large carbine muzzle flash."
+        },
+        "EjectSocket": {
+          "pos_mm": [138.0, 14.0, 34.0],
+          "rot_deg": [0.0, 31.0, 73.0],
+          "eject_dir_local": [-0.25, 0.82, 0.52],
+          "eject_speed_mps": 2.6,
+          "parent_bone": "WeaponRoot",
+          "note": "Split top-right receiver ejection port; kicks rimmed 7.62x54mmR spent case up-right during Bolt Cycle Phase 2 (t=0.46s)."
+        },
+        "BoltHandleSocket": {
+          "pos_mm": [82.0, 42.0, 24.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "BoltBone",
+          "note": "Center of 18.5 mm spherical steel bolt knob; child of BoltBone so right-hand IK tracks +90 deg lift and -112 mm rearward stroke."
+        },
+        "MagWellSocket": {
+          "pos_mm": [145.0, 0.0, 24.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Top split-bridge stripper-clip loading guide & internal 5-rd magazine mouth (hinged floorplate flush at Z=-38 mm)."
+        }
+      },
+      "articulated_bones": {
+        "BoltBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [82.0, 0.0, 24.0],
+          "rest_state": "Closed_Locked_Horizontal",
+          "rotation_axis_local": "+X",
+          "unlock_roll_deg": 90.0,
+          "translation_axis_local": "-X",
+          "rearward_stroke_mm": 112.0,
+          "ammo_check_crack_stroke_mm": 25.0,
+          "drives_meshes": ["BoltBody", "StraightBoltHandle_RoundKnob", "CockingPiece", "ExtractorCollar"]
+        },
+        "MagBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [145.0, 0.0, -38.0],
+          "rest_state": "Flush_Internal_Closed",
+          "is_detachable": false,
+          "follower_rise_per_round_mm": 9.5,
+          "stripper_clip_seat_offset_mm": [0.0, 0.0, 74.0],
+          "drives_meshes": ["InternalFollowerPlate", "FlushHingedFloorplate", "StripperClip_5Rd_Transient"]
+        },
+        "TriggerBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [48.0, 0.0, -14.0],
+          "pivot_axis_local": "+Y",
+          "pull_angle_deg": 18.0,
+          "reset_duration_sec": 0.06,
+          "drives_meshes": ["TriggerBlade"]
+        }
+      },
+      "bolt_cycle_4phase_contract": {
+        "enabled": true,
+        "total_duration_sec": 1.25,
+        "commit_progress_ratio": 0.75,
+        "commit_time_sec": 0.9375,
+        "interruptible_by": ["SwapWeapon", "Sprint", "Stunned"],
+        "resume_pending_if_interrupted_before_commit": true,
+        "phases": [
+          {
+            "phase_index": 1,
+            "phase_id": "Phase_1_Unlock_Lift",
+            "start_sec": 0.00,
+            "end_sec": 0.22,
+            "duration_sec": 0.22,
+            "bolt_roll_deg_delta": 90.0,
+            "bolt_translation_x_mm_delta": 0.0,
+            "hand_r_ik_target": "BoltHandleSocket",
+            "audio_cue": "event:/Weapons/WPN_MosinM44/BoltCycle",
+            "audio_marker": "Bolt_Unlock_Click@0.08s",
+            "mechanical_event": "Right hand breaks grip, rotates straight bolt handle +90 deg upward to cam dual locking lugs free."
+          },
+          {
+            "phase_index": 2,
+            "phase_id": "Phase_2_Extract_PullBack",
+            "start_sec": 0.22,
+            "end_sec": 0.56,
+            "duration_sec": 0.34,
+            "bolt_roll_deg_delta": 0.0,
+            "bolt_translation_x_mm_delta": -112.0,
+            "casing_eject_trigger_sec": 0.46,
+            "hand_r_ik_target": "BoltHandleSocket",
+            "audio_cue": "event:/Weapons/WPN_MosinM44/BoltCycle",
+            "audio_marker": "Bolt_PullBack_Slide@0.24s + Casing_Eject@0.46s",
+            "mechanical_event": "Bolt retracts 112 mm compressing mainspring; rimmed 7.62x54mmR brass ejects from EjectSocket at t=0.46s."
+          },
+          {
+            "phase_index": 3,
+            "phase_id": "Phase_3_Feed_PushForward",
+            "start_sec": 0.56,
+            "end_sec": 0.98,
+            "duration_sec": 0.42,
+            "bolt_roll_deg_delta": 0.0,
+            "bolt_translation_x_mm_delta": 112.0,
+            "chamber_commit_sec": 0.9375,
+            "hand_r_ik_target": "BoltHandleSocket",
+            "audio_cue": "event:/Weapons/WPN_MosinM44/BoltCycle",
+            "audio_marker": "Bolt_Feed_PushForward@0.62s",
+            "mechanical_event": "Bolt drives +112 mm forward, stripping fresh 7.62x54mmR round from 5-rd internal box; MagBone follower steps +9.5 mm."
+          },
+          {
+            "phase_index": 4,
+            "phase_id": "Phase_4_Lock_SlamDown",
+            "start_sec": 0.98,
+            "end_sec": 1.25,
+            "duration_sec": 0.27,
+            "bolt_roll_deg_delta": -90.0,
+            "bolt_translation_x_mm_delta": 0.0,
+            "hand_r_ik_target": "GripSocket_R_ReturnAt1.14s",
+            "audio_cue": "event:/Weapons/WPN_MosinM44/BoltCycle",
+            "audio_marker": "Bolt_Lock_Clack@1.06s",
+            "mechanical_event": "Bolt slams -90 deg down into locked battery, cocking piece engages sear, right hand returns to GripSocket_R."
+          }
+        ]
+      },
+      "reload_and_diegetic_ammo_check": {
+        "reload_empty_sec": 3.60,
+        "reload_empty_mode": "5Rd_StripperClip_TopThumbPush_AutoClipEjectOnBoltClose",
+        "reload_tactical_sec": 2.20,
+        "reload_single_open_close_overhead_sec": 1.10,
+        "reload_single_per_round_sec": 0.55,
+        "reload_single_fire_interruptible": true,
+        "hold_r_threshold_sec": 0.35,
+        "diegetic_ammo_check_duration_sec": 1.35,
+        "diegetic_ammo_check_interruptible_by": ["Fire", "ADS", "Sprint", "ThrowGrenade", "Stunned"],
+        "diegetic_ammo_check_exact_count": true,
+        "diegetic_ammo_check_pose": {
+          "receiver_tilt_roll_deg": -35.0,
+          "bolt_crack_open_mm": 25.0,
+          "left_thumb_retains_top_round": true,
+          "visual_readout": "Player directly counts 0-5 gleaming brass/copper-washed 7.62x54mmR cartridges inside open internal box magazine.",
+          "audio_event": "event:/Weapons/WPN_MosinM44/AmmoCheck"
+        }
+      },
+      "freeaim_and_spring_recoil": {
+        "deadzone_hipfire_deg": { "yaw": 11.0, "pitch": 8.0 },
+        "deadzone_ads_deg": { "yaw": 2.2, "pitch": 1.8 },
+        "trans_spring_stiffness_k": 144.0,
+        "trans_spring_damping_c": 16.2,
+        "trans_damping_ratio_zeta": 0.675,
+        "rot_spring_stiffness_k": 121.0,
+        "rot_spring_damping_c": 16.5,
+        "rot_damping_ratio_zeta": 0.75,
+        "kick_back_cm": 6.2,
+        "pitch_kick_deg": 4.8,
+        "yaw_kick_range_deg": [-1.1, 1.1],
+        "roll_snap_range_deg": [-1.4, 1.4],
+        "camera_punch_pitch_deg": 2.6,
+        "camera_punch_roll_deg": 0.9,
+        "ads_multiplier": 0.78,
+        "crouch_multiplier": 0.82,
+        "prone_multiplier": 0.62
+      },
+      "ads_closeup_override_metrics": {
+        "eye_to_rear_sight_mm": 168.0,
+        "peak_recoil_rear_sight_to_near_clip_mm": 76.0,
+        "sight_picture_signature": "Crisp tangent V-notch cradling centered hooded cylindrical front post; zero blur on receiver wood/bolt."
+      }
+    },
+    {
+      "WeaponId": "WPN_OF37_ThuPhao",
+      "DisplayName": "OF-37 Offensive Grenade / Thu Phao Charge",
+      "DisplayNameVI": "Luu dan OF-37 / Thu phao cong don",
+      "V3DeploymentPhase": "Phase_3A_HillA1_Shot1_PoC",
+      "TheaterScope": ["T1_HANOI_1946", "T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "WeaponCategory": "ThrownExplosive",
+      "IsFirearm": false,
+      "player_usable": true,
+      "vertical_slice_player_usable": true,
+      "ai_usable": true,
+      "Caliber": "HE_TNT_Blast",
+      "MuzzleVelocityMPS": 0.0,
+      "ThrowVelocityMPS": 18.5,
+      "UnderhandThrowVelocityMPS": 10.5,
+      "RPM": 0,
+      "MagCapacity": 2,
+      "WeightKg": 0.26,
+      "ObstructionPullbackCm": 35.0,
+      "ADSTransitionSec": 0.20,
+      "ZeroRangeM": 20.0,
+      "dimensions_mm": {
+        "oal_mm": 115.0,
+        "barrel_length_mm": 0.0,
+        "body_diameter_mm": 55.0,
+        "fuse_assembly_height_mm": 34.0,
+        "sight_radius_mm": 0.0,
+        "sight_height_over_bore_mm": 0.0
+      },
+      "mechanical_action": {
+        "action_type": "HandThrown_BillantMle1935_PullPinSpoon",
+        "open_bolt": false,
+        "sear_delay_ms": 0.0,
+        "chamber_round_supported": false,
+        "feed_mechanism": "HandThrown_PullFuse",
+        "detachable_box_mag_forbidden": true,
+        "fuse_delay_range_sec": [3.5, 4.5],
+        "fuse_default_sec": 4.0,
+        "prime_duration_sec": 0.55,
+        "max_hold_sec": 3.50,
+        "release_duration_sec": 0.60,
+        "rigidbody_wall_bounce_required": true,
+        "invisible_light_only_grenade_forbidden": true,
+        "historical_anti_veto_notes": "Thin-walled stamped aluminum OF-37 / waxed canvas Thu Phao body with physical Billant fuse spoon and pull-ring. MUST spawn solid RigidBody3D mesh with bounce acoustics + Mantaflow shockwave/debris flipbook (ZERO invisible OmniLight3D)."
+      },
+      "lod_and_material_budget": {
+        "lod0_tris_min": 4000,
+        "lod0_tris_max": 10000,
+        "lod1_tris_max": 3500,
+        "lod2_tris_max": 1200,
+        "texture_set": "2K KTX2 BC7 Albedo/ORM + BC5 Normal",
+        "approved_sourcing": "Sketchfab CC0/CC-BY 4.0 / Smithsonian / millimeter CAD hard-surface (ZERO procedural sphere/cylinder)"
+      },
+      "sockets_mm": {
+        "GripSocket_L": {
+          "pos_mm": [0.0, -28.0, 42.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "BoltBone",
+          "note": "Left index finger hooking pull-ring pin during 0.55s prime phase."
+        },
+        "GripSocket_R": {
+          "pos_mm": [0.0, 0.0, 0.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Right palm gripping grenade body and pinning safety spoon securely."
+        },
+        "RearSightSocket": {
+          "pos_mm": [-10.0, 0.0, 58.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "role": "ordnance_virtual_throw_alignment",
+          "note": "Virtual throw-arc alignment datum at fuse cap top."
+        },
+        "FrontSightSocket": {
+          "pos_mm": [10.0, 0.0, 58.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "role": "ordnance_virtual_throw_alignment",
+          "note": "Virtual throw-arc forward datum collinear with RearSightSocket."
+        },
+        "MuzzleSocket": {
+          "pos_mm": [28.0, 0.0, 20.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "role": "ordnance_release_origin",
+          "note": "Throw trajectory spawn datum for RigidBody3D grenade actor."
+        },
+        "EjectSocket": {
+          "pos_mm": [0.0, 22.0, 48.0],
+          "rot_deg": [0.0, 25.0, 60.0],
+          "eject_dir_local": [-0.15, 0.85, 0.50],
+          "eject_speed_mps": 2.2,
+          "parent_bone": "WeaponRoot",
+          "note": "Detaches fly-off safety spoon (MagBone) on throw release with metallic ping."
+        },
+        "BoltHandleSocket": {
+          "pos_mm": [0.0, -24.0, 46.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "BoltBone",
+          "note": "Pull-pin wire ring extraction anchor."
+        },
+        "MagWellSocket": {
+          "pos_mm": [0.0, 0.0, -52.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Base plug / canvas hip pouch seat datum."
+        }
+      },
+      "articulated_bones": {
+        "BoltBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [0.0, -14.0, 46.0],
+          "rest_state": "Pin_Inserted",
+          "translation_axis_local": "-Y",
+          "pull_stroke_mm": 35.0,
+          "drives_meshes": ["CotterPin_PullRing"]
+        },
+        "MagBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [0.0, 16.0, 46.0],
+          "rest_state": "Spoon_Held_Closed",
+          "release_pivot_deg": 65.0,
+          "drives_meshes": ["SafetySpoon_Lever"]
+        },
+        "TriggerBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [0.0, 0.0, 50.0],
+          "pivot_axis_local": "+X",
+          "strike_angle_deg": 42.0,
+          "drives_meshes": ["Billant_StrikerDetent"]
+        }
+      },
+      "bolt_cycle_4phase_contract": {
+        "enabled": false,
+        "total_duration_sec": 0.0,
+        "note": "Non-firearm thrown explosive; uses WeaponStateMachine GrenadeSubphase (Prime 0.55s -> Hold <= 3.50s -> Release 0.60s)."
+      },
+      "reload_and_diegetic_ammo_check": {
+        "reload_empty_sec": 1.15,
+        "reload_tactical_sec": 1.15,
+        "hold_r_threshold_sec": 0.35,
+        "diegetic_ammo_check_duration_sec": 0.90,
+        "diegetic_ammo_check_interruptible_by": ["Fire", "ADS", "Sprint", "ThrowGrenade", "Stunned"],
+        "diegetic_ammo_check_exact_count": true,
+        "diegetic_ammo_check_pose": {
+          "camera_glance_pitch_deg": -32.0,
+          "visual_readout": "Quick glance at left canvas hip pouch counting 0, 1, or 2 remaining OF-37 / Thu Phao charges.",
+          "audio_event": "event:/Weapons/WPN_OF37_ThuPhao/AmmoCheck"
+        }
+      },
+      "freeaim_and_spring_recoil": {
+        "deadzone_hipfire_deg": { "yaw": 11.0, "pitch": 8.0 },
+        "deadzone_ads_deg": { "yaw": 2.5, "pitch": 2.0 },
+        "trans_spring_stiffness_k": 100.0,
+        "trans_spring_damping_c": 17.0,
+        "trans_damping_ratio_zeta": 0.85,
+        "rot_spring_stiffness_k": 100.0,
+        "rot_spring_damping_c": 17.0,
+        "rot_damping_ratio_zeta": 0.85,
+        "kick_back_cm": 1.2,
+        "pitch_kick_deg": 2.5,
+        "yaw_kick_range_deg": [-0.6, 0.6],
+        "roll_snap_range_deg": [-1.2, 1.2],
+        "camera_punch_pitch_deg": 1.1,
+        "camera_punch_roll_deg": 0.6,
+        "ads_multiplier": 0.85,
+        "crouch_multiplier": 0.90,
+        "prone_multiplier": 0.75
+      },
+      "ads_closeup_override_metrics": {
+        "eye_to_rear_sight_mm": 180.0,
+        "peak_recoil_rear_sight_to_near_clip_mm": 138.0,
+        "sight_picture_signature": "Left thumb hooks pull-ring clearly visible without hand-mesh intersection; overhand/underhand throw posture."
+      }
+    },
+    {
+      "WeaponId": "WPN_PPSh41",
+      "DisplayName": "PPSh-41 Submachine Gun (71-Round Drum)",
+      "DisplayNameVI": "Tieu lien bang trong PPSh-41 (K-50 / 71 vien)",
+      "V3DeploymentPhase": "Phase_3B_HillA1_Full_Vertical_Slice",
+      "TheaterScope": ["T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "WeaponCategory": "SubmachineGun",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": true,
+      "ai_usable": true,
+      "Caliber": "7.62x25mm",
+      "MuzzleVelocityMPS": 488.0,
+      "RPM": 900,
+      "MagCapacity": 71,
+      "WeightKg": 5.45,
+      "ObstructionPullbackCm": 64.0,
+      "ADSTransitionSec": 0.22,
+      "ZeroRangeM": 40.0,
+      "dimensions_mm": {
+        "oal_mm": 843.0,
+        "barrel_length_mm": 269.0,
+        "sight_radius_mm": 370.0,
+        "sight_height_over_bore_mm": 30.0,
+        "drum_mag_outer_diameter_mm": 144.0,
+        "drum_mag_thickness_mm": 38.0,
+        "stock_buttplate_x_mm": -325.0,
+        "muzzle_crown_x_mm": 518.0,
+        "breech_face_x_mm": 249.0
+      },
+      "mechanical_action": {
+        "action_type": "OpenBolt_SimpleBlowback_SelectFire",
+        "open_bolt": true,
+        "sear_delay_ms": 22.0,
+        "chamber_round_supported": false,
+        "feed_mechanism": "DetachableDrum_71Rd",
+        "detachable_box_mag_forbidden": false,
+        "slotted_barrel_shroud_and_angled_compensator_required": true,
+        "open_bolt_empty_reload_cock_loud_ai_radius_m": 12.0,
+        "historical_anti_veto_notes": "Stamped slotted cooling shroud ending in integral slanted muzzle compensator, circular 71-round sheet-steel drum (144 mm OD), birch stock, top ejection port, open-bolt reciprocation."
+      },
+      "lod_and_material_budget": {
+        "lod0_tris_min": 20000,
+        "lod0_tris_max": 35000,
+        "lod1_tris_max": 12000,
+        "lod2_tris_max": 5000,
+        "texture_set": "2K KTX2 BC7 Albedo/ORM + BC5 Normal",
+        "approved_sourcing": "Sketchfab CC0/CC-BY 4.0 verified PPSh-41 or millimeter CAD hard-surface in Blender (ZERO bmesh / ZERO AI-3D)"
+      },
+      "sockets_mm": {
+        "GripSocket_L": {
+          "pos_mm": [278.0, -6.0, -28.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Left hand supporting lower wooden forend immediately forward of 71-round drum."
+        },
+        "GripSocket_R": {
+          "pos_mm": [0.0, 0.0, 0.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Right hand on birch semi-pistol wrist."
+        },
+        "RearSightSocket": {
+          "pos_mm": [125.0, 0.0, 58.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "FlipL_100m_200m_U_Notch",
+          "notch_width_mm": 2.2,
+          "note": "Flip-L rear sight notch (30.0 mm above bore axis Z=+28.0 mm)."
+        },
+        "FrontSightSocket": {
+          "pos_mm": [495.0, 0.0, 58.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "Hooded_FlatPost",
+          "post_width_mm": 2.0,
+          "note": "Hooded front sight post at shroud tip; 370.0 mm sight radius; 0.00 mm vertical/lateral delta to RearSightSocket."
+        },
+        "MuzzleSocket": {
+          "pos_mm": [518.0, 0.0, 28.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Muzzle crown inside integral angled compensator (269.0 mm barrel from breech X=+249 mm)."
+        },
+        "EjectSocket": {
+          "pos_mm": [178.0, 8.0, 42.0],
+          "rot_deg": [0.0, 68.0, 16.0],
+          "eject_dir_local": [-0.10, 0.35, 0.93],
+          "eject_speed_mps": 4.2,
+          "parent_bone": "WeaponRoot",
+          "note": "Top receiver ejection port spraying 7.62x25mm brass strongly upward-right at 900 RPM."
+        },
+        "BoltHandleSocket": {
+          "pos_mm": [58.0, 28.0, 30.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "BoltBone",
+          "note": "Right-side reciprocating charging handle with sliding safety catch; rests REARWARD when cocked (open bolt)."
+        },
+        "MagWellSocket": {
+          "pos_mm": [218.0, 0.0, -6.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Dovetail slot and hinged front latch seating 71-round drum magazine."
+        }
+      },
+      "articulated_bones": {
+        "BoltBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [58.0, 0.0, 28.0],
+          "rest_state": "Open_Cocked_Rear",
+          "empty_rest_pos_mm": [150.0, 0.0, 28.0],
+          "translation_axis_local": "+X",
+          "forward_drop_stroke_mm": 92.0,
+          "sear_delay_ms": 22.0,
+          "drives_meshes": ["BlowbackBoltBody", "RightChargingHandle", "SlidingSafetyCatch"]
+        },
+        "MagBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [218.0, 0.0, -78.0],
+          "rest_state": "Drum71_Latched",
+          "is_detachable": true,
+          "detach_vector_local": [0.0, 0.0, -1.0],
+          "detach_stroke_mm": 120.0,
+          "drives_meshes": ["DrumMag71_Housing", "DrumWindingKey"]
+        },
+        "TriggerBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [42.0, 0.0, -12.0],
+          "pivot_axis_local": "+Y",
+          "pull_angle_deg": 20.0,
+          "reset_duration_sec": 0.04,
+          "drives_meshes": ["TriggerBlade"]
+        }
+      },
+      "bolt_cycle_4phase_contract": {
+        "enabled": false,
+        "total_duration_sec": 0.0,
+        "note": "Full-auto/semi-auto open-bolt blowback (66.7 ms cyclic period at 900 RPM); manual cocking only required during empty reload (4.40s)."
+      },
+      "reload_and_diegetic_ammo_check": {
+        "reload_empty_sec": 4.40,
+        "reload_tactical_sec": 3.75,
+        "open_bolt_requires_cock_on_empty_only": true,
+        "hold_r_threshold_sec": 0.35,
+        "diegetic_ammo_check_duration_sec": 1.50,
+        "diegetic_ammo_check_interruptible_by": ["Fire", "ADS", "Sprint", "ThrowGrenade", "Stunned"],
+        "diegetic_ammo_check_exact_count": false,
+        "diegetic_ammo_tiers": ["Full_Above70Pct", "Half_40To70Pct", "Low_15To39Pct", "NearlyEmpty_Below15Pct"],
+        "diegetic_ammo_check_pose": {
+          "left_hand_drum_heft_mm": 18.0,
+          "visual_readout": "Left hand hefts heavy 71-rd drum upward 18 mm to gauge coil-spring weight without detaching drum.",
+          "audio_event": "event:/Weapons/WPN_PPSh41/AmmoCheck"
+        }
+      },
+      "freeaim_and_spring_recoil": {
+        "deadzone_hipfire_deg": { "yaw": 11.0, "pitch": 8.0 },
+        "deadzone_ads_deg": { "yaw": 2.5, "pitch": 2.0 },
+        "trans_spring_stiffness_k": 256.0,
+        "trans_spring_damping_c": 24.0,
+        "trans_damping_ratio_zeta": 0.75,
+        "rot_spring_stiffness_k": 225.0,
+        "rot_spring_damping_c": 22.5,
+        "rot_damping_ratio_zeta": 0.75,
+        "kick_back_cm": 2.3,
+        "pitch_kick_deg": 1.65,
+        "yaw_kick_range_deg": [-1.25, 1.25],
+        "roll_snap_range_deg": [-1.15, 1.15],
+        "camera_punch_pitch_deg": 0.85,
+        "camera_punch_roll_deg": 0.50,
+        "ads_multiplier": 0.78,
+        "crouch_multiplier": 0.82,
+        "prone_multiplier": 0.64
+      },
+      "ads_closeup_override_metrics": {
+        "eye_to_rear_sight_mm": 158.0,
+        "peak_recoil_rear_sight_to_near_clip_mm": 105.0,
+        "sight_picture_signature": "Flip-L U-notch over perforated shroud heat-shimmer; subtle cordite smoke builds after 12-round burst."
+      }
+    },
+    {
+      "WeaponId": "WPN_MAT49",
+      "DisplayName": "MAT-49 Submachine Gun",
+      "DisplayNameVI": "Tieu lien MAT-49 (Phap & chien loi pham)",
+      "V3DeploymentPhase": "Phase_3B_HillA1_Full_Vertical_Slice",
+      "TheaterScope": ["T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "WeaponCategory": "SubmachineGun",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": true,
+      "ai_usable": true,
+      "Caliber": "9x19mm",
+      "MuzzleVelocityMPS": 390.0,
+      "RPM": 600,
+      "MagCapacity": 32,
+      "WeightKg": 3.50,
+      "ObstructionPullbackCm": 56.0,
+      "ADSTransitionSec": 0.18,
+      "ZeroRangeM": 35.0,
+      "dimensions_mm": {
+        "oal_mm": 720.0,
+        "oal_wire_stock_collapsed_mm": 460.0,
+        "barrel_length_mm": 228.0,
+        "sight_radius_mm": 325.0,
+        "sight_height_over_bore_mm": 34.0,
+        "stock_buttplate_x_mm": -292.0,
+        "muzzle_crown_x_mm": 428.0,
+        "breech_face_x_mm": 200.0
+      },
+      "mechanical_action": {
+        "action_type": "OpenBolt_SimpleBlowback_FullAutoOnly",
+        "open_bolt": true,
+        "sear_delay_ms": 28.0,
+        "chamber_round_supported": false,
+        "feed_mechanism": "DetachableBox_32Rd",
+        "detachable_box_mag_forbidden": false,
+        "left_side_non_reciprocating_cocking_handle_required": true,
+        "telescoping_wire_stock_extended_combat_state": true,
+        "grip_safety_and_hinged_dust_cover_required": true,
+        "open_bolt_empty_reload_cock_loud_ai_radius_m": 12.0,
+        "historical_anti_veto_notes": "Stamped sheet-steel French MAT-49 with extended telescoping steel wire stock (720 mm OAL), ribbed vertical folding magazine housing gripped by left hand, LEFT-side cocking handle slot, right-side hinged dust cover, 28 ms open-bolt sear delay."
+      },
+      "lod_and_material_budget": {
+        "lod0_tris_min": 18000,
+        "lod0_tris_max": 35000,
+        "lod1_tris_max": 11000,
+        "lod2_tris_max": 4500,
+        "texture_set": "2K KTX2 BC7 Albedo/ORM + BC5 Normal",
+        "approved_sourcing": "Sketchfab CC0/CC-BY 4.0 verified MAT-49 or millimeter CAD hard-surface in Blender (ZERO bmesh / ZERO AI-3D)"
+      },
+      "sockets_mm": {
+        "GripSocket_L": {
+          "pos_mm": [186.0, -4.0, -42.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Left hand firmly gripping the distinctive ribbed vertical magazine-well housing."
+        },
+        "GripSocket_R": {
+          "pos_mm": [0.0, 0.0, 0.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Right hand on stamped pistol grip depressing rear grip safety."
+        },
+        "RearSightSocket": {
+          "pos_mm": [82.0, 0.0, 82.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "FlipL_50m_100m_AperturePeep",
+          "aperture_diameter_mm": 2.4,
+          "note": "Protected flip-L rear aperture peep (34.0 mm above bore axis Z=+48.0 mm)."
+        },
+        "FrontSightSocket": {
+          "pos_mm": [407.0, 0.0, 82.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "Hooded_TaperedBlade",
+          "post_width_mm": 1.9,
+          "note": "Hooded front sight blade; 325.0 mm sight radius; 0.00 mm vertical/lateral delta to RearSightSocket."
+        },
+        "MuzzleSocket": {
+          "pos_mm": [428.0, 0.0, 48.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "228.0 mm barrel crown bore centerline (breech at X=+200 mm)."
+        },
+        "EjectSocket": {
+          "pos_mm": [148.0, 20.0, 52.0],
+          "rot_deg": [0.0, 21.0, 81.0],
+          "eject_dir_local": [-0.15, 0.92, 0.36],
+          "eject_speed_mps": 3.4,
+          "parent_bone": "WeaponRoot",
+          "note": "Right-side ejection port beneath spring-loaded dust cover; throws 9x19mm casings right-upward."
+        },
+        "BoltHandleSocket": {
+          "pos_mm": [188.0, -26.0, 52.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Authentic LEFT-side non-reciprocating charging knob on MAT-49 receiver; stays forward during fire and slides -84 mm rearward to X=+104 mm when left hand racks bolt on empty reload."
+        },
+        "MagWellSocket": {
+          "pos_mm": [186.0, 0.0, 10.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Vertical stamped steel magazine housing and rear release paddle."
+        }
+      },
+      "articulated_bones": {
+        "BoltBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [104.0, 0.0, 48.0],
+          "rest_state": "Open_Cocked_Rear",
+          "empty_rest_pos_mm": [188.0, 0.0, 48.0],
+          "translation_axis_local": "+X",
+          "forward_drop_stroke_mm": 84.0,
+          "sear_delay_ms": 28.0,
+          "cocking_handle_non_reciprocating_during_fire": true,
+          "drives_meshes": ["OpenBoltBlock", "EjectionDustCoverFlap"]
+        },
+        "MagBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [186.0, 0.0, -88.0],
+          "rest_state": "Stick32_Seated",
+          "is_detachable": true,
+          "detach_vector_local": [0.0, 0.0, -1.0],
+          "detach_stroke_mm": 195.0,
+          "ammo_check_unhook_stroke_mm": 30.0,
+          "drives_meshes": ["StickMag32_Box", "MagFollower_VisibleWitnessBrass"]
+        },
+        "TriggerBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [34.0, 0.0, 16.0],
+          "pivot_axis_local": "+Y",
+          "pull_angle_deg": 19.0,
+          "reset_duration_sec": 0.05,
+          "drives_meshes": ["TriggerBlade", "RearGripSafetyBar"]
+        }
+      },
+      "bolt_cycle_4phase_contract": {
+        "enabled": false,
+        "total_duration_sec": 0.0,
+        "note": "Full-auto open-bolt blowback (600 RPM, 0.10s cycle) with 28.0 ms sear-release-to-ignition delay before projectile spawns at MuzzleSocket."
+      },
+      "reload_and_diegetic_ammo_check": {
+        "reload_empty_sec": 2.65,
+        "reload_tactical_sec": 2.15,
+        "open_bolt_requires_cock_on_empty_only": true,
+        "hold_r_threshold_sec": 0.35,
+        "diegetic_ammo_check_duration_sec": 1.20,
+        "diegetic_ammo_check_interruptible_by": ["Fire", "ADS", "Sprint", "ThrowGrenade", "Stunned"],
+        "diegetic_ammo_check_exact_count": false,
+        "diegetic_ammo_tiers": ["Full_Above80Pct", "AboveHalf_50To80Pct", "BelowHalf_20To49Pct", "NearlyEmpty_1To6Rds"],
+        "diegetic_ammo_check_pose": {
+          "receiver_tilt_roll_deg": 32.0,
+          "mag_unhook_stroke_mm": 30.0,
+          "visual_readout": "Tilt right, unhook 32-rd stick mag 30 mm downward to inspect brass glint through side witness holes, then slap home.",
+          "audio_event": "event:/Weapons/WPN_MAT49/AmmoCheck"
+        }
+      },
+      "freeaim_and_spring_recoil": {
+        "deadzone_hipfire_deg": { "yaw": 11.0, "pitch": 8.0 },
+        "deadzone_ads_deg": { "yaw": 2.5, "pitch": 2.0 },
+        "trans_spring_stiffness_k": 225.0,
+        "trans_spring_damping_c": 21.6,
+        "trans_damping_ratio_zeta": 0.72,
+        "rot_spring_stiffness_k": 196.0,
+        "rot_spring_damping_c": 22.4,
+        "rot_damping_ratio_zeta": 0.80,
+        "kick_back_cm": 1.9,
+        "pitch_kick_deg": 1.35,
+        "yaw_kick_range_deg": [-0.75, 0.85],
+        "roll_snap_range_deg": [-0.85, 0.85],
+        "camera_punch_pitch_deg": 0.65,
+        "camera_punch_roll_deg": 0.35,
+        "ads_multiplier": 0.80,
+        "crouch_multiplier": 0.84,
+        "prone_multiplier": 0.68
+      },
+      "ads_closeup_override_metrics": {
+        "eye_to_rear_sight_mm": 152.0,
+        "peak_recoil_rear_sight_to_near_clip_mm": 103.0,
+        "sight_picture_signature": "Clean 2.4 mm aperture peep framing hooded front blade; stamped weld marks and parkerized grain sharp at 6.4 mm sensor."
+      }
+    },
+    {
+      "WeaponId": "WPN_MAS36",
+      "DisplayName": "MAS-36 Bolt-Action Rifle",
+      "DisplayNameVI": "Sung truong MAS-36 (Quan Vien Chinh Phap & chien loi pham)",
+      "V3DeploymentPhase": "Phase_3B_HillA1_Full_Vertical_Slice",
+      "TheaterScope": ["T1_HANOI_1946", "T2_DONGKHE_1950", "T3_DBP_APPROACH_AA_1954", "T4_HILLA1_1954"],
+      "WeaponCategory": "BoltActionRifle",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "Caliber": "7.5x54mm",
+      "MuzzleVelocityMPS": 820.0,
+      "RPM": 22,
+      "MagCapacity": 5,
+      "WeightKg": 3.72,
+      "ObstructionPullbackCm": 76.0,
+      "ADSTransitionSec": 0.23,
+      "ZeroRangeM": 50.0,
+      "dimensions_mm": {
+        "oal_mm": 1020.0,
+        "barrel_length_mm": 575.0,
+        "sight_radius_mm": 520.0,
+        "sight_height_over_bore_mm": 28.0,
+        "stock_buttplate_x_mm": -295.0,
+        "muzzle_crown_x_mm": 725.0,
+        "breech_face_x_mm": 150.0
+      },
+      "mechanical_action": {
+        "action_type": "TurnBolt_4Phase_DogLeg_InternalBox",
+        "open_bolt": false,
+        "sear_delay_ms": 0.0,
+        "chamber_round_supported": true,
+        "feed_mechanism": "InternalBox_5RdStripperClip",
+        "detachable_box_mag_forbidden": true,
+        "flush_internal_magazine_required": true,
+        "max_mag_protrusion_below_trigger_guard_housing_mm": 0.0,
+        "forward_dog_leg_bolt_handle_required": true,
+        "manual_safety_absent_historical": true,
+        "underbarrel_stowed_cruciform_bayonet_tube_required": true,
+        "historical_anti_veto_notes": "Distinctive two-piece walnut stock, forward-bent dog-leg bolt handle for rapid 1.15s cycling, receiver-mounted rear aperture peep, flush 5-rd internal box magazine, stowed underbarrel spike bayonet cap, zero manual safety."
+      },
+      "lod_and_material_budget": {
+        "lod0_tris_min": 18000,
+        "lod0_tris_max": 35000,
+        "lod1_tris_max": 12000,
+        "lod2_tris_max": 5000,
+        "texture_set": "2K KTX2 BC7 Albedo/ORM + BC5 Normal",
+        "approved_sourcing": "Sketchfab CC0/CC-BY 4.0 verified MAS-36 or millimeter CAD hard-surface in Blender (ZERO bmesh / ZERO AI-3D)"
+      },
+      "sockets_mm": {
+        "GripSocket_L": {
+          "pos_mm": [350.0, -4.0, -14.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Left hand gripping slim walnut forend ahead of flush 5-rd internal magazine."
+        },
+        "GripSocket_R": {
+          "pos_mm": [0.0, 0.0, 0.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Right hand on rear buttstock wrist."
+        },
+        "RearSightSocket": {
+          "pos_mm": [168.0, 0.0, 54.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "ReceiverBridge_SlidingAperturePeep",
+          "aperture_diameter_mm": 2.2,
+          "note": "Rear aperture peep on receiver bridge (28.0 mm above bore axis Z=+26.0 mm)."
+        },
+        "FrontSightSocket": {
+          "pos_mm": [688.0, 0.0, 54.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "ProtectedEars_SquarePost",
+          "post_width_mm": 2.0,
+          "note": "Protected-ear front post; 520.0 mm sight radius; 0.00 mm vertical/lateral delta to RearSightSocket."
+        },
+        "MuzzleSocket": {
+          "pos_mm": [725.0, 0.0, 26.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "575.0 mm barrel crown bore centerline (breech at X=+150 mm)."
+        },
+        "EjectSocket": {
+          "pos_mm": [118.0, 14.0, 36.0],
+          "rot_deg": [0.0, 30.0, 72.0],
+          "eject_dir_local": [-0.24, 0.83, 0.50],
+          "eject_speed_mps": 2.7,
+          "parent_bone": "WeaponRoot",
+          "note": "Top-right receiver ejection port; kicks 7.5x54mm French rimless brass at t=0.42s of bolt cycle."
+        },
+        "BoltHandleSocket": {
+          "pos_mm": [64.0, 38.0, 20.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "BoltBone",
+          "note": "Forward-swept dog-leg bolt knob positioned close to trigger hand."
+        },
+        "MagWellSocket": {
+          "pos_mm": [125.0, 0.0, 24.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Top receiver stripper-clip guide feeding flush 5-round internal box."
+        }
+      },
+      "articulated_bones": {
+        "BoltBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [88.0, 0.0, 26.0],
+          "rest_state": "Closed_Locked_DogLeg",
+          "rotation_axis_local": "+X",
+          "unlock_roll_deg": 90.0,
+          "translation_axis_local": "-X",
+          "rearward_stroke_mm": 108.0,
+          "ammo_check_crack_stroke_mm": 25.0,
+          "drives_meshes": ["MAS36_BoltBody", "DogLeg_BoltHandle"]
+        },
+        "MagBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [125.0, 0.0, -34.0],
+          "rest_state": "Flush_Internal_Closed",
+          "is_detachable": false,
+          "follower_rise_per_round_mm": 9.2,
+          "drives_meshes": ["InternalFollowerPlate", "FlushStampedFloorplate", "StripperClip_5Rd_Transient"]
+        },
+        "TriggerBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [44.0, 0.0, -14.0],
+          "pivot_axis_local": "+Y",
+          "pull_angle_deg": 17.0,
+          "reset_duration_sec": 0.055,
+          "drives_meshes": ["TriggerBlade"]
+        }
+      },
+      "bolt_cycle_4phase_contract": {
+        "enabled": true,
+        "total_duration_sec": 1.15,
+        "commit_progress_ratio": 0.75,
+        "commit_time_sec": 0.8625,
+        "interruptible_by": ["SwapWeapon", "Sprint", "Stunned"],
+        "resume_pending_if_interrupted_before_commit": true,
+        "phases": [
+          {
+            "phase_index": 1,
+            "phase_id": "Phase_1_Unlock_Lift",
+            "start_sec": 0.00,
+            "end_sec": 0.20,
+            "duration_sec": 0.20,
+            "bolt_roll_deg_delta": 90.0,
+            "bolt_translation_x_mm_delta": 0.0,
+            "hand_r_ik_target": "BoltHandleSocket",
+            "audio_cue": "event:/Weapons/WPN_MAS36/BoltCycle",
+            "mechanical_event": "Dog-leg bolt handle lifted +90 deg to unlock rear lugs."
+          },
+          {
+            "phase_index": 2,
+            "phase_id": "Phase_2_Extract_PullBack",
+            "start_sec": 0.20,
+            "end_sec": 0.51,
+            "duration_sec": 0.31,
+            "bolt_roll_deg_delta": 0.0,
+            "bolt_translation_x_mm_delta": -108.0,
+            "casing_eject_trigger_sec": 0.42,
+            "hand_r_ik_target": "BoltHandleSocket",
+            "audio_cue": "event:/Weapons/WPN_MAS36/BoltCycle",
+            "mechanical_event": "Bolt pulls -108 mm rearward; 7.5x54mm spent brass ejects at t=0.42s."
+          },
+          {
+            "phase_index": 3,
+            "phase_id": "Phase_3_Feed_PushForward",
+            "start_sec": 0.51,
+            "end_sec": 0.90,
+            "duration_sec": 0.39,
+            "bolt_roll_deg_delta": 0.0,
+            "bolt_translation_x_mm_delta": 108.0,
+            "chamber_commit_sec": 0.8625,
+            "hand_r_ik_target": "BoltHandleSocket",
+            "audio_cue": "event:/Weapons/WPN_MAS36/BoltCycle",
+            "mechanical_event": "Bolt drives +108 mm forward feeding next 7.5x54mm round from internal box."
+          },
+          {
+            "phase_index": 4,
+            "phase_id": "Phase_4_Lock_SlamDown",
+            "start_sec": 0.90,
+            "end_sec": 1.15,
+            "duration_sec": 0.25,
+            "bolt_roll_deg_delta": -90.0,
+            "bolt_translation_x_mm_delta": 0.0,
+            "hand_r_ik_target": "GripSocket_R_ReturnAt1.05s",
+            "audio_cue": "event:/Weapons/WPN_MAS36/BoltCycle",
+            "mechanical_event": "Dog-leg handle slams -90 deg down into locked battery; right hand returns to GripSocket_R."
+          }
+        ]
+      },
+      "reload_and_diegetic_ammo_check": {
+        "reload_empty_sec": 3.45,
+        "reload_tactical_sec": 1.95,
+        "reload_single_open_close_overhead_sec": 0.95,
+        "reload_single_per_round_sec": 0.50,
+        "reload_single_fire_interruptible": true,
+        "hold_r_threshold_sec": 0.35,
+        "diegetic_ammo_check_duration_sec": 1.30,
+        "diegetic_ammo_check_interruptible_by": ["Fire", "ADS", "Sprint", "ThrowGrenade", "Stunned"],
+        "diegetic_ammo_check_exact_count": true,
+        "diegetic_ammo_check_pose": {
+          "receiver_tilt_roll_deg": -35.0,
+          "bolt_crack_open_mm": 25.0,
+          "visual_readout": "Campaign player-captured mode: tilt receiver -35 deg, crack dog-leg bolt 25 mm, count 0-5 brass rounds (inactive in Year-1 Vertical Slice where MAS-36 is AI-only).",
+          "audio_event": "event:/Weapons/WPN_MAS36/AmmoCheck"
+        }
+      },
+      "freeaim_and_spring_recoil": {
+        "deadzone_hipfire_deg": { "yaw": 11.0, "pitch": 8.0 },
+        "deadzone_ads_deg": { "yaw": 2.2, "pitch": 1.8 },
+        "trans_spring_stiffness_k": 144.0,
+        "trans_spring_damping_c": 17.4,
+        "trans_damping_ratio_zeta": 0.725,
+        "rot_spring_stiffness_k": 121.0,
+        "rot_spring_damping_c": 17.6,
+        "rot_damping_ratio_zeta": 0.80,
+        "kick_back_cm": 5.4,
+        "pitch_kick_deg": 4.3,
+        "yaw_kick_range_deg": [-0.9, 0.9],
+        "roll_snap_range_deg": [-1.1, 1.1],
+        "camera_punch_pitch_deg": 2.2,
+        "camera_punch_roll_deg": 0.75,
+        "ads_multiplier": 0.78,
+        "crouch_multiplier": 0.82,
+        "prone_multiplier": 0.62
+      },
+      "ads_closeup_override_metrics": {
+        "eye_to_rear_sight_mm": 150.0,
+        "peak_recoil_rear_sight_to_near_clip_mm": 66.0,
+        "sight_picture_signature": "Crisp 2.2 mm receiver-bridge aperture centering square front post framed by protective ears."
+      }
+    },
+    {
+      "WeaponId": "WPN_StenMkII",
+      "DisplayName": "Sten Mk II Submachine Gun (1946 Hanoi)",
+      "DisplayNameVI": "Tieu lien Sten Mk II (Tu Ve Thanh Ha Noi 1946)",
+      "V3DeploymentPhase": "Chapter_2_Hanoi_1946_Post_VS",
+      "TheaterScope": ["T1_HANOI_1946", "T2_DONGKHE_1950"],
+      "WeaponCategory": "SubmachineGun",
+      "IsFirearm": true,
+      "player_usable": true,
+      "vertical_slice_player_usable": false,
+      "ai_usable": true,
+      "Caliber": "9x19mm",
+      "MuzzleVelocityMPS": 365.0,
+      "RPM": 500,
+      "MagCapacity": 32,
+      "WeightKg": 3.20,
+      "ObstructionPullbackCm": 58.0,
+      "ADSTransitionSec": 0.19,
+      "ZeroRangeM": 30.0,
+      "dimensions_mm": {
+        "oal_mm": 762.0,
+        "barrel_length_mm": 196.0,
+        "sight_radius_mm": 350.0,
+        "sight_height_over_bore_mm": 24.0,
+        "tubular_receiver_od_mm": 35.0,
+        "side_mag_length_mm": 212.0,
+        "side_mag_width_mm": 24.0,
+        "side_mag_depth_mm": 35.0,
+        "stock_buttplate_x_mm": -290.0,
+        "muzzle_crown_x_mm": 472.0,
+        "breech_face_x_mm": 276.0
+      },
+      "mechanical_action": {
+        "action_type": "OpenBolt_SimpleBlowback_SelectFire_LeftSideFeed",
+        "open_bolt": true,
+        "sear_delay_ms": 28.0,
+        "chamber_round_supported": false,
+        "feed_mechanism": "SideMountedDetachableBox_32Rd",
+        "detachable_box_mag_forbidden": false,
+        "side_mounted_left_magazine_required": true,
+        "left_hand_barrel_jacket_hold_required": true,
+        "left_hand_mag_grip_forbidden_historical": true,
+        "perforated_cooling_shroud_and_knurled_barrel_nut_required": true,
+        "visible_welded_seams_on_35mm_tube_required": true,
+        "open_bolt_empty_reload_cock_loud_ai_radius_m": 12.0,
+        "historical_anti_veto_notes": "STRICT ANTI-V2 REGRESSION LAW: Zero shiny black PVC pipes or oversized blocky mags. True 35 mm OD arc-welded phosphate steel tube, knurled barrel nut, perforated shroud jacket, slender 24x35x212 mm horizontal LEFT-side 32-rd stick mag, skeleton/T-bar stock, 28 ms open-bolt sear delay. Left hand holds ventilated barrel shroud ahead of mag well."
+      },
+      "lod_and_material_budget": {
+        "lod0_tris_min": 18000,
+        "lod0_tris_max": 32000,
+        "lod1_tris_max": 10000,
+        "lod2_tris_max": 4200,
+        "texture_set": "2K KTX2 BC7 Albedo/ORM + BC5 Normal",
+        "approved_sourcing": "Sketchfab CC0/CC-BY 4.0 verified Sten Mk II or millimeter CAD hard-surface in Blender (ZERO bmesh primitive / ZERO AI-3D)"
+      },
+      "sockets_mm": {
+        "GripSocket_L": {
+          "pos_mm": [324.0, -4.0, 16.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Authentic 1946 hold: left hand cradles perforated barrel jacket +72 mm ahead of horizontal side mag housing (never gripping magazine, preventing feed jams)."
+        },
+        "GripSocket_R": {
+          "pos_mm": [0.0, 0.0, 0.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Right hand gripping sloped rectangular trigger housing / skeleton buttstock neck."
+        },
+        "RearSightSocket": {
+          "pos_mm": [56.0, 0.0, 58.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "WeldedFixed_100yd_AperturePeep",
+          "aperture_diameter_mm": 2.6,
+          "note": "Welded fixed rear peep aperture atop 35 mm OD receiver tube (24.0 mm above bore axis Z=+34.0 mm)."
+        },
+        "FrontSightSocket": {
+          "pos_mm": [406.0, 0.0, 58.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "sight_type": "Welded_BarleycornBlade",
+          "post_width_mm": 1.8,
+          "note": "Welded blade front sight atop barrel jacket collar; 350.0 mm sight radius; 0.00 mm vertical/lateral delta to RearSightSocket."
+        },
+        "MuzzleSocket": {
+          "pos_mm": [472.0, 0.0, 34.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "WeaponRoot",
+          "note": "196.0 mm exposed-tip barrel crown bore centerline (breech at X=+276 mm)."
+        },
+        "EjectSocket": {
+          "pos_mm": [252.0, 18.0, 34.0],
+          "rot_deg": [0.0, 15.0, 84.0],
+          "eject_dir_local": [-0.10, 0.96, 0.26],
+          "eject_speed_mps": 3.2,
+          "parent_bone": "WeaponRoot",
+          "note": "Right-side ejection port directly opposite horizontal left magazine housing."
+        },
+        "BoltHandleSocket": {
+          "pos_mm": [116.0, 32.0, 34.0],
+          "rot_deg": [0.0, 0.0, 0.0],
+          "parent_bone": "BoltBone",
+          "note": "Right-side cylindrical cocking handle protruding from receiver slot + J-hook safety cutout."
+        },
+        "MagWellSocket": {
+          "pos_mm": [252.0, -24.0, 34.0],
+          "rot_deg": [0.0, 0.0, -90.0],
+          "parent_bone": "WeaponRoot",
+          "note": "Horizontal LEFT-side (-Y) rotating magazine housing mouth with top thumb release button."
+        }
+      },
+      "articulated_bones": {
+        "BoltBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [116.0, 0.0, 34.0],
+          "rest_state": "Open_Cocked_Rear",
+          "empty_rest_pos_mm": [210.0, 0.0, 34.0],
+          "translation_axis_local": "+X",
+          "forward_drop_stroke_mm": 94.0,
+          "sear_delay_ms": 28.0,
+          "drives_meshes": ["CylindricalBlowbackBolt", "RightCockingHandlePin"]
+        },
+        "MagBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [252.0, -130.0, 34.0],
+          "rest_state": "SideStick32_HorizontalLeft",
+          "is_detachable": true,
+          "detach_vector_local": [0.0, -1.0, 0.0],
+          "detach_stroke_mm": 212.0,
+          "ammo_check_unhook_stroke_mm": 30.0,
+          "drives_meshes": ["Sten32Rd_SideStickMag", "Follower_WitnessBrass"]
+        },
+        "TriggerBone": {
+          "parent_bone": "WeaponRoot",
+          "rest_pos_mm": [38.0, 0.0, 4.0],
+          "pivot_axis_local": "+Y",
+          "pull_angle_deg": 20.0,
+          "reset_duration_sec": 0.055,
+          "drives_meshes": ["StampedTriggerBlade", "FireSelectorCrossPin_A_R"]
+        }
+      },
+      "bolt_cycle_4phase_contract": {
+        "enabled": false,
+        "total_duration_sec": 0.0,
+        "note": "Open-bolt blowback SMG (500 RPM, 0.12s cyclic period) with 28.0 ms sear-release-to-ignition delay before projectile spawns at MuzzleSocket."
+      },
+      "reload_and_diegetic_ammo_check": {
+        "reload_empty_sec": 2.85,
+        "reload_tactical_sec": 2.25,
+        "open_bolt_requires_cock_on_empty_only": true,
+        "hold_r_threshold_sec": 0.35,
+        "diegetic_ammo_check_duration_sec": 1.25,
+        "diegetic_ammo_check_interruptible_by": ["Fire", "ADS", "Sprint", "ThrowGrenade", "Stunned"],
+        "diegetic_ammo_check_exact_count": false,
+        "diegetic_ammo_tiers": ["Full_Above80Pct", "AboveHalf_50To80Pct", "BelowHalf_20To49Pct", "NearlyEmpty_1To6Rds"],
+        "diegetic_ammo_check_pose": {
+          "receiver_tilt_roll_deg": 38.0,
+          "mag_unhook_stroke_mm": 30.0,
+          "mag_unhook_axis_local": "-Y",
+          "visual_readout": "Cant receiver clockwise +38 deg, unlatch horizontal left-side 32-rd mag 30 mm along -Y to inspect brass through witness holes, re-seat solidly.",
+          "audio_event": "event:/Weapons/WPN_StenMkII/AmmoCheck"
+        }
+      },
+      "freeaim_and_spring_recoil": {
+        "deadzone_hipfire_deg": { "yaw": 11.0, "pitch": 8.0 },
+        "deadzone_ads_deg": { "yaw": 2.5, "pitch": 2.0 },
+        "trans_spring_stiffness_k": 196.0,
+        "trans_spring_damping_c": 20.3,
+        "trans_damping_ratio_zeta": 0.725,
+        "rot_spring_stiffness_k": 169.0,
+        "rot_spring_damping_c": 20.8,
+        "rot_damping_ratio_zeta": 0.80,
+        "kick_back_cm": 2.0,
+        "pitch_kick_deg": 1.40,
+        "yaw_kick_range_deg": [-1.05, 0.70],
+        "roll_snap_range_deg": [-1.10, 0.80],
+        "camera_punch_pitch_deg": 0.68,
+        "camera_punch_roll_deg": 0.40,
+        "ads_multiplier": 0.82,
+        "crouch_multiplier": 0.85,
+        "prone_multiplier": 0.70,
+        "asymmetric_left_mag_inertia_note": "Horizontal left-side 32-rd magazine shifts center of mass slightly toward -Y, yielding authentic leftward yaw/roll recoil bias ([-1.05, +0.70] deg yaw)."
+      },
+      "ads_closeup_override_metrics": {
+        "eye_to_rear_sight_mm": 160.0,
+        "peak_recoil_rear_sight_to_near_clip_mm": 110.0,
+        "sight_picture_signature": "Welded 2.6 mm rear peep centering sharp barleycorn blade over knurled barrel nut and raw phosphate-welded steel tube (horizontal left mag visible in peripheral left FOV)."
+      }
+    }
+  ]
+}

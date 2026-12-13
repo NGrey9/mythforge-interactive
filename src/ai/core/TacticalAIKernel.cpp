@@ -993,22 +993,46 @@ namespace Project54::AI
         }
     }
 
+    void SquadBlackboard::TickGrenadesAtTime(float DtSec, float NowSec)
+    {
+        if (NowSec > LastGrenadeTickTimeSec)
+        {
+            LastGrenadeTickTimeSec = NowSec;
+            TickGrenades(DtSec);
+        }
+    }
+
     bool SquadBlackboard::TryEmitCallout(
         const CalloutEvent& Event,
         float MinSpeakerCooldownSec,
         std::vector<CalloutEvent>& OutLog)
     {
+        const std::string CalloutKey = Event.SpeakerId + "|" +
+            (!Event.AudioLocId.empty() ? Event.AudioLocId : Event.TelegraphId);
+
         if (!Event.IsCriticalTelegraph)
         {
-            const auto It = SpeakerLastCalloutTimeSec.find(Event.SpeakerId);
-            if (It != SpeakerLastCalloutTimeSec.end() &&
-                (Event.TimestampSec - It->second) < MinSpeakerCooldownSec)
+            // Enforce full per-callout cooldown (e.g. 4.0s) for repeating the same bark
+            const auto KeyIt = SpeakerCalloutKeyLastTimeSec.find(CalloutKey);
+            if (KeyIt != SpeakerCalloutKeyLastTimeSec.end() &&
+                (Event.TimestampSec - KeyIt->second) < MinSpeakerCooldownSec)
+            {
+                return false;
+            }
+
+            // Enforce minimum inter-utterance gap (0.5s) across different tactical state barks
+            // so urgent state shifts (Suppressed / Reloading) are never starved by routine fire barks
+            const float InterUtteranceGapSec = std::min(0.50f, MinSpeakerCooldownSec);
+            const auto SpkIt = SpeakerLastCalloutTimeSec.find(Event.SpeakerId);
+            if (SpkIt != SpeakerLastCalloutTimeSec.end() &&
+                (Event.TimestampSec - SpkIt->second) < InterUtteranceGapSec)
             {
                 return false;
             }
         }
 
         SpeakerLastCalloutTimeSec[Event.SpeakerId] = Event.TimestampSec;
+        SpeakerCalloutKeyLastTimeSec[CalloutKey] = Event.TimestampSec;
         OutLog.push_back(Event);
         return true;
     }
@@ -1553,7 +1577,7 @@ namespace Project54::AI
         }
 
         const float ReactionElapsed = NowSec - Agent.GrenadeReaction.FirstPerceivedTimeSec;
-        if (ReactionElapsed < TacticalAIConstants::GrenadeReactionDelaySec)
+        if (ReactionElapsed + 1e-4f < TacticalAIConstants::GrenadeReactionDelaySec)
         {
             // Human perception lag before shout + sprint!
             return false;
@@ -1594,29 +1618,36 @@ namespace Project54::AI
             Blackboard.TryEmitCallout(Ev, 0.0f, OutCallouts);
             Agent.GrenadeReaction.TelegraphEmitted = true;
 
-            // Release threatened cover so squadmates don't stack on it
-            Blackboard.ReleaseCoverForAgent(Agent.AgentId);
-            Agent.ReservedCoverId.clear();
-
-            // Pick safe unreserved cover outside escape radius (680 cm OF-37 / 780 cm Bom ba cang), or sprint radially away
+            // Pick safe unreserved cover outside escape radius (680 cm OF-37 / 780 cm Bom ba cang),
+            // preferring cover oriented toward the threat/facing direction, or sprint radially away.
             const float RequiredSafeRadius = NearestThreat->IsBomBaCang
                 ? TacticalAIConstants::BomBaCangSafeEscapeRadiusCm
                 : TacticalAIConstants::GrenadeSafeEscapeRadiusCm;
 
+            const Vec3 ThreatDirHint = Agent.Memory.HasValidLKP
+                ? (Agent.Memory.LastKnownPos - Agent.Pos).Normalized2D()
+                : Vec3::FromYawDeg(Agent.FacingDeg);
+
             const CoverNode* SafeCover = nullptr;
-            float BestEscapeDist = std::numeric_limits<float>::infinity();
+            float BestEscapeCost = std::numeric_limits<float>::infinity();
             for (const CoverNode& Node : World.CoverNodes)
             {
                 if (!World.IsCoverUnlockedByBreach(Node)) continue;
                 if (Blackboard.IsCoverReservedByOther(Node.Id, Agent.AgentId)) continue;
                 const float DistFromBlast = Vec3::Dist(Node.Pos, NearestThreat->Origin);
                 const float DistFromAgent = Vec3::Dist(Node.Pos, Agent.Pos);
-                if (DistFromBlast >= RequiredSafeRadius &&
-                    DistFromAgent <= 1600.0f &&
-                    DistFromAgent < BestEscapeDist)
+                if (DistFromBlast >= RequiredSafeRadius && DistFromAgent <= 1600.0f)
                 {
-                    BestEscapeDist = DistFromAgent;
-                    SafeCover = &Node;
+                    // Prefer cover facing toward the threat rather than an exposed backwards-facing berm
+                    const Vec3 CoverFwd = Vec3::FromYawDeg(Node.FacingDeg);
+                    const float FacingDot = Vec3::Dot2D(CoverFwd, ThreatDirHint);
+                    const float FacingPenaltyCm = (FacingDot >= 0.25f) ? 0.0f : 900.0f;
+                    const float EscapeCost = DistFromAgent + FacingPenaltyCm;
+                    if (EscapeCost < BestEscapeCost)
+                    {
+                        BestEscapeCost = EscapeCost;
+                        SafeCover = &Node;
+                    }
                 }
             }
 
@@ -1627,6 +1658,8 @@ namespace Project54::AI
             }
             else
             {
+                Blackboard.ReleaseCoverForAgent(Agent.AgentId);
+                Agent.ReservedCoverId.clear();
                 Vec3 Away = (Agent.Pos - NearestThreat->Origin).Normalized2D();
                 Agent.GrenadeReaction.EscapeTargetPos = NearestThreat->Origin + Away * RequiredSafeRadius;
                 Agent.GrenadeReaction.EscapeTargetPos.Z = Agent.Pos.Z;
@@ -1661,7 +1694,7 @@ namespace Project54::AI
         float NowSec,
         std::vector<CalloutEvent>& OutCallouts)
     {
-        EnemyBlackboard.TickGrenades(DtSec);
+        EnemyBlackboard.TickGrenadesAtTime(DtSec, NowSec);
 
         // Compute squad centroid anchor & shared LKP
         Vec3 SquadAnchor{0.0f, 0.0f, 0.0f};
@@ -1887,7 +1920,7 @@ namespace Project54::AI
         float NowSec,
         std::vector<CalloutEvent>& OutCallouts)
     {
-        AlliedBlackboard.TickGrenades(DtSec);
+        AlliedBlackboard.TickGrenadesAtTime(DtSec, NowSec);
 
         for (std::size_t Idx = 0; Idx < AlliedSquad.size(); ++Idx)
         {

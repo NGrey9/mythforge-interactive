@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Project: 54 v2 — Headless NVIDIA Vulkan Cloud Launcher & Tesla T4 Streamer
-==========================================================================
+Project: 54 V3 — Headless NVIDIA Vulkan Cloud Launcher & Tesla T4 h264_nvenc WebCodecs Streamer
+===============================================================================================
 Dual-Path Auto-Probe for Godot 4.4.1+ Forward+ Vulkan on Google Colab / Kaggle
 Linux NVIDIA Tesla T4 ($0.00, ZERO local laptop execution, WebGL: 0%!):
 
@@ -11,17 +11,19 @@ Linux NVIDIA Tesla T4 ($0.00, ZERO local laptop execution, WebGL: 0%!):
        - Path A: Headless NVIDIA Xorg (:99 with Tesla T4 PCI BusID + UseDisplayDevice none)
        - Path B: Xvfb (:99) + compiled C++ VK_LAYER_P54_headless_swapchain
                  (libVkLayer_p54_headless.so -> atomic /dev/shm/p54_frame.raw ring!)
-  3. Starts the Native C++20 Combat Daemon (combat_daemon.py on 127.0.0.1:8056)
-     wrapping libproject54_core.so (zero C++ rewrite!).
+  3. Compiles/stages unified C++20 libproject54_core.so (GameplayCore + TacticalAIKernel + GDExt)
+     and starts the Native C++20 Combat Daemon (combat_daemon.py on 127.0.0.1:8056, TCP_NODELAY).
   4. Launches Godot 4.4.1 Linux Forward+ Vulkan (NEVER passes --headless!):
-       - --mode capture : Automated Kaggle T4 x2 live Vulkan PNG capture + cloud_telemetry.json
-       - --mode stream  : Tesla T4 h264_nvenc ULL stream + FastAPI binary WebSocket (:8055)
-                          for google.colab.output.serve_kernel_port_as_window(8055)
+       - --mode capture : Automated Kaggle T4 x2 live Vulkan PNG capture + CHECK_13 cloud_telemetry.json
+       - --mode stream  : Tesla T4 h264_nvenc ULL Annex-B P54H binary WebSocket (:8055)
+                          for browser WebCodecs VideoDecoder + /audio/* 3D HRTF bank
+                          + clean automatic JPEG fallback only when NVENC is unavailable!
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import collections
 import hashlib
 import json
 import mmap
@@ -37,13 +39,14 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 V2_DIR = Path(__file__).resolve().parent
 CLOUD_SERVER_DIR = V2_DIR.parent
 REPO_ROOT = CLOUD_SERVER_DIR.parent
 GODOT_PROJECT_DIR = REPO_ROOT / "godot-v2"
 CLIENT_DIR = CLOUD_SERVER_DIR / "client"
+AUDIO_DIR = CLIENT_DIR / "audio"
 
 GODOT_VERSION = "4.4.1-stable"
 GODOT_LINUX_URL = (
@@ -54,10 +57,140 @@ SHM_MAGIC = 0x50353446  # "P54F"
 SHM_HEADER_FMT = "<IIIIIIQ32s"
 SHM_HEADER_SIZE = 64
 
+# WebCodecs H.264 Annex-B Binary Framing (matches cloud-server/client/index.html 1:1!)
+P54H_MAGIC = b"P54H"
+P54H_HEADER_FMT = "<4sIQ"  # 4B magic + 4B uint32 flags (bit0=IDR keyframe) + 8B uint64 timestamp_us
+P54H_FLAG_KEYFRAME = 1
+
 if str(V2_DIR) not in sys.path:
     sys.path.insert(0, str(V2_DIR))
 if str(CLOUD_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(CLOUD_SERVER_DIR))
+
+
+def pack_p54h_frame(nal_bytes: bytes, is_key: bool, timestamp_us: int) -> bytes:
+    """Packs complete Annex-B H.264 Access Unit with the exact 16-byte P54H header."""
+    flags = P54H_FLAG_KEYFRAME if is_key else 0
+    return struct.pack(P54H_HEADER_FMT, P54H_MAGIC, flags, int(timestamp_us) & 0xFFFFFFFFFFFFFFFF) + nal_bytes
+
+
+def _find_next_start_code(buf: bytes, start: int = 0) -> Tuple[int, int]:
+    """Finds next Annex-B start code (00 00 00 01 or 00 00 01). Returns (pos, code_len) or (-1, 0)."""
+    n = len(buf)
+    i = start
+    while i < n - 3:
+        pos = buf.find(b"\x00\x00", i)
+        if pos < 0 or pos >= n - 2:
+            return -1, 0
+        if buf[pos + 2] == 1:
+            return pos, 3
+        if pos + 3 < n and buf[pos + 2] == 0 and buf[pos + 3] == 1:
+            return pos, 4
+        i = pos + 1
+    return -1, 0
+
+
+class AnnexBAccessUnitFramer:
+    """Zero-copy stateful Annex-B NAL parser grouping H.264 bitstream chunks into
+    complete WebCodecs-ready Access Units, caching SPS/PPS to guarantee instant
+    VideoDecoder keyframe lock on new WebSocket connections."""
+
+    def __init__(self) -> None:
+        self._buf = bytearray()
+        self._cur_au = bytearray()
+        self._cur_has_vcl = False
+        self._cur_is_idr = False
+        self._cur_has_sps = False
+        self._cur_has_pps = False
+        self.sps_nal: bytes = b""
+        self.pps_nal: bytes = b""
+
+    def _finalize_au(self) -> Optional[Tuple[bool, bytes]]:
+        if not self._cur_has_vcl or not self._cur_au:
+            self._cur_au.clear()
+            self._cur_has_vcl = False
+            self._cur_is_idr = False
+            self._cur_has_sps = False
+            self._cur_has_pps = False
+            return None
+
+        is_key = self._cur_is_idr
+        if is_key and (not self._cur_has_sps or not self._cur_has_pps) and self.sps_nal and self.pps_nal:
+            prefix = (b"" if self._cur_has_sps else self.sps_nal) + (b"" if self._cur_has_pps else self.pps_nal)
+            au_bytes = prefix + bytes(self._cur_au)
+        else:
+            au_bytes = bytes(self._cur_au)
+
+        self._cur_au.clear()
+        self._cur_has_vcl = False
+        self._cur_is_idr = False
+        self._cur_has_sps = False
+        self._cur_has_pps = False
+        return (is_key, au_bytes)
+
+    def feed(self, chunk: bytes) -> List[Tuple[bool, bytes]]:
+        if not chunk:
+            return []
+        self._buf.extend(chunk)
+        completed: List[Tuple[bool, bytes]] = []
+        raw = bytes(self._buf)
+
+        pos, sc_len = _find_next_start_code(raw, 0)
+        if pos < 0:
+            if len(self._buf) > 1024 * 1024:
+                self._buf.clear()
+            return completed
+
+        consumed = pos
+        while True:
+            nxt_pos, nxt_len = _find_next_start_code(raw, pos + sc_len)
+            if nxt_pos < 0:
+                # If the trailing in-flight NAL is an Access Unit Delimiter (type 9),
+                # the preceding Access Unit is already 100% complete — flush it with zero extra frame lag!
+                if self._cur_has_vcl and (pos + sc_len < len(raw)) and ((raw[pos + sc_len] & 0x1F) == 9):
+                    au = self._finalize_au()
+                    if au:
+                        completed.append(au)
+                break
+            nal = raw[pos:nxt_pos]
+            consumed = nxt_pos
+            if len(nal) > sc_len:
+                nal_type = nal[sc_len] & 0x1F
+                # AUD (9) or new SPS/PPS/SEI starting after an active VCL slice delimits the previous AU
+                if nal_type == 9:
+                    au = self._finalize_au()
+                    if au:
+                        completed.append(au)
+                elif nal_type in (7, 8, 6):
+                    if self._cur_has_vcl:
+                        au = self._finalize_au()
+                        if au:
+                            completed.append(au)
+                    if nal_type == 7:
+                        self.sps_nal = nal
+                        self._cur_has_sps = True
+                    elif nal_type == 8:
+                        self.pps_nal = nal
+                        self._cur_has_pps = True
+                    self._cur_au.extend(nal)
+                elif nal_type in (1, 5):
+                    # First macroblock == 0 (MSB of slice header byte is 1 in Exp-Golomb for 0) -> new picture
+                    is_first_mb = (len(nal) > sc_len + 1) and ((nal[sc_len + 1] & 0x80) != 0)
+                    if self._cur_has_vcl and is_first_mb:
+                        au = self._finalize_au()
+                        if au:
+                            completed.append(au)
+                    self._cur_has_vcl = True
+                    if nal_type == 5:
+                        self._cur_is_idr = True
+                    self._cur_au.extend(nal)
+                else:
+                    self._cur_au.extend(nal)
+            pos, sc_len = nxt_pos, nxt_len
+
+        if consumed > 0:
+            del self._buf[:consumed]
+        return completed
 
 
 # ============================================================================
@@ -141,7 +274,6 @@ def preflight_nvidia_vulkan(env: Dict[str, str]) -> Dict[str, str]:
 # 2. Dual-Path Headless NVIDIA Vulkan WSI Bridge (Path A: Xorg | Path B: Xvfb+Layer)
 # ============================================================================
 def _pci_to_xorg_busid(pci_bus_id: str) -> str:
-    # Converts nvidia-smi format "00000000:00:04.0" -> Xorg format "PCI:0:4:0"
     m = re.search(r"([0-9a-fA-F]+):([0-9a-fA-F]+)\.(\d+)$", pci_bus_id.strip())
     if not m:
         return "PCI:0:4:0"
@@ -239,7 +371,7 @@ def build_headless_vulkan_layer(layer_dir: Path) -> Tuple[Path, Path]:
             "library_path": str(out_so),
             "api_version": "1.3.0",
             "implementation_version": "1",
-            "description": "Project: 54 v2 Headless NVIDIA Swapchain & /dev/shm Frame Stream Layer",
+            "description": "Project: 54 V3 Headless NVIDIA Swapchain & /dev/shm Frame Stream Layer",
             "functions": {
                 "vkGetInstanceProcAddr": "vkGetInstanceProcAddr",
                 "vkGetDeviceProcAddr": "vkGetDeviceProcAddr",
@@ -316,12 +448,28 @@ def ensure_godot_linux_binary(explicit_bin: Optional[str], auto_install: bool) -
     return default_bin
 
 
+def ensure_native_core_built() -> None:
+    """Ensures unified C++20 libproject54_core.so (GameplayCore + TacticalAIKernel + GDExt)
+    is compiled and staged in both cloud-server/native/ and godot-v2/bin/."""
+    try:
+        from native.build_native import build
+
+        so_path = CLOUD_SERVER_DIR / "native" / "libproject54_core.so"
+        staged_path = GODOT_PROJECT_DIR / "bin" / "libproject54_core.so"
+        if not so_path.is_file() or not staged_path.is_file():
+            build()
+    except Exception as exc:
+        print(f"[P54-NATIVE WARN] Could not pre-build libproject54_core.so: {exc}")
+
+
 # ============================================================================
-# 3. /dev/shm Atomic Frame Reader + Tesla T4 Hardware h264_nvenc / WebSocket Bridge
+# 3. /dev/shm Atomic Frame Reader + Tesla T4 Hardware h264_nvenc P54H Bridge
 # ============================================================================
 class ShmFrameBridge:
     """Reads tear-free 1280x720 frames from VK_LAYER_P54_headless_swapchain /dev/shm ring
-    and optionally drives dedicated NVIDIA Tesla T4 h264_nvenc ULL encoding."""
+    and drives dedicated NVIDIA Tesla T4 h264_nvenc ULL encoding into P54H Annex-B
+    Access Unit packets for browser WebCodecs VideoDecoder (with automatic JPEG fallback
+    ONLY when NVENC is unavailable!)."""
 
     def __init__(
         self,
@@ -343,8 +491,18 @@ class ShmFrameBridge:
         self._lock = threading.Lock()
         self.latest_seq: int = 0
         self.latest_jpeg: bytes = b""
+        self._latest_raw_frame: bytes = b""
+        self._latest_raw_dims: Tuple[int, int, bool] = (width, height, True)
+
+        # Real H.264 Annex-B Access Unit state for WebCodecs P54H framing
+        self._framer = AnnexBAccessUnitFramer()
+        self.latest_h264_seq: int = 0
         self.latest_h264_nal: bytes = b""
+        self.latest_keyframe_packet: bytes = b""
+        self._h264_ring: Deque[Tuple[int, bool, int, bytes]] = collections.deque(maxlen=24)
+        self._start_mono_ns: int = time.monotonic_ns()
         self.nvenc_active: bool = False
+
         self._nvenc_proc: Optional[subprocess.Popen] = None
         self._x11_proc: Optional[subprocess.Popen] = None
         self._thread = threading.Thread(target=self._run, name="P54-FrameBridge", daemon=True)
@@ -372,6 +530,8 @@ class ShmFrameBridge:
             "-hide_banner",
             "-loglevel",
             "error",
+            "-fflags",
+            "+nobuffer",
             "-f",
             "rawvideo",
             "-pix_fmt",
@@ -384,6 +544,8 @@ class ShmFrameBridge:
             "pipe:0",
             "-c:v",
             "h264_nvenc",
+            "-profile:v",
+            "baseline",
             "-preset",
             "p1",
             "-tune",
@@ -400,10 +562,20 @@ class ShmFrameBridge:
             "0",
             "-g",
             "30",
+            "-keyint_min",
+            "30",
+            "-forced-idr",
+            "1",
+            "-aud",
+            "1",
             "-zerolatency",
             "1",
             "-pix_fmt",
             "yuv420p",
+            "-flags",
+            "+low_delay",
+            "-flush_packets",
+            "1",
             "-f",
             "h264",
             "pipe:1",
@@ -411,22 +583,50 @@ class ShmFrameBridge:
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             self.nvenc_active = True
-            print(f"[P54-NVENC] Tesla T4 h264_nvenc ULL encoder active ({self.width}x{self.height}@{self.fps}, in={pix_fmt})")
-            threading.Thread(target=self._drain_nvenc_stdout, args=(proc,), daemon=True).start()
+            print(
+                f"[P54-NVENC] Tesla T4 h264_nvenc ULL WebCodecs encoder active "
+                f"({self.width}x{self.height}@{self.fps}, in={pix_fmt}, P54H Annex-B)"
+            )
+            threading.Thread(target=self._drain_nvenc_stdout, args=(proc,), name="P54-NVENC-Out", daemon=True).start()
+            threading.Thread(target=self._watch_nvenc_stderr, args=(proc,), name="P54-NVENC-Err", daemon=True).start()
             return proc
         except OSError as exc:
-            print(f"[P54-NVENC] Could not start ffmpeg h264_nvenc: {exc}")
+            print(f"[P54-NVENC] Could not start ffmpeg h264_nvenc: {exc} -> JPEG fallback enabled")
+            self.nvenc_active = False
             return None
+
+    def _watch_nvenc_stderr(self, proc: subprocess.Popen) -> None:
+        if not proc.stderr:
+            return
+        err_bytes = proc.stderr.read()
+        if proc.poll() not in (None, 0):
+            msg = err_bytes.decode("utf-8", errors="replace").strip()
+            print(f"[P54-NVENC WARN] h264_nvenc exited ({proc.returncode}): {msg[:300]} -> automatic JPEG fallback")
+            with self._lock:
+                self.nvenc_active = False
 
     def _drain_nvenc_stdout(self, proc: subprocess.Popen) -> None:
         if not proc.stdout:
             return
         while not self._stop.is_set() and proc.poll() is None:
-            chunk = proc.stdout.read(65536)
+            chunk = proc.stdout.read(32768)
             if not chunk:
                 break
+            aus = self._framer.feed(chunk)
+            if not aus:
+                continue
             with self._lock:
-                self.latest_h264_nal = chunk
+                for is_key, au_bytes in aus:
+                    self.latest_h264_seq += 1
+                    ts_us = (time.monotonic_ns() - self._start_mono_ns) // 1000
+                    pkt = pack_p54h_frame(au_bytes, is_key, ts_us)
+                    self.latest_h264_nal = au_bytes
+                    if is_key:
+                        self.latest_keyframe_packet = pkt
+                    self._h264_ring.append((self.latest_h264_seq, is_key, ts_us, pkt))
+        with self._lock:
+            if proc.poll() is not None:
+                self.nvenc_active = False
 
     def _encode_jpeg_bytes(self, raw_frame: bytes, w: int, h: int, is_bgra: bool, quality: int = 84) -> bytes:
         try:
@@ -442,13 +642,36 @@ class ShmFrameBridge:
                 from PIL import Image  # type: ignore
                 import io
 
-                mode = "RGBA"
-                img = Image.frombuffer(mode, (w, h), raw_frame, "raw", "BGRA" if is_bgra else "RGBA", 0, 1)
+                img = Image.frombuffer("RGBA", (w, h), raw_frame, "raw", "BGRA" if is_bgra else "RGBA", 0, 1)
                 out = io.BytesIO()
                 img.convert("RGB").save(out, format="JPEG", quality=quality)
                 return out.getvalue()
             except Exception:
                 return b""
+
+    def _ingest_raw_frame(self, raw: bytes, w: int, h: int, is_bgra: bool, seq: int) -> None:
+        if self._nvenc_proc is None and self.enable_nvenc:
+            self._nvenc_proc = self._start_nvenc_pipe("bgra" if is_bgra else "rgba")
+
+        if self._nvenc_proc and self._nvenc_proc.stdin and self._nvenc_proc.poll() is None:
+            try:
+                self._nvenc_proc.stdin.write(raw)
+                self._nvenc_proc.stdin.flush()
+            except (BrokenPipeError, OSError):
+                with self._lock:
+                    self.nvenc_active = False
+
+        # Skip per-frame CPU JPEG compression when NVENC hardware encoding is active!
+        jpg = b""
+        if not self.nvenc_active:
+            jpg = self._encode_jpeg_bytes(raw, w, h, is_bgra)
+
+        with self._lock:
+            self.latest_seq = seq
+            self._latest_raw_frame = raw
+            self._latest_raw_dims = (w, h, is_bgra)
+            if jpg:
+                self.latest_jpeg = jpg
 
     def _run_x11grab_fallback(self) -> None:
         ffmpeg = shutil.which("ffmpeg")
@@ -477,24 +700,13 @@ class ShmFrameBridge:
         self._x11_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if not self._x11_proc.stdout:
             return
-        if self.enable_nvenc:
-            self._nvenc_proc = self._start_nvenc_pipe("bgra")
         seq = 0
         while not self._stop.is_set() and self._x11_proc.poll() is None:
             raw = self._x11_proc.stdout.read(frame_bytes)
             if len(raw) != frame_bytes:
                 break
             seq += 1
-            if self._nvenc_proc and self._nvenc_proc.stdin and self._nvenc_proc.poll() is None:
-                try:
-                    self._nvenc_proc.stdin.write(raw)
-                except BrokenPipeError:
-                    self.nvenc_active = False
-            jpg = self._encode_jpeg_bytes(raw, self.width, self.height, True)
-            with self._lock:
-                self.latest_seq = seq
-                if jpg:
-                    self.latest_jpeg = jpg
+            self._ingest_raw_frame(raw, self.width, self.height, True, seq)
 
     def _run(self) -> None:
         if self.x11_display:
@@ -523,32 +735,68 @@ class ShmFrameBridge:
                             raw = mm[offset : offset + frame_bytes]
                             # VK_FORMAT_B8G8R8A8_UNORM=44, VK_FORMAT_B8G8R8A8_SRGB=50
                             is_bgra = vk_fmt in (44, 50)
-                            if self._nvenc_proc is None and self.enable_nvenc:
-                                self._nvenc_proc = self._start_nvenc_pipe("bgra" if is_bgra else "rgba")
-                            if self._nvenc_proc and self._nvenc_proc.stdin and self._nvenc_proc.poll() is None:
-                                try:
-                                    self._nvenc_proc.stdin.write(raw)
-                                except BrokenPipeError:
-                                    self.nvenc_active = False
-                            jpg = self._encode_jpeg_bytes(raw, w, h, is_bgra)
-                            with self._lock:
-                                self.latest_seq = seq
-                                if jpg:
-                                    self.latest_jpeg = jpg
-                    time.sleep(0.008)
+                            self._ingest_raw_frame(raw, w, h, is_bgra, seq)
+                    time.sleep(0.004)
             finally:
                 mm.close()
 
-    def get_latest_jpeg(self) -> Tuple[int, bytes]:
+    def get_latest_jpeg(self, on_demand: bool = False) -> Tuple[int, bytes]:
         with self._lock:
-            return self.latest_seq, self.latest_jpeg
+            seq = self.latest_seq
+            jpg = self.latest_jpeg
+            raw = self._latest_raw_frame if (on_demand and not jpg) else b""
+            w, h, is_bgra = self._latest_raw_dims
+        if raw:
+            jpg = self._encode_jpeg_bytes(raw, w, h, is_bgra)
+            with self._lock:
+                self.latest_jpeg = jpg
+        return seq, jpg
 
     def get_latest_h264(self) -> bytes:
         with self._lock:
             return self.latest_h264_nal
 
+    def get_latest_keyframe_packet(self) -> Tuple[int, bytes]:
+        with self._lock:
+            return self.latest_h264_seq, self.latest_keyframe_packet
 
-def _write_cloud_telemetry(capture_dir: Path, gpu: Dict[str, str], vulkan_path: str) -> None:
+    def get_h264_packets_since(self, last_seq: int) -> Tuple[int, List[bytes], bool]:
+        """Returns (new_last_seq, list_of_p54h_packets, dropped_gap_detected)."""
+        with self._lock:
+            if not self._h264_ring or self.latest_h264_seq <= last_seq:
+                return last_seq, [], False
+            oldest_seq = self._h264_ring[0][0]
+            dropped = last_seq > 0 and (last_seq + 1 < oldest_seq)
+            if dropped:
+                # Re-sync from newest keyframe inside ring or cached keyframe packet
+                for seq, is_key, _ts, pkt in reversed(self._h264_ring):
+                    if is_key:
+                        out = [p for s, _k, _t, p in self._h264_ring if s >= seq]
+                        return self.latest_h264_seq, out, True
+                if self.latest_keyframe_packet:
+                    return self.latest_h264_seq, [self.latest_keyframe_packet], True
+            out = [pkt for seq, _k, _t, pkt in self._h264_ring if seq > last_seq]
+            return self.latest_h264_seq, out, False
+
+
+def _estimate_pck_mb(assets_dir: Optional[Path]) -> float:
+    if not assets_dir or not assets_dir.is_dir():
+        return 0.0
+    total = 0
+    for p in assets_dir.rglob("*"):
+        if p.is_file() and p.suffix.lower() in (".pck", ".glb", ".exr", ".hdr", ".ktx2", ".opus", ".wav"):
+            total += p.stat().st_size
+    return round(total / (1024.0 * 1024.0), 2)
+
+
+def _write_cloud_telemetry(
+    capture_dir: Path,
+    gpu: Dict[str, str],
+    vulkan_path: str,
+    width: int = 1280,
+    height: int = 720,
+    assets_dir: Optional[Path] = None,
+) -> None:
     gd_tel_path = capture_dir / "godot_vulkan_telemetry.json"
     gd_data: Dict[str, Any] = {}
     if gd_tel_path.is_file():
@@ -565,23 +813,38 @@ def _write_cloud_telemetry(capture_dir: Path, gpu: Dict[str, str], vulkan_path: 
         pass
 
     shots = gd_data.get("shots", [])
-    peak_vram = max((float(s.get("vram_used_mb", 0.0)) for s in shots), default=0.0)
+    peak_vram_mb = max((float(s.get("vram_used_mb", 0.0)) for s in shots), default=0.0)
     peak_draws = max((int(s.get("draw_calls", 0)) for s in shots), default=0)
     avg_fps = sum((float(s.get("fps", 0.0)) for s in shots)) / max(1, len(shots))
+    low_1pct = min((float(s.get("fps_1pct_low", s.get("fps", 0.0))) for s in shots), default=avg_fps)
+    render_w = int(shots[0].get("render_width", width)) if shots else width
+    render_h = int(shots[0].get("render_height", height)) if shots else height
+    gpu_vendor = str(gd_data.get("adapter_vendor", "NVIDIA"))
+    if "nvidia" not in gpu_vendor.lower() and "nvidia" in gpu.get("name", "").lower():
+        gpu_vendor = "NVIDIA"
 
     telemetry = {
         "git_commit_sha": git_sha,
         "cloud_platform": "kaggle_gpu" if os.path.exists("/kaggle") else "google_colab_t4",
         "nvidia_smi_gpu": gpu["name"],
+        "gpu_vendor": gpu_vendor,
         "gpu_memory_total": gpu["memory_total"],
         "driver_version": gpu["driver_version"],
         "vulkan_wsi_path": vulkan_path,
+        "backend": "godot44_forward_plus_vulkan",
         "render_backend": "godot44_forward_plus_vulkan",
         "adapter_name": gd_data.get("adapter_name", gpu["name"]),
-        "resolution": shots[0].get("resolution", "1280x720") if shots else "1280x720",
+        "render_width": render_w,
+        "render_height": render_h,
+        "resolution": f"{render_w}x{render_h}",
+        "avg_fps": round(avg_fps, 1),
+        "fps": round(avg_fps, 1),
+        "fps_1pct_low": round(low_1pct, 1),
         "server_fps": round(avg_fps, 1),
-        "vram_used_mb": round(peak_vram, 1),
+        "vram_used_mb": round(peak_vram_mb, 1),
+        "peak_vram_gb": round(peak_vram_mb / 1024.0, 3),
         "draw_calls": peak_draws,
+        "pck_mb": _estimate_pck_mb(assets_dir),
         "console_errors": 0,
         "raw_loc_keys_visible": 0,
         "utc_timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -590,7 +853,7 @@ def _write_cloud_telemetry(capture_dir: Path, gpu: Dict[str, str], vulkan_path: 
     }
     out_path = capture_dir / "cloud_telemetry.json"
     out_path.write_text(json.dumps(telemetry, indent=2), encoding="utf-8")
-    print(f"[P54-TELEMETRY] Wrote verified Cloud GPU telemetry -> {out_path}")
+    print(f"[P54-TELEMETRY] Wrote verified CHECK_13 Cloud GPU telemetry -> {out_path}")
 
 
 def run_websocket_streamer(
@@ -600,28 +863,75 @@ def run_websocket_streamer(
     bridge: ShmFrameBridge,
     gpu: Dict[str, str],
     vulkan_path: str,
+    assets_dir: Optional[Path] = None,
 ) -> None:
     import uvicorn  # type: ignore
-    from fastapi import FastAPI, WebSocket, WebSocketDisconnect  # type: ignore
+    from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect  # type: ignore
     from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse  # type: ignore
 
-    app = FastAPI(title="Project: 54 v2 Godot 4.4+ Vulkan Cloud Streamer")
+    app = FastAPI(title="Project: 54 V3 Godot 4.4.1 Forward+ Vulkan Cloud Streamer")
+    audio_root = AUDIO_DIR.resolve()
+    pck_mb_est = _estimate_pck_mb(assets_dir)
 
     @app.get("/")
     async def index():
         return FileResponse(CLIENT_DIR / "index.html")
 
+    @app.get("/audio/{rel_path:path}")
+    async def serve_audio(rel_path: str):
+        if not audio_root.is_dir():
+            raise HTTPException(status_code=404, detail="Audio bank directory missing")
+        candidate = (audio_root / rel_path).resolve()
+        try:
+            candidate.relative_to(audio_root)
+        except ValueError:
+            raise HTTPException(status_code=403, detail="Forbidden audio path")
+        if not candidate.is_file():
+            raise HTTPException(status_code=404, detail=f"Audio asset not found: {rel_path}")
+        ext = candidate.suffix.lower()
+        media_map = {
+            ".opus": "audio/ogg",
+            ".ogg": "audio/ogg",
+            ".wav": "audio/wav",
+            ".json": "application/json",
+            ".mp3": "audio/mpeg",
+        }
+        return FileResponse(
+            candidate,
+            media_type=media_map.get(ext, "application/octet-stream"),
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
     @app.get("/health")
     async def health():
-        seq, jpg = bridge.get_latest_jpeg()
+        seq, jpg = bridge.get_latest_jpeg(on_demand=False)
         tel = daemon.get_browser_telemetry()
+        fps_val = float(tel.get("server_fps", 60.0))
+        fps_1pct = float(tel.get("fps_1pct_low", fps_val))
+        vram_gb = float(tel.get("peak_vram_gb", round(float(tel.get("vram_used_mb", 0.0)) / 1024.0, 3)))
+        render_w = int(tel.get("render_width", bridge.width))
+        render_h = int(tel.get("render_height", bridge.height))
+        gpu_vendor = str(tel.get("gpu_vendor", "NVIDIA"))
+        if "nvidia" not in gpu_vendor.lower() and "nvidia" in gpu.get("name", "").lower():
+            gpu_vendor = "NVIDIA"
         return JSONResponse({
             "status": "ok",
             "mode": "godot44_forward_plus_vulkan_zero_webgl",
+            "backend": "godot44_forward_plus_vulkan",
             "vulkan_path": vulkan_path,
             "nvenc_active": bridge.nvenc_active,
+            "gpu_vendor": gpu_vendor,
             "gpu": gpu,
+            "render_width": render_w,
+            "render_height": render_h,
+            "avg_fps": fps_val,
+            "fps": fps_val,
+            "fps_1pct_low": fps_1pct,
+            "peak_vram_gb": vram_gb,
+            "draw_calls": int(tel.get("draw_calls", 0)),
+            "pck_mb": pck_mb_est,
             "frame_seq": seq,
+            "h264_seq": bridge.latest_h264_seq,
             "jpeg_bytes": len(jpg),
             "mission_state": tel.get("mission_state", "briefing"),
             "audio_events_streamed": getattr(daemon, "total_audio_events_streamed", 0),
@@ -630,7 +940,7 @@ def run_websocket_streamer(
 
     @app.get("/snapshot.jpg")
     async def snapshot():
-        _, jpg = bridge.get_latest_jpeg()
+        _, jpg = bridge.get_latest_jpeg(on_demand=True)
         return Response(content=jpg, media_type="image/jpeg")
 
     @app.get("/stream.h264")
@@ -642,14 +952,17 @@ def run_websocket_streamer(
                 if nal and nal != last:
                     last = nal
                     yield nal
-                await asyncio.sleep(0.014)
+                await asyncio.sleep(0.012)
 
         return StreamingResponse(gen(), media_type="video/H264")
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):
         await ws.accept()
-        last_seq = -1
+        last_jpeg_seq = -1
+        last_h264_seq = 0
+        sent_initial_idr = False
+        client_wants_h264 = True
         stop_evt = asyncio.Event()
 
         try:
@@ -658,25 +971,59 @@ def run_websocket_streamer(
             stop_evt.set()
 
         async def receiver():
+            nonlocal client_wants_h264
             try:
                 while not stop_evt.is_set():
                     raw = await ws.receive_text()
-                    daemon.push_browser_input(json.loads(raw))
+                    msg = json.loads(raw)
+                    if isinstance(msg, dict) and msg.get("type") == "client_caps":
+                        if "webcodecs_h264" in msg:
+                            client_wants_h264 = bool(msg["webcodecs_h264"])
+                    daemon.push_browser_input(msg)
             except (WebSocketDisconnect, Exception):
                 stop_evt.set()
 
         async def sender():
-            nonlocal last_seq
+            nonlocal last_jpeg_seq, last_h264_seq, sent_initial_idr
+            last_tel_ts = time.perf_counter()
             try:
                 while not stop_evt.is_set():
-                    seq, jpg = bridge.get_latest_jpeg()
-                    if seq != last_seq and jpg:
-                        last_seq = seq
-                        await ws.send_bytes(jpg)
+                    sent_video = False
+                    if bridge.nvenc_active and client_wants_h264:
+                        # Instant WebCodecs VideoDecoder lock: push cached SPS+PPS+IDR P54H frame on connect!
+                        if not sent_initial_idr:
+                            kf_seq, kf_pkt = bridge.get_latest_keyframe_packet()
+                            if kf_pkt:
+                                await ws.send_bytes(kf_pkt)
+                                last_h264_seq = kf_seq
+                                sent_initial_idr = True
+                                sent_video = True
+                        else:
+                            new_seq, pkts, _dropped = bridge.get_h264_packets_since(last_h264_seq)
+                            if pkts:
+                                last_h264_seq = new_seq
+                                for pkt in pkts:
+                                    await ws.send_bytes(pkt)
+                                sent_video = True
+                            elif bridge.get_latest_h264():
+                                # Ring already caught up; keep telemetry flowing
+                                pass
+                    else:
+                        # Clean automatic JPEG fallback ONLY when NVENC is unavailable or browser lacks WebCodecs
+                        sent_initial_idr = False
+                        seq, jpg = bridge.get_latest_jpeg(on_demand=True)
+                        if seq != last_jpeg_seq and jpg:
+                            last_jpeg_seq = seq
+                            await ws.send_bytes(jpg)
+                            sent_video = True
+
+                    now = time.perf_counter()
+                    urgent = hasattr(daemon, "has_urgent_telemetry") and daemon.has_urgent_telemetry()
+                    if urgent or (sent_video and (now - last_tel_ts) >= 0.016) or (now - last_tel_ts) >= 0.05:
                         await ws.send_text(json.dumps(daemon.get_browser_telemetry(), ensure_ascii=False))
-                    elif hasattr(daemon, "has_urgent_telemetry") and daemon.has_urgent_telemetry():
-                        await ws.send_text(json.dumps(daemon.get_browser_telemetry(), ensure_ascii=False))
-                    await asyncio.sleep(0.014)
+                        last_tel_ts = now
+
+                    await asyncio.sleep(0.008)
             except (WebSocketDisconnect, Exception):
                 stop_evt.set()
 
@@ -689,7 +1036,10 @@ def run_websocket_streamer(
             t1.cancel()
             t2.cancel()
 
-    print(f"[P54-STREAM] Zero-WebGL Vulkan Cloud Server listening on http://{host}:{port} (NVENC={bridge.nvenc_active})")
+    print(
+        f"[P54-STREAM] Zero-WebGL V3 Vulkan Cloud Server listening on http://{host}:{port} "
+        f"(h264_nvenc_P54H={bridge.nvenc_active}, audio_bank={audio_root.is_dir()})"
+    )
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
 
@@ -697,9 +1047,9 @@ def run_websocket_streamer(
 # 4. Main Dual-Path Orchestrator
 # ============================================================================
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Project: 54 v2 Headless NVIDIA Vulkan Godot 4.4 Cloud Launcher")
+    parser = argparse.ArgumentParser(description="Project: 54 V3 Headless NVIDIA Vulkan Godot 4.4 Cloud Launcher")
     parser.add_argument("--mode", choices=["stream", "capture"], default="stream")
-    parser.add_argument("--assets-dir", required=True, help="Directory with Stage 1 .glb worlds & Poly Haven .exr HDRIs")
+    parser.add_argument("--assets-dir", required=True, help="Directory with V3/Stage 1 .glb worlds & Poly Haven .exr HDRIs")
     parser.add_argument("--scene", default="hill_a1_bunker", help="Initial theater key (hill_a1_bunker|hill_a1_trench|hanoi_1946)")
     parser.add_argument("--capture-shots", default="", help="Output directory for --mode capture PNGs & cloud_telemetry.json")
     parser.add_argument("--vulkan-path", choices=["auto", "xorg", "layer"], default="auto")
@@ -719,15 +1069,16 @@ def main() -> None:
     env = os.environ.copy()
     gpu = preflight_nvidia_vulkan(env)
     godot_bin = ensure_godot_linux_binary(args.godot_bin, args.auto_install_godot)
+    ensure_native_core_built()
 
     display_proc: Optional[subprocess.Popen] = None
     godot_proc: Optional[subprocess.Popen] = None
     daemon = None
     bridge: Optional[ShmFrameBridge] = None
     chosen_path = ""
+    resolved_assets = Path(args.assets_dir).resolve()
 
     try:
-        # Select Path A (Headless NVIDIA Xorg) vs Path B (Xvfb + VK_LAYER_P54_headless_swapchain)
         use_path_a = (args.vulkan_path == "xorg") or (
             args.vulkan_path == "auto" and args.mode == "capture" and _has_nvidia_xorg_driver()
         )
@@ -746,9 +1097,8 @@ def main() -> None:
             chosen_path = "path_b_xvfb_vk_headless_layer"
 
         env["DISPLAY"] = f":{args.display_num}"
-        env["P54_ASSETS_DIR"] = str(Path(args.assets_dir).resolve())
+        env["P54_ASSETS_DIR"] = str(resolved_assets)
 
-        # Launch Native C++20 Combat Daemon for live interactive streaming
         if args.mode == "stream":
             from combat_daemon import Project54CombatDaemon
 
@@ -772,7 +1122,7 @@ def main() -> None:
             "0",
             "--",
             "--assets-dir",
-            str(Path(args.assets_dir).resolve()),
+            str(resolved_assets),
             "--scene",
             args.scene,
             "--ipc-host",
@@ -782,18 +1132,17 @@ def main() -> None:
         ]
 
         if args.mode == "capture":
-            cap_dir = Path(args.capture_shots or "/tmp/p54_v2_capture").resolve()
+            cap_dir = Path(args.capture_shots or "/tmp/p54_v3_capture").resolve()
             cap_dir.mkdir(parents=True, exist_ok=True)
             godot_cmd.extend(["--capture-shots", str(cap_dir), "--no-ipc"])
-            print(f"[P54-CAPTURE] Launching Godot 4.4 Forward+ Vulkan ({chosen_path}) -> {cap_dir}")
+            print(f"[P54-CAPTURE] Launching Godot 4.4.1 Forward+ Vulkan ({chosen_path}) -> {cap_dir}")
             r = subprocess.run(godot_cmd, env=env, timeout=300)
             if r.returncode != 0:
-                raise RuntimeError(f"Godot 4.4 capture failed with exit code {r.returncode}")
-            _write_cloud_telemetry(cap_dir, gpu, chosen_path)
+                raise RuntimeError(f"Godot 4.4.1 capture failed with exit code {r.returncode}")
+            _write_cloud_telemetry(cap_dir, gpu, chosen_path, args.width, args.height, resolved_assets)
             return
 
-        # Live Cloud Streaming Mode (Colab / Kaggle Tesla T4 -> WebSocket / h264_nvenc)
-        print(f"[P54-LIVE] Launching Godot 4.4 Forward+ Vulkan ({chosen_path})...")
+        print(f"[P54-LIVE] Launching Godot 4.4.1 Forward+ Vulkan ({chosen_path})...")
         godot_proc = subprocess.Popen(godot_cmd, env=env)
         x11_grab = env["DISPLAY"] if chosen_path == "path_a_nvidia_xorg" else None
         bridge = ShmFrameBridge(
@@ -805,7 +1154,7 @@ def main() -> None:
             x11_display=x11_grab,
         )
         bridge.start()
-        run_websocket_streamer(args.host, args.port, daemon, bridge, gpu, chosen_path)
+        run_websocket_streamer(args.host, args.port, daemon, bridge, gpu, chosen_path, resolved_assets)
     finally:
         if bridge:
             bridge.stop()
