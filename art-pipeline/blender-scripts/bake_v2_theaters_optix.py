@@ -5609,16 +5609,11 @@ def add_barricade_fire_and_smoke(
     flame_obj.visible_shadow = False
     created.append(flame_obj)
 
-    # 2. [LOOP V2-6] Dramatic TALL dark-soot volumetric smoke column (z = 0.65..7.8m, density = 1.65, concept_03!)
+    # 2. [LOOP V2-6b] Organic Billowing Dark-Soot Volumetric Smoke Column (UNSHEARED box + shader wind drift -> ZERO straight box edge!)
     bm_sm = bmesh.new()
     ret = bmesh.ops.create_cube(bm_sm, size=1.0)
-    bmesh.ops.scale(bm_sm, vec=(3.2, 2.6, 7.15), verts=ret["verts"])
-    # Oblique curling shear as thick dark soot billows high above flames against night sky!
-    for v in ret["verts"]:
-        t_up = v.co.z + 3.575  # 0..7.15
-        v.co.x += 0.16 * t_up
-        v.co.y += 0.08 * t_up
-    bmesh.ops.translate(bm_sm, vec=(fire_center.x + 0.15, fire_center.y + 0.10, 4.22), verts=ret["verts"])
+    bmesh.ops.scale(bm_sm, vec=(4.6, 3.8, 7.6), verts=ret["verts"])
+    bmesh.ops.translate(bm_sm, vec=(fire_center.x + 0.35, fire_center.y + 0.15, 4.35), verts=ret["verts"])
 
     mat_smoke = bpy.data.materials.new(f"MatVol_{name}_DarkSmoke")
     mat_smoke.use_nodes = True
@@ -5626,48 +5621,56 @@ def add_barricade_fire_and_smoke(
     nt.nodes.clear()
 
     n_tc = nt.nodes.new("ShaderNodeTexCoord")
-    n_tc.location = (-1080, 0)
-    # Distance from object center in Generated [0..1]^3 space -> smooth radial & vertical falloff (ZERO hard box edges!)
+    n_tc.location = (-1220, 0)
     n_sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    n_sep.location = (-840, 240)
+    n_sep.location = (-980, 240)
     nt.links.new(n_tc.outputs["Generated"], n_sep.inputs["Vector"])
 
-    # Horizontal radial distance from (0.5, 0.5)
+    # Apply gentle oblique wind drift in shader space (x_center = 0.42 + 0.16 * Z) so density hits 0.000 well before walls!
+    n_zdrift = nt.nodes.new("ShaderNodeMath")
+    n_zdrift.location = (-780, 480)
+    n_zdrift.operation = "MULTIPLY_ADD"
+    n_zdrift.inputs[1].default_value = 0.16
+    n_zdrift.inputs[2].default_value = 0.42
+    nt.links.new(n_sep.outputs["Z"], n_zdrift.inputs[0])
+
     n_dx = nt.nodes.new("ShaderNodeMath")
-    n_dx.location = (-620, 420)
+    n_dx.location = (-600, 420)
     n_dx.operation = "SUBTRACT"
-    n_dx.inputs[1].default_value = 0.5
     nt.links.new(n_sep.outputs["X"], n_dx.inputs[0])
+    nt.links.new(n_zdrift.outputs["Value"], n_dx.inputs[1])
 
     n_dy = nt.nodes.new("ShaderNodeMath")
-    n_dy.location = (-620, 240)
+    n_dy.location = (-600, 240)
     n_dy.operation = "SUBTRACT"
     n_dy.inputs[1].default_value = 0.5
     nt.links.new(n_sep.outputs["Y"], n_dy.inputs[0])
 
     n_dx2 = nt.nodes.new("ShaderNodeMath")
-    n_dx2.location = (-440, 420)
+    n_dx2.location = (-420, 420)
     n_dx2.operation = "MULTIPLY"
     nt.links.new(n_dx.outputs["Value"], n_dx2.inputs[0])
     nt.links.new(n_dx.outputs["Value"], n_dx2.inputs[1])
 
     n_dy2 = nt.nodes.new("ShaderNodeMath")
-    n_dy2.location = (-440, 240)
+    n_dy2.location = (-420, 240)
     n_dy2.operation = "MULTIPLY"
     nt.links.new(n_dy.outputs["Value"], n_dy2.inputs[0])
     nt.links.new(n_dy.outputs["Value"], n_dy2.inputs[1])
 
     n_r2 = nt.nodes.new("ShaderNodeMath")
-    n_r2.location = (-260, 320)
+    n_r2.location = (-240, 320)
     n_r2.operation = "ADD"
     nt.links.new(n_dx2.outputs["Value"], n_r2.inputs[0])
     nt.links.new(n_dy2.outputs["Value"], n_r2.inputs[1])
 
+    # Tight smooth radial falloff: reaches 0.000 at r = 0.34 (< 0.42 distance to nearest wall -> ZERO straight box border!)
     n_rfall = nt.nodes.new("ShaderNodeMapRange")
-    n_rfall.location = (-80, 320)
+    n_rfall.location = (-60, 320)
     n_rfall.clamp = True
-    n_rfall.inputs["From Min"].default_value = 0.015
-    n_rfall.inputs["From Max"].default_value = 0.23
+    n_rfall.interpolation_type = "SMOOTHSTEP"
+    n_rfall.inputs["From Min"].default_value = 0.004
+    n_rfall.inputs["From Max"].default_value = 0.115
     n_rfall.inputs["To Min"].default_value = 1.0
     n_rfall.inputs["To Max"].default_value = 0.0
     nt.links.new(n_r2.outputs["Value"], n_rfall.inputs["Value"])
@@ -6660,102 +6663,150 @@ def build_parachute_flare_assembly(
     core_obj.visible_shadow = False
     created.append(core_obj)
 
-    # 4. Drifting wispy glowing-white volumetric smoke trail curling diagonally upward-left!
+    # 4. [LOOP V2-6b] Organic Wispy Volumetric Smoke Plume inside UNSHEARED box (ZERO hard triangle/cone edge!)
     bm_sm = bmesh.new()
-    trail_pts = [
-        fp + Vector((-0.05, 0.0, +0.18)),
-        fp + Vector((-0.65, -0.15, +0.95)),
-        fp + Vector((-1.45, -0.35, +1.85)),
-        fp + Vector((-2.35, -0.55, +2.85)),
-        fp + Vector((-3.30, -0.80, +3.90)),
-    ]
-    trail_rads = (0.16, 0.34, 0.56, 0.82, 1.05)
-    t_rings: List[List[bmesh.types.BMVert]] = []
-    n_ts = 12
-    for idx, (pt, tr) in enumerate(zip(trail_pts, trail_rads)):
-        tang = (trail_pts[min(len(trail_pts) - 1, idx + 1)] - trail_pts[max(0, idx - 1)]).normalized()
-        s1 = tang.cross(Vector((0.0, 1.0, 0.0))).normalized()
-        s2 = tang.cross(s1).normalized()
-        ring = [
-            bm_sm.verts.new(pt + (s1 * math.cos(2 * math.pi * k / n_ts) + s2 * math.sin(2 * math.pi * k / n_ts)) * tr)
-            for k in range(n_ts)
-        ]
-        t_rings.append(ring)
-    for i in range(len(t_rings) - 1):
-        for k in range(n_ts):
-            nk = (k + 1) % n_ts
-            bm_sm.faces.new((t_rings[i][k], t_rings[i][nk], t_rings[i + 1][nk], t_rings[i + 1][k]))
-    bm_sm.faces.new(list(reversed(t_rings[0])))
-    bm_sm.faces.new(t_rings[-1])
+    ret_sm = bmesh.ops.create_cube(bm_sm, size=1.0)
+    bmesh.ops.scale(bm_sm, vec=(4.6, 2.8, 4.4), verts=ret_sm["verts"])
+    bmesh.ops.translate(bm_sm, vec=fp + Vector((-1.35, -0.30, +2.05)), verts=ret_sm["verts"])
 
     mat_trail = bpy.data.materials.new(f"MatVol_{name}_SmokeTrail")
     mat_trail.use_nodes = True
     nt = mat_trail.node_tree
     nt.nodes.clear()
     n_tc = nt.nodes.new("ShaderNodeTexCoord")
-    n_tc.location = (-860, 0)
+    n_tc.location = (-1160, 0)
     n_sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    n_sep.location = (-620, 220)
+    n_sep.location = (-940, 260)
     nt.links.new(n_tc.outputs["Generated"], n_sep.inputs["Vector"])
 
-    # Soft radial + lengthwisefade so smoke trail curls organically without hard tube boundary
+    # Plume drifts diagonally left as Z rises: x_center = 0.78 - 0.56 * Z
+    n_xc = nt.nodes.new("ShaderNodeMath")
+    n_xc.location = (-740, 480)
+    n_xc.operation = "MULTIPLY_ADD"
+    n_xc.inputs[1].default_value = -0.56
+    n_xc.inputs[2].default_value = 0.78
+    nt.links.new(n_sep.outputs["Z"], n_xc.inputs[0])
+
+    n_dx = nt.nodes.new("ShaderNodeMath")
+    n_dx.location = (-560, 420)
+    n_dx.operation = "SUBTRACT"
+    nt.links.new(n_sep.outputs["X"], n_dx.inputs[0])
+    nt.links.new(n_xc.outputs["Value"], n_dx.inputs[1])
+
+    n_dy = nt.nodes.new("ShaderNodeMath")
+    n_dy.location = (-560, 260)
+    n_dy.operation = "SUBTRACT"
+    n_dy.inputs[1].default_value = 0.5
+    nt.links.new(n_sep.outputs["Y"], n_dy.inputs[0])
+
+    n_dx2 = nt.nodes.new("ShaderNodeMath")
+    n_dx2.location = (-400, 420)
+    n_dx2.operation = "MULTIPLY"
+    nt.links.new(n_dx.outputs["Value"], n_dx2.inputs[0])
+    nt.links.new(n_dx.outputs["Value"], n_dx2.inputs[1])
+
+    n_dy2 = nt.nodes.new("ShaderNodeMath")
+    n_dy2.location = (-400, 260)
+    n_dy2.operation = "MULTIPLY"
+    nt.links.new(n_dy.outputs["Value"], n_dy2.inputs[0])
+    nt.links.new(n_dy.outputs["Value"], n_dy2.inputs[1])
+
+    n_r2 = nt.nodes.new("ShaderNodeMath")
+    n_r2.location = (-240, 340)
+    n_r2.operation = "ADD"
+    nt.links.new(n_dx2.outputs["Value"], n_r2.inputs[0])
+    nt.links.new(n_dy2.outputs["Value"], n_r2.inputs[1])
+
+    # Smoothstep radial fade to 0.000 well inside box walls -> wispy smoke with ZERO hard edges!
+    n_rfall = nt.nodes.new("ShaderNodeMapRange")
+    n_rfall.location = (-80, 340)
+    n_rfall.clamp = True
+    n_rfall.interpolation_type = "SMOOTHSTEP"
+    n_rfall.inputs["From Min"].default_value = 0.002
+    n_rfall.inputs["From Max"].default_value = 0.045
+    n_rfall.inputs["To Min"].default_value = 1.0
+    n_rfall.inputs["To Max"].default_value = 0.0
+    nt.links.new(n_r2.outputs["Value"], n_rfall.inputs["Value"])
+
+    # Billowing wispy cloud noise
     n_n = nt.nodes.new("ShaderNodeTexNoise")
     n_n.location = (-620, -120)
-    n_n.inputs["Scale"].default_value = 3.8
-    n_n.inputs["Detail"].default_value = 6.0
-    n_n.inputs["Roughness"].default_value = 0.65
+    n_n.inputs["Scale"].default_value = 5.2
+    n_n.inputs["Detail"].default_value = 7.0
+    n_n.inputs["Roughness"].default_value = 0.68
     nt.links.new(n_tc.outputs["Generated"], n_n.inputs["Vector"])
 
     n_nmap = nt.nodes.new("ShaderNodeMapRange")
     n_nmap.location = (-360, -120)
     n_nmap.clamp = True
-    n_nmap.inputs["From Min"].default_value = 0.34
+    n_nmap.inputs["From Min"].default_value = 0.38
     n_nmap.inputs["From Max"].default_value = 0.78
     n_nmap.inputs["To Min"].default_value = 0.0
-    n_nmap.inputs["To Max"].default_value = 0.95
+    n_nmap.inputs["To Max"].default_value = 0.65
     nt.links.new(n_n.outputs["Fac"], n_nmap.inputs["Value"])
 
+    n_zbot = nt.nodes.new("ShaderNodeMapRange")
+    n_zbot.location = (-360, 80)
+    n_zbot.clamp = True
+    n_zbot.inputs["From Min"].default_value = 0.02
+    n_zbot.inputs["From Max"].default_value = 0.14
+    n_zbot.inputs["To Min"].default_value = 0.0
+    n_zbot.inputs["To Max"].default_value = 1.0
+    nt.links.new(n_sep.outputs["Z"], n_zbot.inputs["Value"])
+
     n_zfade = nt.nodes.new("ShaderNodeMapRange")
-    n_zfade.location = (-360, 220)
+    n_zfade.location = (-360, -280)
     n_zfade.clamp = True
-    n_zfade.inputs["From Min"].default_value = 0.0
-    n_zfade.inputs["From Max"].default_value = 0.98
+    n_zfade.inputs["From Min"].default_value = 0.15
+    n_zfade.inputs["From Max"].default_value = 0.94
     n_zfade.inputs["To Min"].default_value = 1.0
-    n_zfade.inputs["To Max"].default_value = 0.08
+    n_zfade.inputs["To Max"].default_value = 0.0
     nt.links.new(n_sep.outputs["Z"], n_zfade.inputs["Value"])
 
+    n_zmul = nt.nodes.new("ShaderNodeMath")
+    n_zmul.location = (-160, 60)
+    n_zmul.operation = "MULTIPLY"
+    nt.links.new(n_zbot.outputs["Result"], n_zmul.inputs[0])
+    nt.links.new(n_zfade.outputs["Result"], n_zmul.inputs[1])
+
+    n_rmul = nt.nodes.new("ShaderNodeMath")
+    n_rmul.location = (20, 140)
+    n_rmul.operation = "MULTIPLY"
+    nt.links.new(n_rfall.outputs["Result"], n_rmul.inputs[0])
+    nt.links.new(n_zmul.outputs["Value"], n_rmul.inputs[1])
+
     n_dens = nt.nodes.new("ShaderNodeMath")
-    n_dens.location = (-100, 40)
+    n_dens.location = (180, 40)
     n_dens.operation = "MULTIPLY"
     nt.links.new(n_nmap.outputs["Result"], n_dens.inputs[0])
-    nt.links.new(n_zfade.outputs["Result"], n_dens.inputs[1])
+    nt.links.new(n_rmul.outputs["Value"], n_dens.inputs[1])
 
     # Subtle warm flare scatter glow inside smoke trail near the burning flare!
     n_em_s = nt.nodes.new("ShaderNodeMapRange")
-    n_em_s.location = (-100, -240)
+    n_em_s.location = (20, -240)
     n_em_s.clamp = True
     n_em_s.inputs["From Min"].default_value = 0.0
-    n_em_s.inputs["From Max"].default_value = 0.65
-    n_em_s.inputs["To Min"].default_value = 0.42
-    n_em_s.inputs["To Max"].default_value = 0.02
+    n_em_s.inputs["From Max"].default_value = 0.48
+    n_em_s.inputs["To Min"].default_value = 0.22
+    n_em_s.inputs["To Max"].default_value = 0.0
     nt.links.new(n_sep.outputs["Z"], n_em_s.inputs["Value"])
 
     n_em_m = nt.nodes.new("ShaderNodeMath")
-    n_em_m.location = (120, -200)
+    n_em_m.location = (220, -200)
     n_em_m.operation = "MULTIPLY"
     nt.links.new(n_em_s.outputs["Result"], n_em_m.inputs[0])
     nt.links.new(n_dens.outputs["Value"], n_em_m.inputs[1])
 
     n_vol = nt.nodes.new("ShaderNodeVolumePrincipled")
-    n_vol.location = (360, 40)
-    _set_input(n_vol, "Color", (0.86, 0.84, 0.80, 1.0))
+    n_vol.location = (420, 40)
+    _set_input(n_vol, "Color", (0.82, 0.80, 0.76, 1.0))
     _set_input(n_vol, "Anisotropy", 0.55)
     _set_input(n_vol, "Emission Color", (1.0, 0.86, 0.64, 1.0))
     nt.links.new(n_dens.outputs["Value"], n_vol.inputs["Density"])
     nt.links.new(n_em_m.outputs["Value"], n_vol.inputs["Emission Strength"])
 
     n_out = nt.nodes.new("ShaderNodeOutputMaterial")
-    n_out.location = (640, 40)
+    n_out.location = (680, 40)
     nt.links.new(n_vol.outputs["Volume"], n_out.inputs["Volume"])
 
     smoke_obj = _link_bmesh_object(bm_sm, f"{name}_SmokeTrail", mat=mat_trail, collection=col_vol, smooth=True)
@@ -7782,37 +7833,29 @@ def build_shot1_hill_a1_bunker_dawn(
     ground_obj_to_z(lib.place("rusted_spade_01", (1.68, -0.68, 0.0), (14.0, 8.0, -45.0), scale=1.05, tag_prefix="Bunker"), 0.0)
 
     # 6. [LOOP V2-6] Hero Exterior Landmarks Matched 1:1 to concept_01!
-    # A. Blackened Artillery-Shattered Goc Cay Da Cut on Left-Third Red-Clay Crest (-1.90, 9.30)!
-    stump_x, stump_y = -1.90, 9.30
+    # A. [LOOP V2-6b] Blackened Artillery-Shattered Goc Cay Da Cut on Left-Third Red-Clay Crest (-1.35, 8.40)!
+    # Removed oversized flat-bank root_cluster_01 (was hovering like a grey cliff wall); pure upright scanned tree_stump_01 + crown prongs!
+    stump_x, stump_y = -1.35, 8.40
     stump_z = _hill_a1_z(stump_x, stump_y)
     stump_objs = lib.place(
         "tree_stump_01",
-        (stump_x, stump_y, stump_z + 0.05),
-        (4.0, -6.0, 28.0),
-        scale=(1.45, 1.45, 2.25),
+        (stump_x, stump_y, stump_z + 0.02),
+        (3.0, -5.0, 28.0),
+        scale=(1.25, 1.25, 1.85),
         material_override=mat_charred_banyan,
         tag_prefix="GocCayDaCut",
     )
     ground_obj_to_z(stump_objs, stump_z - 0.14)
-    root_objs = lib.place(
-        "root_cluster_01",
-        (stump_x + 0.08, stump_y - 0.22, stump_z),
-        (4.0, 6.0, -22.0),
-        scale=(1.45, 1.45, 1.35),
-        material_override=mat_charred_banyan,
-        tag_prefix="GocCayDaCut",
-    )
-    ground_obj_to_z(root_objs, stump_z - 0.16)
-    # Jagged charred artillery-splintered crown prongs rising out of tree_stump_01 (exact concept_01 silhouette!)
+    # Jagged charred artillery-splintered crown prongs rising cleanly out of tree_stump_01 (exact concept_01 silhouette!)
     stump_top_z = get_objects_world_max_z(stump_objs)
     bm_sp = bmesh.new()
     for sx_o, sy_o, sh_o, lean_x, lean_y, rad_b in (
-        (-0.18, 0.02, 0.72, -0.14, 0.02, 0.11),
-        (0.02, -0.04, 0.94, 0.04, -0.04, 0.13),
-        (0.18, 0.04, 0.62, 0.16, 0.05, 0.095),
-        (-0.06, 0.10, 0.56, -0.05, 0.10, 0.085),
+        (-0.16, 0.02, 0.68, -0.14, 0.02, 0.10),
+        (0.02, -0.04, 0.92, 0.04, -0.04, 0.12),
+        (0.16, 0.04, 0.58, 0.15, 0.05, 0.09),
+        (-0.06, 0.10, 0.52, -0.05, 0.10, 0.08),
     ):
-        base_p = Vector((stump_x + sx_o, stump_y + sy_o, max(stump_z + 0.45, stump_top_z - 0.35)))
+        base_p = Vector((stump_x + sx_o, stump_y + sy_o, max(stump_z + 0.42, stump_top_z - 0.30)))
         tip_p = base_p + Vector((lean_x, lean_y, sh_o))
         n_s = 7
         r0 = [bm_sp.verts.new((base_p.x + rad_b * math.cos(2 * math.pi * k / n_s), base_p.y + rad_b * math.sin(2 * math.pi * k / n_s), base_p.z)) for k in range(n_s)]
@@ -7824,15 +7867,15 @@ def build_shot1_hill_a1_bunker_dawn(
             bm_sp.faces.new((r1[k], r1[nk], vt))
     _link_bmesh_object(bm_sp, "GocCayDaCut_SplinteredCrown", mat=mat_charred_banyan, smooth=False, box_uv_scale=1.6)
 
-    # B. Battle-Frayed Crimson 5-Star Flag on Crooked Bamboo Pole (100% Unclipped in Bright Dawn Sky!)
-    flag_x, flag_y = 0.12, 9.15
+    # B. Battle-Frayed Crimson 5-Star Flag on Crooked Bamboo Pole (100% Unclipped & Unobstructed in Dawn Sky!)
+    flag_x, flag_y = 0.15, 8.95
     flag_z = _hill_a1_z(flag_x, flag_y)
     build_vietnam_flag_on_pole(
         (flag_x, flag_y, flag_z - 0.05),
-        pole_height=2.48,
+        pole_height=2.45,
         mat_flag=mat_flag,
         mat_wood=mat_wood_pole,
-        wind_yaw_deg=-14.0,
+        wind_yaw_deg=-12.0,
         fw=1.18,
         fh=0.74,
     )

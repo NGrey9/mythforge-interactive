@@ -297,11 +297,14 @@ def run_cycles_cloud_bake(
 )
 def publish_glb_release_from_cloud(
     gh_token: str,
-    release_tag: str = "v2.5-photogrammetry-worlds",
+    release_tag: str = "v2.6-concept-matched-worlds",
     repo_slug: str = "NGrey9/mythforge-interactive",
+    bunker_loop: str = "loop-v2-6b",
+    trench_loop: str = "loop-v2-6b",
+    hanoi_loop: str = "loop-v2-6b",
 ) -> dict:
     """
-    Zips & uploads our 3 Stage-1-PASSED compact photogrammetry .glb worlds directly from Modal Cloud
+    Zips & uploads our 3 Concept-Matched compact photogrammetry .glb worlds directly from Modal Cloud
     to a free GitHub Release (0% local disk/bandwidth/GPU load, $0.00 cost!).
     """
     import urllib.error
@@ -310,15 +313,16 @@ def publish_glb_release_from_cloud(
 
     t0 = time.time()
     sources = {
-        "hill_a1_bunker_v2.glb": Path("/vol/v2_out/loop-v2-5b/hill_a1_bunker_v2.glb"),
-        "hill_a1_trench_v2.glb": Path("/vol/v2_out/loop-v2-5/hill_a1_trench_v2.glb"),
-        "hanoi_1946_v2.glb": Path("/vol/v2_out/loop-v2-5/hanoi_1946_v2.glb"),
+        "hill_a1_bunker_v2.glb": Path(f"/vol/v2_out/{bunker_loop}/hill_a1_bunker_v2.glb"),
+        "hill_a1_trench_v2.glb": Path(f"/vol/v2_out/{trench_loop}/hill_a1_trench_v2.glb"),
+        "hanoi_1946_v2.glb": Path(f"/vol/v2_out/{hanoi_loop}/hanoi_1946_v2.glb"),
     }
     for name, src in sources.items():
         if not src.is_file():
             raise FileNotFoundError(f"Missing baked GLB in Modal Volume: {src}")
 
-    zip_path = Path("/tmp/project54_v2_5_glb_pack.zip")
+    zip_name = "project54_v2_6_glb_pack.zip" if "2.6" in release_tag else "project54_v2_5_glb_pack.zip"
+    zip_path = Path("/tmp") / zip_name
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
         for name, src in sources.items():
             zf.write(src, arcname=name)
@@ -369,7 +373,7 @@ def publish_glb_release_from_cloud(
     existing_assets = {a["name"]: a["id"] for a in rel_data.get("assets", [])}
 
     upload_files = [
-        ("project54_v2_5_glb_pack.zip", zip_path, "application/zip"),
+        (zip_name, zip_path, "application/zip"),
         ("hill_a1_bunker_v2.glb", sources["hill_a1_bunker_v2.glb"], "model/gltf-binary"),
         ("hill_a1_trench_v2.glb", sources["hill_a1_trench_v2.glb"], "model/gltf-binary"),
         ("hanoi_1946_v2.glb", sources["hanoi_1946_v2.glb"], "model/gltf-binary"),
