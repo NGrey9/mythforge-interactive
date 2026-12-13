@@ -1031,13 +1031,49 @@ def build_displaced_terrain_shell(pbr_index: Dict[str, Dict[str, str]], static_c
     return terrain
 
 
+def _save_rgba_float_png_via_bpy(rgba_hw4: Any, out_path: Path, is_srgb: bool = True) -> Path:
+    """Save HxWx4 float32 [0..1] array (top-to-bottom) as PNG via Blender's native bpy.data.images (zero PIL dep!)."""
+    import numpy as np  # type: ignore
+
+    h, w, _ = rgba_hw4.shape
+    flipped = np.flipud(np.clip(rgba_hw4, 0.0, 1.0)).astype(np.float32)
+    img = bpy.data.images.new(f"_p54_tmp_{out_path.stem}", width=w, height=h, alpha=True)
+    try:
+        img.colorspace_settings.name = "sRGB" if is_srgb else "Non-Color"
+    except Exception:
+        pass
+    img.pixels.foreach_set(flipped.ravel())
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.filepath_raw = str(out_path)
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+    return out_path
+
+
+def _point_in_polygon_mask(gx: Any, gy: Any, pts: Sequence[Tuple[float, float]]) -> Any:
+    """Vectorized ray-casting point-in-polygon mask over NumPy meshgrid (zero PIL dependency)."""
+    import numpy as np  # type: ignore
+
+    inside = np.zeros(gx.shape, dtype=bool)
+    n = len(pts)
+    j = n - 1
+    for i in range(n):
+        xi, yi = pts[i]
+        xj, yj = pts[j]
+        cond = ((yi > gy) != (yj > gy)) & (gx < (xj - xi) * (gy - yi) / ((yj - yi) + 1e-12) + xi)
+        inside ^= cond
+        j = i
+    return inside
+
+
 def _generate_1954_plump_star_flag_textures(tex_dir: Path) -> Tuple[Path, Path]:
     """
     Synthesize 2K weathered damp cotton albedo + frayed shrapnel-torn alpha texture
     with the historically accurate 1945-1955 plump-star (sao vang canh bau) pattern!
+    Pure NumPy + bpy.data.images (zero external PIL dependency inside Blender Python).
     """
     import numpy as np  # type: ignore
-    from PIL import Image, ImageDraw, ImageFilter  # type: ignore
 
     tex_dir.mkdir(parents=True, exist_ok=True)
     w, h = 1536, 1024
@@ -1051,10 +1087,7 @@ def _generate_1954_plump_star_flag_textures(tex_dir: Path) -> Tuple[Path, Path]:
     r_ch = np.clip((139.0 / 255.0) * damp_grad + weave, 0.05, 0.95)
     g_ch = np.clip((30.0 / 255.0) * damp_grad + weave * 0.4, 0.02, 0.95)
     b_ch = np.clip((30.0 / 255.0) * damp_grad + weave * 0.4, 0.02, 0.95)
-    rgb = np.dstack([r_ch, g_ch, b_ch])
-
-    im = Image.fromarray((rgb * 255.0).astype(np.uint8), mode="RGB")
-    draw = ImageDraw.Draw(im)
+    arr = np.dstack([r_ch, g_ch, b_ch]).astype(np.float32)
 
     # Authentic 1945-1955 plump-star (inner radius ratio ~0.465 vs modern 0.382 -> fuller convex-junction arms!)
     cx, cy = w * 0.48, h * 0.50
@@ -1065,10 +1098,10 @@ def _generate_1954_plump_star_flag_textures(tex_dir: Path) -> Tuple[Path, Path]:
         ang = -math.pi / 2.0 + k * (math.pi / 5.0)
         rad = r_outer if (k % 2 == 0) else r_inner
         pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
-    draw.polygon(pts, fill=(214, 174, 46))  # Damp golden yellow (zero neon clip!)
+    star_mask = _point_in_polygon_mask(x_idx, y_idx, pts)
+    arr[star_mask] = np.array([214.0 / 255.0, 174.0 / 255.0, 46.0 / 255.0], dtype=np.float32)
 
     # Rain-mud splatter & powder soot flecks
-    arr = np.asarray(im, dtype=np.float32) / 255.0
     for _ in range(110):
         sx = int(rng.integers(0, w))
         sy = int(rng.integers(0, h))
@@ -1082,25 +1115,32 @@ def _generate_1954_plump_star_flag_textures(tex_dir: Path) -> Tuple[Path, Path]:
         arr[yy:y2, xx:x2][mask] *= np.array([0.45, 0.36, 0.28], dtype=np.float32)
 
     albedo_path = tex_dir / "flag_1954_plump_star_albedo.png"
-    Image.fromarray((np.clip(arr, 0.0, 1.0) * 255.0).astype(np.uint8), mode="RGB").save(albedo_path)
+    rgba_albedo = np.dstack([np.clip(arr, 0.0, 1.0), np.ones((h, w), dtype=np.float32)])
+    _save_rgba_float_png_via_bpy(rgba_albedo, albedo_path, is_srgb=True)
 
     # Shrapnel-frayed right fly-edge alpha mask
-    alpha = np.full((h, w), 255, dtype=np.uint8)
+    alpha = np.ones((h, w), dtype=np.float32)
     for row in range(h):
         fray = int(
             38.0 * (0.5 + 0.5 * math.sin(row * 0.032))
             + 26.0 * (0.5 + 0.5 * math.cos(row * 0.11))
             + (75 if 220 < row < 340 or 690 < row < 780 else 0)
         )
-        alpha[row, max(0, w - fray) :] = 0
+        alpha[row, max(0, w - fray) :] = 0.0
     # Two small shrapnel holes near outer fly
     for hx, hy, hr in ((int(w * 0.84), int(h * 0.31), 22), (int(w * 0.78), int(h * 0.68), 16)):
-        gy, gx = np.mgrid[0:h, 0:w]
-        alpha[((gx - hx) ** 2 + (gy - hy) ** 2) <= hr * hr] = 0
+        alpha[((x_idx - hx) ** 2 + (y_idx - hy) ** 2) <= (hr * hr)] = 0.0
 
-    alpha_im = Image.fromarray(alpha, mode="L").filter(ImageFilter.GaussianBlur(radius=0.8))
+    # Mild 3x3 box soften for anti-aliased cloth fray edge
+    pad = np.pad(alpha, 1, mode="edge")
+    alpha_soft = (
+        pad[:-2, :-2] + pad[:-2, 1:-1] + pad[:-2, 2:]
+        + pad[1:-1, :-2] + pad[1:-1, 1:-1] + pad[1:-1, 2:]
+        + pad[2:, :-2] + pad[2:, 1:-1] + pad[2:, 2:]
+    ) / 9.0
     alpha_path = tex_dir / "flag_1954_plump_star_alpha.png"
-    alpha_im.save(alpha_path)
+    rgba_alpha = np.dstack([alpha_soft, alpha_soft, alpha_soft, np.ones((h, w), dtype=np.float32)])
+    _save_rgba_float_png_via_bpy(rgba_alpha, alpha_path, is_srgb=False)
     return albedo_path, alpha_path
 
 
