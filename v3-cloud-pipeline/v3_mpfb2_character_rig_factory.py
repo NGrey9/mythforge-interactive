@@ -551,10 +551,40 @@ def _extract_system_assets_into_dir(zip_path: Path, target_data_dir: Path) -> Pa
     return target_data_dir
 
 
+def _install_blender42_extension_path_shim(fallback_root: Path) -> None:
+    """
+    Blender 4.2+ raises ValueError in bpy.utils.extension_path_user(package) when MPFB2 v2.0.18
+    is imported directly as 'mpfb' (outside bl_ext.<repo>.mpfb). Install a clean idempotent wrapper
+    that delegates native extension names untouched and maps direct 'mpfb' to fallback_root.
+    """
+    orig_fn = getattr(bpy.utils, "extension_path_user", None)
+    if orig_fn is None or getattr(orig_fn, "_p54_wrapped", False):
+        return
+
+    fallback_root = Path(fallback_root)
+    fallback_root.mkdir(parents=True, exist_ok=True)
+
+    def _safe_extension_path_user(package: str, *, path: str = "", create: bool = False) -> str:
+        try:
+            return orig_fn(package, path=path, create=create)
+        except ValueError:
+            target = (fallback_root / path) if path else fallback_root
+            if create:
+                target.mkdir(parents=True, exist_ok=True)
+            return str(target)
+
+    setattr(_safe_extension_path_user, "_p54_wrapped", True)
+    bpy.utils.extension_path_user = _safe_extension_path_user
+
+
 def _register_mpfb2_in_blender(mpfb_pkg_dir: Path, assets_data_dir: Path) -> bool:
     """Register MPFB2 v2.0.18 cleanly inside Blender 4.2.3 headless."""
     if not HAS_BPY:
         return False
+
+    # Install Blender 4.2 extension_path_user compatibility shim BEFORE any mpfb import!
+    mpfb_user_root = Path(bpy.utils.user_resource("DATAFILES", path="mpfb_ext_user", create=True))
+    _install_blender42_extension_path_shim(mpfb_user_root)
 
     src_parent = mpfb_pkg_dir.parent
     if str(src_parent) not in sys.path:
@@ -568,6 +598,18 @@ def _register_mpfb2_in_blender(mpfb_pkg_dir: Path, assets_data_dir: Path) -> boo
             addon_dst.symlink_to(mpfb_pkg_dir, target_is_directory=True)
         except Exception:
             shutil.copytree(mpfb_pkg_dir, addon_dst, dirs_exist_ok=True)
+
+    # Also mirror into Blender 4.2 Extensions user_default repo if available
+    try:
+        ext_root = Path(bpy.utils.user_resource("EXTENSIONS", path="user_default", create=True))
+        ext_dst = ext_root / "mpfb"
+        if not ext_dst.exists():
+            try:
+                ext_dst.symlink_to(mpfb_pkg_dir, target_is_directory=True)
+            except Exception:
+                shutil.copytree(mpfb_pkg_dir, ext_dst, dirs_exist_ok=True)
+    except Exception:
+        pass
 
     # Ensure package-level data folder has access to extracted CC0 system assets
     pkg_data = mpfb_pkg_dir / "data"
@@ -594,32 +636,32 @@ def _register_mpfb2_in_blender(mpfb_pkg_dir: Path, assets_data_dir: Path) -> boo
                         else:
                             shutil.copy2(child, target_child)
 
-    # Enable via Blender addon system or direct import register
+    # Load and register MPFB2 cleanly via unified 'mpfb' package (backed by Blender 4.2 shim)
     registered = False
-    for mod_name in ("mpfb", "bl_ext.user_default.mpfb"):
-        try:
-            bpy.ops.preferences.addon_enable(module=mod_name)
-            registered = True
-            log("MPFB2", f"Enabled Blender addon module '{mod_name}'")
-            break
-        except Exception:
-            continue
+    try:
+        import mpfb  # type: ignore
+
+        if hasattr(mpfb, "register"):
+            try:
+                mpfb.register()
+            except Exception as reg_exc:
+                log("MPFB2", f"Direct mpfb.register() note: {reg_exc}")
+        registered = True
+        log("MPFB2", f"Loaded & registered MPFB2 via unified 'mpfb' module (user_root={mpfb_user_root})")
+    except Exception as exc:
+        log("MPFB2", f"Direct mpfb import failed ({exc}); trying addon_enable...")
+        for mod_name in ("bl_ext.user_default.mpfb", "mpfb"):
+            try:
+                bpy.ops.preferences.addon_enable(module=mod_name)
+                registered = True
+                log("MPFB2", f"Enabled Blender addon module '{mod_name}'")
+                break
+            except Exception:
+                continue
 
     if not registered:
-        try:
-            import mpfb  # type: ignore
-
-            if hasattr(mpfb, "register"):
-                try:
-                    mpfb.register()
-                except Exception as reg_exc:
-                    # Tolerate already-registered classes on repeated invocation
-                    log("MPFB2", f"Direct mpfb.register() note: {reg_exc}")
-            registered = True
-            log("MPFB2", "Loaded MPFB2 directly via sys.path import + register()")
-        except Exception as exc:
-            log("MPFB2", f"ERROR: Failed to register MPFB2 module: {exc}")
-            return False
+        log("MPFB2", "ERROR: Failed to register MPFB2 module in Blender 4.2.3.")
+        return False
 
     # Link assets into MPFB2 LocationService user data and refresh asset catalog
     try:
@@ -1439,23 +1481,46 @@ def _load_fallback_blender_human_mesh(fallback_blend_path: str) -> Tuple[Any, Op
     log("FALLBACK", f"Loading CC0 human base mesh from {blend_p.name}")
     imported_meshes: List[Any] = []
     with bpy.data.libraries.load(str(blend_p), link=False) as (data_from, data_to):
-        candidates = [
+        preferred = [
             n
             for n in data_from.objects
-            if any(k in n.lower() for k in ("male", "realistic", "human", "body"))
+            if any(k in n.lower() for k in ("realistic_male", "human_realistic_male", "male", "realistic", "human", "body"))
         ]
-        data_to.objects = candidates[:1] if candidates else data_from.objects[:1]
+        data_to.objects = preferred if preferred else list(data_from.objects)
 
+    loaded_objs: List[Any] = []
     for obj in data_to.objects:
-        if obj is not None:
-            bpy.context.scene.collection.objects.link(obj)
-            if obj.type == "MESH":
-                imported_meshes.append(obj)
+        if obj is None:
+            continue
+        loaded_objs.append(obj)
+        if obj.type == "MESH" and obj.data and len(obj.data.vertices) >= 500:
+            imported_meshes.append(obj)
 
     if not imported_meshes:
-        raise RuntimeError(f"No mesh object found in fallback CC0 blend: {blend_p}")
+        raise RuntimeError(f"No mesh object found in fallback CC0 blend: {blend_p} (checked {len(loaded_objs)} objects)")
 
+    # Pick the best realistic male full-body mesh and unlink all unused extras
+    def _rank_human_mesh(o: Any) -> Tuple[int, int]:
+        nl = o.name.lower()
+        score = 0
+        if "realistic" in nl:
+            score += 4
+        if "male" in nl and "female" not in nl:
+            score += 3
+        if "head" in nl or "hand" in nl or "foot" in nl or "stylized" in nl:
+            score -= 5
+        return (score, len(o.data.vertices))
+
+    imported_meshes.sort(key=_rank_human_mesh, reverse=True)
     basemesh = imported_meshes[0]
+    bpy.context.scene.collection.objects.link(basemesh)
+    for extra in loaded_objs:
+        if extra is not basemesh:
+            try:
+                bpy.data.objects.remove(extra, do_unlink=True)
+            except Exception:
+                pass
+    log("FALLBACK", f"Selected CC0 base mesh '{basemesh.name}' ({len(basemesh.data.vertices):,} verts)")
     basemesh.name = "PAVN_Body_Base"
     bpy.context.view_layer.update()
     min_b, max_b = _world_bbox(basemesh)
