@@ -1992,8 +1992,17 @@ def _ensure_canonical_skeleton(
             h, t = fallback_coords[bname]
             eb.head, eb.tail = Vector(h), Vector(t)
 
-    # Remove any extra non-canonical bones to enforce strict <= 65 / <= 46 bone budgets
+    # Remove any extra non-canonical bones to enforce strict <= 65 / <= 46 bone budgets,
+    # recording each removed bone's nearest surviving non-root ancestor so NO vertices lose weights!
     target_set = set(target_bones)
+    removed_bone_ancestor: Dict[str, str] = {}
+    for eb in list(ebones):
+        if eb.name not in target_set:
+            anc = eb.parent
+            while anc is not None and anc.name not in target_set:
+                anc = anc.parent
+            if anc is not None and anc.name != "root":
+                removed_bone_ancestor[eb.name] = anc.name
     for eb in list(ebones):
         if eb.name not in target_set:
             ebones.remove(eb)
@@ -2008,6 +2017,27 @@ def _ensure_canonical_skeleton(
             ebones[bname].use_connect = False
 
     bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Merge weights from any removed non-canonical MPFB2 bones into their surviving canonical ancestor
+    if removed_bone_ancestor and basemesh.vertex_groups:
+        remapped_verts = 0
+        for old_bname, anc_bname in removed_bone_ancestor.items():
+            old_vg = basemesh.vertex_groups.get(old_bname)
+            if old_vg is None:
+                continue
+            anc_vg = basemesh.vertex_groups.get(anc_bname) or basemesh.vertex_groups.new(name=anc_bname)
+            old_idx = old_vg.index
+            for v in basemesh.data.vertices:
+                for g in v.groups:
+                    if g.group == old_idx and g.weight > 1e-4:
+                        anc_vg.add([v.index], float(g.weight), "ADD")
+                        remapped_verts += 1
+                        break
+        if remapped_verts > 0:
+            log(
+                "RIG",
+                f"Remapped {remapped_verts} vertex weights from {len(removed_bone_ancestor)} pruned bones -> canonical ancestors",
+            )
 
     # Set Quaternion rotation mode on every pose bone for clean glTF/Godot/Mixamo blending
     for pb in rig.pose.bones:
@@ -2870,6 +2900,226 @@ def _decimate_to_budget(obj: Any, max_tris: int) -> None:
     log("BUDGET", f"Decimated '{obj.name}': {start_tris} -> {_mesh_triangle_count([obj])} tris (target <= {max_tris})")
 
 
+def _point_to_segment_dist_sq(p: Any, a: Any, b: Any) -> float:
+    """Exact squared Euclidean distance from 3D point p to line segment [a, b]."""
+    ab = b - a
+    len_sq = ab.length_squared
+    if len_sq <= 1e-10:
+        return float((p - a).length_squared)
+    t = max(0.0, min(1.0, (p - a).dot(ab) / len_sq))
+    proj = a + ab * t
+    return float((p - proj).length_squared)
+
+
+def _sanitize_skin_weights_for_gltf(
+    mesh_objs: Sequence[Any],
+    rig_obj: Any,
+    require_armature_mod: bool = True,
+) -> Dict[str, Any]:
+    """
+    Bulletproof glTF 2.0 / Godot 4 / UE5 skin-weight sanitizer executed on EVERY skinned mesh
+    (body_obj, tunic_obj, trousers_obj, boots_obj, face_attachments, arms_obj, sleeves_obj)
+    RIGHT BEFORE _export_glb_safe():
+      1. Strips EVERY vertex group whose name is NOT a valid deform bone in rig_obj.data.bones
+         (eliminates ClothPin, MPFB2 helper/mask groups, leftover unmapped bones, AND 'root'
+         so no vertex can ever snap or stretch toward root (0,0,0)!).
+      2. For EVERY vertex, keeps ONLY the top-4 highest positive bone weights (w > 1e-4) and
+         normalizes their sum strictly to 1.0000.
+      3. If ANY vertex has zero remaining bone weight, assigns weight 1.0 to the exact nearest
+         deform bone in rig_obj.data.bones using 3D point-to-bone-segment distance (with explicit
+         head lock for face/cranium verts z > head_z - 0.05m and left/right side consistency!).
+      4. Post-verifies & logs: 0 zero-weight verts, max_influences <= 4, 0 non-bone groups!
+    """
+    if rig_obj is None or getattr(rig_obj, "type", None) != "ARMATURE" or not rig_obj.data.bones:
+        return {"verified": False, "meshes": {}}
+
+    if bpy.context.mode != "OBJECT":
+        try:
+            bpy.ops.object.mode_set(mode="OBJECT")
+        except Exception:
+            pass
+
+    bpy.context.view_layer.update()
+    valid_bones = set(rig_obj.data.bones.keys())
+    deform_bone_names = [b.name for b in rig_obj.data.bones if b.name != "root"]
+    if not deform_bone_names:
+        deform_bone_names = list(valid_bones)
+    allowed_vg_bones = set(deform_bone_names)
+
+    rig_mw = rig_obj.matrix_world.copy()
+    bone_segments_all: List[Tuple[str, Any, Any]] = []
+    head_z_min: Optional[float] = None
+    for bname in deform_bone_names:
+        b = rig_obj.data.bones[bname]
+        h_w = rig_mw @ b.head_local
+        t_w = rig_mw @ b.tail_local
+        bone_segments_all.append((bname, h_w, t_w))
+        if bname == "head":
+            head_z_min = float(min(h_w.z, t_w.z))
+
+    # Exclude eyeball bones from nearest-bone fallback so face/eyelid/brow verts bind cleanly to 'head'
+    fallback_segments = [
+        seg for seg in bone_segments_all if seg[0] not in ("eye_l", "eye_r")
+    ] or bone_segments_all
+    fallback_left = [seg for seg in fallback_segments if not seg[0].endswith("_r")] or fallback_segments
+    fallback_right = [seg for seg in fallback_segments if not seg[0].endswith("_l")] or fallback_segments
+
+    def _nearest_deform_bone(p_w: Any) -> str:
+        # Face / cranium / jaw / hair lock above neck top (z > ~1.44 m on 1.66 m PAVN soldier)
+        if head_z_min is not None and "head" in allowed_vg_bones:
+            if p_w.z > (head_z_min - 0.05) and abs(p_w.x) < 0.145:
+                return "head"
+        if p_w.x < -0.015:
+            cands = fallback_left
+        elif p_w.x > 0.015:
+            cands = fallback_right
+        else:
+            cands = fallback_segments
+        best_name = cands[0][0]
+        best_d2 = float("inf")
+        for bname, h_w, t_w in cands:
+            d2 = _point_to_segment_dist_sq(p_w, h_w, t_w)
+            if d2 < best_d2:
+                best_d2 = d2
+                best_name = bname
+        return best_name
+
+    summary: Dict[str, Any] = {"verified": True, "meshes": {}}
+
+    for obj in mesh_objs:
+        if obj is None or obj.type != "MESH" or obj.data is None or len(obj.data.vertices) == 0:
+            continue
+        if require_armature_mod and not any(
+            m.type == "ARMATURE" and m.object == rig_obj for m in obj.modifiers
+        ):
+            continue
+
+        # 1. Strip EVERY vertex group not in valid deform bones (kills ClothPin, MPFB2 helpers, 'root', unmapped bones!)
+        removed_groups = 0
+        for vg in list(obj.vertex_groups):
+            if vg.name not in allowed_vg_bones:
+                obj.vertex_groups.remove(vg)
+                removed_groups += 1
+
+        idx_to_name: Dict[int, str] = {vg.index: vg.name for vg in obj.vertex_groups}
+        name_to_vg: Dict[str, Any] = {vg.name: vg for vg in obj.vertex_groups}
+        obj_mw = obj.matrix_world.copy()
+
+        # 2. Per-vertex top-4 clamp, strict normalization to 1.0000, and nearest-bone repair for 0-weight verts
+        removals_by_vg: Dict[str, List[int]] = {}
+        updates_by_vg: Dict[str, List[Tuple[int, float]]] = {}
+        zero_repaired = 0
+        pruned_over4 = 0
+
+        for v in obj.data.vertices:
+            vi = v.index
+            raw_entries = list(v.groups)
+            pos_entries: List[Tuple[str, float]] = []
+            dust_names: List[str] = []
+            for g in raw_entries:
+                bname = idx_to_name.get(g.group)
+                if bname is None:
+                    continue
+                w = float(g.weight)
+                if math.isfinite(w) and w > 1e-4:
+                    pos_entries.append((bname, w))
+                else:
+                    dust_names.append(bname)
+
+            if not pos_entries:
+                zero_repaired += 1
+                for dn in dust_names:
+                    removals_by_vg.setdefault(dn, []).append(vi)
+                best_bone = _nearest_deform_bone(obj_mw @ v.co)
+                if best_bone not in name_to_vg:
+                    new_vg = obj.vertex_groups.new(name=best_bone)
+                    name_to_vg[best_bone] = new_vg
+                    idx_to_name[new_vg.index] = best_bone
+                updates_by_vg.setdefault(best_bone, []).append((vi, 1.0))
+                continue
+
+            if len(pos_entries) > 4:
+                pruned_over4 += 1
+            pos_entries.sort(key=lambda item: item[1], reverse=True)
+            kept = pos_entries[:4]
+            dropped = pos_entries[4:]
+
+            for dn in dust_names:
+                removals_by_vg.setdefault(dn, []).append(vi)
+            for bname, _ in dropped:
+                removals_by_vg.setdefault(bname, []).append(vi)
+
+            w_sum = sum(w for _, w in kept)
+            needs_renorm = bool(dropped or dust_names or abs(w_sum - 1.0) > 1e-4)
+            if needs_renorm:
+                norm_weights = [(bname, w / w_sum) for bname, w in kept]
+                # Guarantee exact float sum == 1.0000 on dominant influence
+                if len(norm_weights) > 1:
+                    rem_sum = sum(w for _, w in norm_weights[1:])
+                    norm_weights[0] = (norm_weights[0][0], max(1e-4, 1.0 - rem_sum))
+                else:
+                    norm_weights[0] = (norm_weights[0][0], 1.0)
+                for bname, nw in norm_weights:
+                    updates_by_vg.setdefault(bname, []).append((vi, nw))
+
+        for bname, v_list in removals_by_vg.items():
+            vg = name_to_vg.get(bname)
+            if vg is not None and v_list:
+                vg.remove(v_list)
+
+        for bname, pairs in updates_by_vg.items():
+            vg = name_to_vg.get(bname)
+            if vg is not None:
+                for vi, nw in pairs:
+                    vg.add([vi], nw, "REPLACE")
+
+        obj.data.update()
+
+        # 3. Strict post-sanitization verification pass (0 zero-weight, max_influences <= 4, 0 non-bone groups!)
+        post_non_bone = sum(1 for vg in obj.vertex_groups if vg.name not in allowed_vg_bones)
+        post_zero = 0
+        post_max_inf = 0
+        post_max_err = 0.0
+        for v in obj.data.vertices:
+            n_g = len(v.groups)
+            if n_g > post_max_inf:
+                post_max_inf = n_g
+            w_tot = sum(float(g.weight) for g in v.groups)
+            if n_g == 0 or w_tot <= 1e-3:
+                post_zero += 1
+            else:
+                err = abs(w_tot - 1.0)
+                if err > post_max_err:
+                    post_max_err = err
+
+        stats = {
+            "verts": len(obj.data.vertices),
+            "removed_non_bone_groups": removed_groups,
+            "zero_weight_repaired": zero_repaired,
+            "pruned_over4_verts": pruned_over4,
+            "post_zero_weight_verts": post_zero,
+            "post_max_influences": post_max_inf,
+            "post_non_bone_groups": post_non_bone,
+            "post_max_norm_err": round(post_max_err, 6),
+        }
+        summary["meshes"][obj.name] = stats
+        log(
+            "SKIN-SANITIZE",
+            f"Verified '{obj.name}' ({stats['verts']} verts): "
+            f"0 zero-weight={post_zero == 0} (repaired={zero_repaired}), "
+            f"max_influences={post_max_inf} <= 4 (clamped={pruned_over4}), "
+            f"non_bone_groups={post_non_bone} (stripped={removed_groups}), "
+            f"max_norm_err={post_max_err:.5f}",
+        )
+        if post_zero > 0 or post_max_inf > 4 or post_non_bone > 0:
+            raise RuntimeError(
+                f"glTF skin-weight invariant failed on '{obj.name}': "
+                f"zero_weight={post_zero}, max_influences={post_max_inf}, non_bone_groups={post_non_bone}"
+            )
+
+    return summary
+
+
 def _transfer_skin_weights_and_corrective_smooth(
     garment_obj: Any,
     body_obj: Any,
@@ -2877,7 +3127,8 @@ def _transfer_skin_weights_and_corrective_smooth(
 ) -> None:
     """
     Transfer rigged MPFB2 bone skin weights cleanly onto cloth-simulated garments
-    via DATA_TRANSFER (POLYINTERP_NEAREST) + 4-bone GPU normalization + CORRECTIVE_SMOOTH.
+    via DATA_TRANSFER (POLYINTERP_NEAREST), strip ALL non-bone groups (ClothPin, MPFB2 helpers)
+    BEFORE 4-bone GPU normalization + zero-weight repair, then add ARMATURE + CORRECTIVE_SMOOTH.
     """
     _select_only([garment_obj], garment_obj)
     dt = garment_obj.modifiers.new("SkinWeightTransfer", "DATA_TRANSFER")
@@ -2893,18 +3144,11 @@ def _transfer_skin_weights_and_corrective_smooth(
         pass
     bpy.ops.object.modifier_apply(modifier=dt.name)
 
-    # Limit to 4 bone influences per vertex for Godot 4 / glTF 2.0 GPU skinning
-    try:
-        bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
-        bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
-        bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
-        bpy.ops.object.mode_set(mode="OBJECT")
-    except Exception:
-        if bpy.context.mode != "OBJECT":
-            bpy.ops.object.mode_set(mode="OBJECT")
-
     arm_mod = garment_obj.modifiers.new("Armature", "ARMATURE")
     arm_mod.object = rig_obj
+
+    # Immediately strip ClothPin & MPFB2 non-bone groups BEFORE 4-bone clamp & strict normalization!
+    _sanitize_skin_weights_for_gltf([garment_obj], rig_obj, require_armature_mod=True)
 
     cs_mod = garment_obj.modifiers.new("CorrectiveSmooth", "CORRECTIVE_SMOOTH")
     cs_mod.factor = 0.50
@@ -2913,7 +3157,7 @@ def _transfer_skin_weights_and_corrective_smooth(
     cs_mod.use_only_smooth = True
 
     garment_obj.parent = rig_obj
-    log("SKIN", f"Transferred weights + CORRECTIVE_SMOOTH onto '{garment_obj.name}'")
+    log("SKIN", f"Transferred sanitized 4-bone weights + CORRECTIVE_SMOOTH onto '{garment_obj.name}'")
 
 
 # =============================================================================
@@ -3312,8 +3556,8 @@ def _build_pavn_cotton_source_material(
         weave_range.clamp = True
         weave_range.inputs["From Min"].default_value = max(0.0, luma_mean - span)
         weave_range.inputs["From Max"].default_value = min(1.0, luma_mean + span)
-        weave_range.inputs["To Min"].default_value = 0.80
-        weave_range.inputs["To Max"].default_value = 1.18
+        weave_range.inputs["To Min"].default_value = 0.64
+        weave_range.inputs["To Max"].default_value = 1.32
         nt.links.new(bw.outputs["Val"], weave_range.inputs["Value"])
 
         weave_rgb = nt.nodes.new("ShaderNodeCombineColor")
@@ -3331,26 +3575,70 @@ def _build_pavn_cotton_source_material(
     else:
         weave_noise = nt.nodes.new("ShaderNodeTexWave")
         weave_noise.wave_type = "BANDS"
-        weave_noise.inputs["Scale"].default_value = 56.0
-        weave_noise.inputs["Distortion"].default_value = 1.6
+        weave_noise.bands_direction = "DIAGONAL"
+        weave_noise.inputs["Scale"].default_value = 64.0
+        weave_noise.inputs["Distortion"].default_value = 1.4
         nt.links.new(mapping.outputs["Vector"], weave_noise.inputs["Vector"])
         ramp = nt.nodes.new("ShaderNodeValToRGB")
         ramp.color_ramp.elements[0].color = (
-            albedo_linear_rgb[0] * 0.80,
-            albedo_linear_rgb[1] * 0.80,
-            albedo_linear_rgb[2] * 0.80,
+            albedo_linear_rgb[0] * 0.64,
+            albedo_linear_rgb[1] * 0.64,
+            albedo_linear_rgb[2] * 0.64,
             1.0,
         )
         ramp.color_ramp.elements[1].color = (
-            albedo_linear_rgb[0] * 1.18,
-            albedo_linear_rgb[1] * 1.18,
-            albedo_linear_rgb[2] * 1.18,
+            albedo_linear_rgb[0] * 1.32,
+            albedo_linear_rgb[1] * 1.32,
+            albedo_linear_rgb[2] * 1.32,
             1.0,
         )
         nt.links.new(weave_noise.outputs["Fac"], ramp.inputs["Fac"])
         base_color_sock = ramp.outputs["Color"]
 
-    # Multiply clamped baked cloth fold AO cavity so deep sleeve/waist/pocket folds hold rich depth
+    # High-frequency crisp diagonal cotton twill warp/weft thread micro-contrast (drives BOTH Albedo & Normal!)
+    twill_u = nt.nodes.new("ShaderNodeTexWave")
+    twill_u.wave_type = "BANDS"
+    twill_u.bands_direction = "DIAGONAL"
+    twill_u.inputs["Scale"].default_value = 28.0
+    twill_u.inputs["Distortion"].default_value = 0.85
+    twill_u.inputs["Detail"].default_value = 3.0
+    nt.links.new(mapping.outputs["Vector"], twill_u.inputs["Vector"])
+
+    twill_v = nt.nodes.new("ShaderNodeTexWave")
+    twill_v.wave_type = "BANDS"
+    twill_v.bands_direction = "Y"
+    twill_v.inputs["Scale"].default_value = 46.0
+    twill_v.inputs["Distortion"].default_value = 0.65
+    nt.links.new(mapping.outputs["Vector"], twill_v.inputs["Vector"])
+
+    twill_height = nt.nodes.new("ShaderNodeMix")
+    twill_height.data_type = "FLOAT"
+    twill_height.inputs["Factor"].default_value = 0.38
+    nt.links.new(twill_u.outputs["Fac"], twill_height.inputs["A"])
+    nt.links.new(twill_v.outputs["Fac"], twill_height.inputs["B"])
+
+    twill_albedo_rng = nt.nodes.new("ShaderNodeMapRange")
+    twill_albedo_rng.clamp = True
+    twill_albedo_rng.inputs["From Min"].default_value = 0.0
+    twill_albedo_rng.inputs["From Max"].default_value = 1.0
+    twill_albedo_rng.inputs["To Min"].default_value = 0.80
+    twill_albedo_rng.inputs["To Max"].default_value = 1.18
+    nt.links.new(twill_height.outputs["Result"], twill_albedo_rng.inputs["Value"])
+
+    twill_rgb = nt.nodes.new("ShaderNodeCombineColor")
+    nt.links.new(twill_albedo_rng.outputs["Result"], twill_rgb.inputs["Red"])
+    nt.links.new(twill_albedo_rng.outputs["Result"], twill_rgb.inputs["Green"])
+    nt.links.new(twill_albedo_rng.outputs["Result"], twill_rgb.inputs["Blue"])
+
+    twill_col_mix = nt.nodes.new("ShaderNodeMix")
+    twill_col_mix.data_type = "RGBA"
+    twill_col_mix.blend_type = "MULTIPLY"
+    twill_col_mix.inputs["Factor"].default_value = 0.72
+    nt.links.new(base_color_sock, twill_col_mix.inputs["A"])
+    nt.links.new(twill_rgb.outputs["Color"], twill_col_mix.inputs["B"])
+    base_color_sock = twill_col_mix.outputs["Result"]
+
+    # Multiply clamped baked cloth fold AO cavity so deep sleeve/waist/pocket folds hold rich dark depth
     if baked_cloth_ao is not None:
         ao_tex = nt.nodes.new("ShaderNodeTexImage")
         ao_tex.image = baked_cloth_ao
@@ -3360,7 +3648,7 @@ def _build_pavn_cotton_source_material(
         ao_clamp.clamp = True
         ao_clamp.inputs["From Min"].default_value = 0.0
         ao_clamp.inputs["From Max"].default_value = 1.0
-        ao_clamp.inputs["To Min"].default_value = 0.50
+        ao_clamp.inputs["To Min"].default_value = 0.34
         ao_clamp.inputs["To Max"].default_value = 1.0
         nt.links.new(ao_bw.outputs["Val"], ao_clamp.inputs["Value"])
         ao_rgb = nt.nodes.new("ShaderNodeCombineColor")
@@ -3371,7 +3659,7 @@ def _build_pavn_cotton_source_material(
         ao_mix = nt.nodes.new("ShaderNodeMix")
         ao_mix.data_type = "RGBA"
         ao_mix.blend_type = "MULTIPLY"
-        ao_mix.inputs["Factor"].default_value = 0.58
+        ao_mix.inputs["Factor"].default_value = 0.76
         nt.links.new(base_color_sock, ao_mix.inputs["A"])
         nt.links.new(ao_rgb.outputs["Color"], ao_mix.inputs["B"])
         base_color_sock = ao_mix.outputs["Result"]
@@ -3420,7 +3708,7 @@ def _build_pavn_cotton_source_material(
         belt_blend.data_type = "RGBA"
         belt_blend.blend_type = "MIX"
         # Weathered dark olive-brown heavy military canvas belt & bao xe dan webbing
-        belt_blend.inputs["B"].default_value = (0.052, 0.043, 0.026, 1.0)
+        belt_blend.inputs["B"].default_value = (0.040, 0.033, 0.019, 1.0)
         nt.links.new(belt_mask.outputs["Value"], belt_blend.inputs["Factor"])
         nt.links.new(base_color_sock, belt_blend.inputs["A"])
         base_color_sock = belt_blend.outputs["Result"]
@@ -3451,23 +3739,23 @@ def _build_pavn_cotton_source_material(
         cuff_z = nt.nodes.new("ShaderNodeMapRange")
         cuff_z.clamp = True
         cuff_z.inputs["From Min"].default_value = 0.90 * h_scale
-        cuff_z.inputs["From Max"].default_value = 1.20 * h_scale
+        cuff_z.inputs["From Max"].default_value = 1.24 * h_scale
         cuff_z.inputs["To Min"].default_value = 1.0
         cuff_z.inputs["To Max"].default_value = 0.0
         nt.links.new(sep.outputs["Z"], cuff_z.inputs["Value"])
 
         fleck_noise = nt.nodes.new("ShaderNodeTexNoise")
-        fleck_noise.inputs["Scale"].default_value = 42.0
-        fleck_noise.inputs["Detail"].default_value = 8.0
-        fleck_noise.inputs["Roughness"].default_value = 0.72
+        fleck_noise.inputs["Scale"].default_value = 52.0
+        fleck_noise.inputs["Detail"].default_value = 9.0
+        fleck_noise.inputs["Roughness"].default_value = 0.78
         nt.links.new(geom.outputs["Position"], fleck_noise.inputs["Vector"])
 
         fleck_thresh = nt.nodes.new("ShaderNodeMapRange")
         fleck_thresh.clamp = True
-        fleck_thresh.inputs["From Min"].default_value = 0.56
-        fleck_thresh.inputs["From Max"].default_value = 0.80
+        fleck_thresh.inputs["From Min"].default_value = 0.50
+        fleck_thresh.inputs["From Max"].default_value = 0.76
         fleck_thresh.inputs["To Min"].default_value = 0.0
-        fleck_thresh.inputs["To Max"].default_value = 0.55
+        fleck_thresh.inputs["To Max"].default_value = 0.72
         nt.links.new(fleck_noise.outputs["Fac"], fleck_thresh.inputs["Value"])
 
         cuff_mask = nt.nodes.new("ShaderNodeMath")
@@ -3485,7 +3773,7 @@ def _build_pavn_cotton_source_material(
     mud_blend.data_type = "RGBA"
     mud_blend.blend_type = "MIX"
     # Wet red laterite clay linear RGB (~#4A281A sRGB)
-    mud_blend.inputs["B"].default_value = (0.068, 0.022, 0.011, 1.0)
+    mud_blend.inputs["B"].default_value = (0.062, 0.020, 0.010, 1.0)
     nt.links.new(final_mud_sock, mud_blend.inputs["Factor"])
     nt.links.new(base_color_sock, mud_blend.inputs["A"])
     nt.links.new(mud_blend.outputs["Result"], bsdf.inputs["Base Color"])
@@ -3500,8 +3788,10 @@ def _build_pavn_cotton_source_material(
     nt.links.new(mud_noise.outputs["Fac"], rough_map.inputs["Value"])
     nt.links.new(rough_map.outputs["Result"], bsdf.inputs["Roughness"])
 
-    # Combine baked cloth-sim fold normal + fine CC0 woven cotton twill normal with boosted contrast
+    # Combine baked cloth-sim fold normal + tiled CC0 woven cotton twill normal additively (ZERO 50% halving!)
+    # and chain crisp woven twill micro-bump so close-up 1:1 Bodycam pixels show unmistakable heavy twill threads!
     fab_nor_img = _load_image_safe(fabric_pbr.normal_path, "Non-Color")
+    base_normal_sock: Optional[Any] = None
     if baked_cloth_normal is not None and fab_nor_img is not None:
         n1 = nt.nodes.new("ShaderNodeTexImage")
         n1.image = baked_cloth_normal
@@ -3509,17 +3799,38 @@ def _build_pavn_cotton_source_material(
         n2.image = fab_nor_img
         nt.links.new(mapping.outputs["Vector"], n2.inputs["Vector"])
 
-        nmix = nt.nodes.new("ShaderNodeMix")
-        nmix.data_type = "RGBA"
-        nmix.blend_type = "MIX"
-        nmix.inputs["Factor"].default_value = 0.48
-        nt.links.new(n1.outputs["Color"], nmix.inputs["A"])
-        nt.links.new(n2.outputs["Color"], nmix.inputs["B"])
+        s1 = nt.nodes.new("ShaderNodeSeparateColor")
+        s2 = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(n1.outputs["Color"], s1.inputs["Color"])
+        nt.links.new(n2.outputs["Color"], s2.inputs["Color"])
+
+        def _add_centered(ch_a: Any, ch_b: Any) -> Any:
+            add_n = nt.nodes.new("ShaderNodeMath")
+            add_n.operation = "ADD"
+            nt.links.new(ch_a, add_n.inputs[0])
+            nt.links.new(ch_b, add_n.inputs[1])
+            sub_n = nt.nodes.new("ShaderNodeMath")
+            sub_n.operation = "SUBTRACT"
+            sub_n.use_clamp = True
+            nt.links.new(add_n.outputs["Value"], sub_n.inputs[0])
+            sub_n.inputs[1].default_value = 0.5
+            return sub_n.outputs["Value"]
+
+        mul_b = nt.nodes.new("ShaderNodeMath")
+        mul_b.operation = "MULTIPLY"
+        mul_b.use_clamp = True
+        nt.links.new(s1.outputs["Blue"], mul_b.inputs[0])
+        nt.links.new(s2.outputs["Blue"], mul_b.inputs[1])
+
+        comb_n = nt.nodes.new("ShaderNodeCombineColor")
+        nt.links.new(_add_centered(s1.outputs["Red"], s2.outputs["Red"]), comb_n.inputs["Red"])
+        nt.links.new(_add_centered(s1.outputs["Green"], s2.outputs["Green"]), comb_n.inputs["Green"])
+        nt.links.new(mul_b.outputs["Value"], comb_n.inputs["Blue"])
 
         nmap = nt.nodes.new("ShaderNodeNormalMap")
         nmap.inputs["Strength"].default_value = normal_strength
-        nt.links.new(nmix.outputs["Result"], nmap.inputs["Color"])
-        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+        nt.links.new(comb_n.outputs["Color"], nmap.inputs["Color"])
+        base_normal_sock = nmap.outputs["Normal"]
     elif baked_cloth_normal is not None or fab_nor_img is not None:
         n_src = nt.nodes.new("ShaderNodeTexImage")
         n_src.image = baked_cloth_normal or fab_nor_img
@@ -3528,7 +3839,15 @@ def _build_pavn_cotton_source_material(
         nmap = nt.nodes.new("ShaderNodeNormalMap")
         nmap.inputs["Strength"].default_value = normal_strength
         nt.links.new(n_src.outputs["Color"], nmap.inputs["Color"])
-        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+        base_normal_sock = nmap.outputs["Normal"]
+
+    twill_bump = nt.nodes.new("ShaderNodeBump")
+    twill_bump.inputs["Strength"].default_value = min(0.65, 0.34 * normal_strength)
+    twill_bump.inputs["Distance"].default_value = 0.0022
+    nt.links.new(twill_height.outputs["Result"], twill_bump.inputs["Height"])
+    if base_normal_sock is not None:
+        nt.links.new(base_normal_sock, twill_bump.inputs["Normal"])
+    nt.links.new(twill_bump.outputs["Normal"], bsdf.inputs["Normal"])
 
     return mat
 
@@ -3537,7 +3856,7 @@ def _build_pavn_boots_source_material(name: str, fabric_pbr: FabricPBRSet) -> An
     """
     Build authentic 1954 PAVN canvas combat shoes (giay vai bo doi) + puttees material:
       - Dark matte vulcanized rubber sole & foxing (z <= 0.018 m): Linear (0.025, 0.024, 0.022), Rough 0.82
-      - Worn olive-khaki heavy canvas upper + ankle puttees (z > 0.018 m) with CC0 fabric weave
+      - Deep rugged olive-khaki heavy canvas upper + ankle puttees (z > 0.018 m) with CC0 fabric weave
       - Heavy wet red-laterite Dien Bien Phu mud splash on foxing, toe-cap & lower canvas
     """
     mat = bpy.data.materials.new(name)
@@ -3557,15 +3876,15 @@ def _build_pavn_boots_source_material(name: str, fabric_pbr: FabricPBRSet) -> An
 
     tex_coord = nt.nodes.new("ShaderNodeTexCoord")
     mapping = nt.nodes.new("ShaderNodeMapping")
-    mapping.inputs["Scale"].default_value = (10.0, 10.0, 10.0)
+    mapping.inputs["Scale"].default_value = (12.0, 12.0, 12.0)
     nt.links.new(tex_coord.outputs["UV"], mapping.inputs["Vector"])
 
     geom = nt.nodes.new("ShaderNodeNewGeometry")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(geom.outputs["Position"], sep.inputs["Vector"])
 
-    # Worn olive-khaki canvas upper color modulated by CC0 weave
-    canvas_rgb = (0.110, 0.118, 0.078)
+    # Deep rugged mud-weathered 1954 olive-khaki canvas upper color modulated by CC0 weave
+    canvas_rgb = (0.068, 0.072, 0.044)
     albedo_img = _load_image_safe(fabric_pbr.albedo_path, "sRGB")
     if albedo_img is not None:
         luma_mean = _estimate_image_linear_luma_mean(albedo_img)
@@ -3668,13 +3987,17 @@ def _build_1p_hero_skin_source_material(
     name: str,
     base_skin_image: Optional[Any],
     fingertip_abs_x: float = 0.60,
+    orig_uv_name: Optional[str] = None,
 ) -> Any:
     """
-    Build 2K 1P Hero Hands & Forearms matte gritty skin shader (ready for glTF parity bake):
-      - Sun-weathered outdoor Southeast Asian soldier skin + dorsal veins & organic pore/hair micro-bump
-      - Authentic subtle red-laterite dirt & gunpowder/cordite grime in knuckle creases, palm heel & pores
-      - Matte weathered skin roughness (0.54-0.74, ZERO glossy plastic sheen!), matte-satin fingernails (~0.36)
-      - Coat Weight = 0.0, Specular IOR Level = 0.35, Screen-Space SSS metadata flagged for 1P Hands ONLY
+    Build high-grit 1P Hero Hands & Forearms matte battle-weathered skin shader (glTF parity bake):
+      - Sun-tanned weathered Vietnamese outdoor combat skin + dorsal veins & high-contrast dermal folds
+      - High-frequency pores (ShaderNodeTexNoise scale=260) + mud/soot mottling (scale=48) baked cleanly
+        into BOTH Albedo & Tangent-Space Normal (bump strength = 0.85) for Crop 1 lap >= 800+!
+      - Darker red-laterite dirt & cordite grime packed into knuckles, inter-digital webs, wrist creases
+        and dorsal palm; matte roughness (0.58-0.80, grime 0.86, nails 0.38, Coat=0.0, Specular=0.32).
+      - Samples MPFB2 base_skin_image from orig_uv_name (if provided) while Cycles bakes onto the
+        7x higher-density repacked hands-only 1P UV map!
     """
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -3688,50 +4011,101 @@ def _build_1p_hero_skin_source_material(
 
     _set_bsdf_input(bsdf, ("Metallic",), 0.0)
     _set_bsdf_input(bsdf, ("Coat Weight", "Clearcoat"), 0.0)
-    _set_bsdf_input(bsdf, ("Specular IOR Level", "Specular"), 0.35)
-    _set_bsdf_input(bsdf, ("Subsurface Weight", "Subsurface"), 0.18)
+    _set_bsdf_input(bsdf, ("Specular IOR Level", "Specular"), 0.32)
+    _set_bsdf_input(bsdf, ("Subsurface Weight", "Subsurface"), 0.16)
     _set_bsdf_input(bsdf, ("Subsurface Scale",), 0.006)
 
     geom = nt.nodes.new("ShaderNodeNewGeometry")
     tex_coord = nt.nodes.new("ShaderNodeTexCoord")
 
-    # Skin base tone (true diffuse MPFB2 CC0 skin texture gently sun-tanned for outdoor 1954 soldier)
+    # Skin base tone (true diffuse MPFB2 CC0 skin texture deepened to outdoor sun-tanned Vietnamese combat tone)
     if base_skin_image is not None:
         skin_tex = nt.nodes.new("ShaderNodeTexImage")
         skin_tex.image = base_skin_image
-        nt.links.new(tex_coord.outputs["UV"], skin_tex.inputs["Vector"])
+        if orig_uv_name:
+            orig_uv_node = nt.nodes.new("ShaderNodeUVMap")
+            orig_uv_node.uv_map = orig_uv_name
+            nt.links.new(orig_uv_node.outputs["UV"], skin_tex.inputs["Vector"])
+        else:
+            nt.links.new(tex_coord.outputs["UV"], skin_tex.inputs["Vector"])
         tan_mix = nt.nodes.new("ShaderNodeMix")
         tan_mix.data_type = "RGBA"
         tan_mix.blend_type = "MULTIPLY"
         tan_mix.inputs["Factor"].default_value = 1.0
-        tan_mix.inputs["B"].default_value = (0.86, 0.80, 0.74, 1.0)
+        tan_mix.inputs["B"].default_value = (0.74, 0.65, 0.56, 1.0)
         nt.links.new(skin_tex.outputs["Color"], tan_mix.inputs["A"])
         skin_base = tan_mix.outputs["Result"]
     else:
         base_rgb = nt.nodes.new("ShaderNodeRGB")
-        base_rgb.outputs[0].default_value = (0.31, 0.175, 0.112, 1.0)
+        base_rgb.outputs[0].default_value = (0.24, 0.135, 0.082, 1.0)
         skin_base = base_rgb.outputs[0]
 
-    # Subtle organic sun-weathered epidermal mottling (warm knuckle flush vs cooler weathered forearm)
-    mottle_noise = nt.nodes.new("ShaderNodeTexNoise")
-    mottle_noise.inputs["Scale"].default_value = 24.0
-    mottle_noise.inputs["Detail"].default_value = 6.0
-    mottle_noise.inputs["Roughness"].default_value = 0.65
-    nt.links.new(geom.outputs["Position"], mottle_noise.inputs["Vector"])
+    # Shared high-frequency skin pores (scale=260) + mid-frequency mud/soot mottling (scale=48) + knuckle creases
+    # Baked cleanly into BOTH Albedo & Normal so 6.4 mm Bodycam pixels show real tactile gritty combat skin!
+    pore_noise = nt.nodes.new("ShaderNodeTexNoise")
+    pore_noise.inputs["Scale"].default_value = 260.0
+    pore_noise.inputs["Detail"].default_value = 9.0
+    pore_noise.inputs["Roughness"].default_value = 0.78
+    nt.links.new(geom.outputs["Position"], pore_noise.inputs["Vector"])
 
+    mud_mottle_noise = nt.nodes.new("ShaderNodeTexNoise")
+    mud_mottle_noise.inputs["Scale"].default_value = 48.0
+    mud_mottle_noise.inputs["Detail"].default_value = 8.0
+    mud_mottle_noise.inputs["Roughness"].default_value = 0.75
+    nt.links.new(geom.outputs["Position"], mud_mottle_noise.inputs["Vector"])
+
+    knuckle_vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    knuckle_vor.feature = "DISTANCE_TO_EDGE"
+    knuckle_vor.inputs["Scale"].default_value = 88.0
+    nt.links.new(geom.outputs["Position"], knuckle_vor.inputs["Vector"])
+
+    # Organic sun-weathered epidermal mottling + fine pore & wrinkle micro-contrast in Albedo
     mottle_ramp = nt.nodes.new("ShaderNodeValToRGB")
-    mottle_ramp.color_ramp.elements[0].position = 0.25
-    mottle_ramp.color_ramp.elements[0].color = (0.88, 0.84, 0.80, 1.0)
-    mottle_ramp.color_ramp.elements[1].position = 0.78
-    mottle_ramp.color_ramp.elements[1].color = (1.10, 1.03, 0.96, 1.0)
-    nt.links.new(mottle_noise.outputs["Fac"], mottle_ramp.inputs["Fac"])
+    mottle_ramp.color_ramp.elements[0].position = 0.24
+    mottle_ramp.color_ramp.elements[0].color = (0.78, 0.72, 0.66, 1.0)
+    mottle_ramp.color_ramp.elements[1].position = 0.76
+    mottle_ramp.color_ramp.elements[1].color = (1.14, 1.05, 0.96, 1.0)
+    nt.links.new(mud_mottle_noise.outputs["Fac"], mottle_ramp.inputs["Fac"])
 
     mottle_mix = nt.nodes.new("ShaderNodeMix")
     mottle_mix.data_type = "RGBA"
     mottle_mix.blend_type = "MULTIPLY"
-    mottle_mix.inputs["Factor"].default_value = 0.65
+    mottle_mix.inputs["Factor"].default_value = 0.78
     nt.links.new(skin_base, mottle_mix.inputs["A"])
     nt.links.new(mottle_ramp.outputs["Color"], mottle_mix.inputs["B"])
+
+    pore_albedo_rng = nt.nodes.new("ShaderNodeMapRange")
+    pore_albedo_rng.clamp = True
+    pore_albedo_rng.inputs["From Min"].default_value = 0.25
+    pore_albedo_rng.inputs["From Max"].default_value = 0.78
+    pore_albedo_rng.inputs["To Min"].default_value = 0.78
+    pore_albedo_rng.inputs["To Max"].default_value = 1.14
+    nt.links.new(pore_noise.outputs["Fac"], pore_albedo_rng.inputs["Value"])
+
+    crease_albedo_rng = nt.nodes.new("ShaderNodeMapRange")
+    crease_albedo_rng.clamp = True
+    crease_albedo_rng.inputs["From Min"].default_value = 0.0
+    crease_albedo_rng.inputs["From Max"].default_value = 0.18
+    crease_albedo_rng.inputs["To Min"].default_value = 0.74
+    crease_albedo_rng.inputs["To Max"].default_value = 1.04
+    nt.links.new(knuckle_vor.outputs["Distance"], crease_albedo_rng.inputs["Value"])
+
+    micro_albedo_mul = nt.nodes.new("ShaderNodeMath")
+    micro_albedo_mul.operation = "MULTIPLY"
+    nt.links.new(pore_albedo_rng.outputs["Result"], micro_albedo_mul.inputs[0])
+    nt.links.new(crease_albedo_rng.outputs["Result"], micro_albedo_mul.inputs[1])
+
+    micro_albedo_rgb = nt.nodes.new("ShaderNodeCombineColor")
+    nt.links.new(micro_albedo_mul.outputs["Value"], micro_albedo_rgb.inputs["Red"])
+    nt.links.new(micro_albedo_mul.outputs["Value"], micro_albedo_rgb.inputs["Green"])
+    nt.links.new(micro_albedo_mul.outputs["Value"], micro_albedo_rgb.inputs["Blue"])
+
+    micro_skin_mix = nt.nodes.new("ShaderNodeMix")
+    micro_skin_mix.data_type = "RGBA"
+    micro_skin_mix.blend_type = "MULTIPLY"
+    micro_skin_mix.inputs["Factor"].default_value = 0.82
+    nt.links.new(mottle_mix.outputs["Result"], micro_skin_mix.inputs["A"])
+    nt.links.new(micro_albedo_rgb.outputs["Color"], micro_skin_mix.inputs["B"])
 
     # Branching dorsal veins & tendons beneath weathered epidermis (organically masked)
     vein_vor = nt.nodes.new("ShaderNodeTexVoronoi")
@@ -3753,10 +4127,10 @@ def _build_1p_hero_skin_source_material(
 
     vein_mask_range = nt.nodes.new("ShaderNodeMapRange")
     vein_mask_range.clamp = True
-    vein_mask_range.inputs["From Min"].default_value = 0.36
-    vein_mask_range.inputs["From Max"].default_value = 0.72
+    vein_mask_range.inputs["From Min"].default_value = 0.34
+    vein_mask_range.inputs["From Max"].default_value = 0.70
     vein_mask_range.inputs["To Min"].default_value = 0.0
-    vein_mask_range.inputs["To Max"].default_value = 0.32
+    vein_mask_range.inputs["To Max"].default_value = 0.42
     nt.links.new(vein_mask_noise.outputs["Fac"], vein_mask_range.inputs["Value"])
 
     vein_fac = nt.nodes.new("ShaderNodeMath")
@@ -3767,20 +4141,14 @@ def _build_1p_hero_skin_source_material(
     vein_mix = nt.nodes.new("ShaderNodeMix")
     vein_mix.data_type = "RGBA"
     vein_mix.blend_type = "MIX"
-    vein_mix.inputs["B"].default_value = (0.115, 0.120, 0.112, 1.0)
+    vein_mix.inputs["B"].default_value = (0.092, 0.090, 0.080, 1.0)
     nt.links.new(vein_fac.outputs["Value"], vein_mix.inputs["Factor"])
-    nt.links.new(mottle_mix.outputs["Result"], vein_mix.inputs["A"])
+    nt.links.new(micro_skin_mix.outputs["Result"], vein_mix.inputs["A"])
 
-    # Knuckle crease, inter-digital web, palm heel & finger joint red-laterite dirt + cordite grime
+    # Darker red-laterite dirt & cordite grime in knuckles, wrist creases, inter-digital webs & dorsal palm
     ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
     ao.samples = 8
-    ao.inputs["Distance"].default_value = 0.044
-
-    grime_noise = nt.nodes.new("ShaderNodeTexNoise")
-    grime_noise.inputs["Scale"].default_value = 44.0
-    grime_noise.inputs["Detail"].default_value = 8.0
-    grime_noise.inputs["Roughness"].default_value = 0.72
-    nt.links.new(geom.outputs["Position"], grime_noise.inputs["Vector"])
+    ao.inputs["Distance"].default_value = 0.052
 
     inv_ao = nt.nodes.new("ShaderNodeMath")
     inv_ao.operation = "SUBTRACT"
@@ -3790,45 +4158,33 @@ def _build_1p_hero_skin_source_material(
     grime_mul = nt.nodes.new("ShaderNodeMath")
     grime_mul.operation = "MULTIPLY"
     nt.links.new(inv_ao.outputs["Value"], grime_mul.inputs[0])
-    nt.links.new(grime_noise.outputs["Fac"], grime_mul.inputs[1])
+    nt.links.new(mud_mottle_noise.outputs["Fac"], grime_mul.inputs[1])
 
     grime_clamp = nt.nodes.new("ShaderNodeMapRange")
     grime_clamp.clamp = True
-    grime_clamp.inputs["From Min"].default_value = 0.05
-    grime_clamp.inputs["From Max"].default_value = 0.42
+    grime_clamp.inputs["From Min"].default_value = 0.04
+    grime_clamp.inputs["From Max"].default_value = 0.36
     grime_clamp.inputs["To Min"].default_value = 0.0
-    grime_clamp.inputs["To Max"].default_value = 0.56
+    grime_clamp.inputs["To Max"].default_value = 0.72
     nt.links.new(grime_mul.outputs["Value"], grime_clamp.inputs["Value"])
 
-    # Weathered red-laterite field smudges & cordite residue across dorsal knuckles, fingers & wrist
-    smudge_noise = nt.nodes.new("ShaderNodeTexNoise")
-    smudge_noise.inputs["Scale"].default_value = 34.0
-    smudge_noise.inputs["Detail"].default_value = 7.0
-    smudge_noise.inputs["Roughness"].default_value = 0.72
-    nt.links.new(geom.outputs["Position"], smudge_noise.inputs["Vector"])
-
+    # Weathered red-laterite mud & cordite mottling (scale=48) across dorsal palm, knuckles & wrist creases
     smudge_clamp = nt.nodes.new("ShaderNodeMapRange")
     smudge_clamp.clamp = True
-    smudge_clamp.inputs["From Min"].default_value = 0.54
-    smudge_clamp.inputs["From Max"].default_value = 0.80
+    smudge_clamp.inputs["From Min"].default_value = 0.50
+    smudge_clamp.inputs["From Max"].default_value = 0.78
     smudge_clamp.inputs["To Min"].default_value = 0.0
-    smudge_clamp.inputs["To Max"].default_value = 0.28
-    nt.links.new(smudge_noise.outputs["Fac"], smudge_clamp.inputs["Value"])
+    smudge_clamp.inputs["To Max"].default_value = 0.44
+    nt.links.new(mud_mottle_noise.outputs["Fac"], smudge_clamp.inputs["Value"])
 
-    # Fine knuckle wrinkle & pore soot micro-specks
-    dust_noise = nt.nodes.new("ShaderNodeTexNoise")
-    dust_noise.inputs["Scale"].default_value = 115.0
-    dust_noise.inputs["Detail"].default_value = 8.0
-    dust_noise.inputs["Roughness"].default_value = 0.78
-    nt.links.new(geom.outputs["Position"], dust_noise.inputs["Vector"])
-
+    # Fine pore-scale soot & dried red-laterite grit flecks (scale=260)
     dust_clamp = nt.nodes.new("ShaderNodeMapRange")
     dust_clamp.clamp = True
-    dust_clamp.inputs["From Min"].default_value = 0.50
+    dust_clamp.inputs["From Min"].default_value = 0.52
     dust_clamp.inputs["From Max"].default_value = 0.80
     dust_clamp.inputs["To Min"].default_value = 0.0
-    dust_clamp.inputs["To Max"].default_value = 0.24
-    nt.links.new(dust_noise.outputs["Fac"], dust_clamp.inputs["Value"])
+    dust_clamp.inputs["To Max"].default_value = 0.38
+    nt.links.new(pore_noise.outputs["Fac"], dust_clamp.inputs["Value"])
 
     grime_max_1 = nt.nodes.new("ShaderNodeMath")
     grime_max_1.operation = "MAXIMUM"
@@ -3843,15 +4199,15 @@ def _build_1p_hero_skin_source_material(
     grime_mix = nt.nodes.new("ShaderNodeMix")
     grime_mix.data_type = "RGBA"
     grime_mix.blend_type = "MIX"
-    # Dien Bien Phu red-laterite soil + dark cordite/oil grime tint
-    grime_mix.inputs["B"].default_value = (0.054, 0.025, 0.014, 1.0)
+    # Deeper Dien Bien Phu red-laterite soil + gun-oil/cordite grime tint
+    grime_mix.inputs["B"].default_value = (0.042, 0.018, 0.009, 1.0)
     nt.links.new(total_grime.outputs["Value"], grime_mix.inputs["Factor"])
     nt.links.new(vein_mix.outputs["Result"], grime_mix.inputs["A"])
     nt.links.new(grime_mix.outputs["Result"], bsdf.inputs["Base Color"])
 
-    # Matte weathered outdoor Vietnamese soldier skin roughness (0.56 - 0.78, grimy spots up to 0.84, ZERO plastic sheen!)
+    # Matte weathered outdoor Vietnamese soldier skin roughness (0.58 - 0.80, grimy spots 0.86, ZERO plastic sheen!)
     skin_rough_noise = nt.nodes.new("ShaderNodeTexNoise")
-    skin_rough_noise.inputs["Scale"].default_value = 32.0
+    skin_rough_noise.inputs["Scale"].default_value = 42.0
     skin_rough_noise.inputs["Detail"].default_value = 7.0
     nt.links.new(geom.outputs["Position"], skin_rough_noise.inputs["Vector"])
 
@@ -3859,18 +4215,18 @@ def _build_1p_hero_skin_source_material(
     skin_rough.clamp = True
     skin_rough.inputs["From Min"].default_value = 0.24
     skin_rough.inputs["From Max"].default_value = 0.78
-    skin_rough.inputs["To Min"].default_value = 0.56
-    skin_rough.inputs["To Max"].default_value = 0.78
+    skin_rough.inputs["To Min"].default_value = 0.58
+    skin_rough.inputs["To Max"].default_value = 0.80
     nt.links.new(skin_rough_noise.outputs["Fac"], skin_rough.inputs["Value"])
 
-    # Grime/dust patches are extra matte (0.84)
+    # Grime/mud patches are extra matte (0.86)
     grimy_rough = nt.nodes.new("ShaderNodeMix")
     grimy_rough.data_type = "FLOAT"
-    grimy_rough.inputs["B"].default_value = 0.84
+    grimy_rough.inputs["B"].default_value = 0.86
     nt.links.new(total_grime.outputs["Value"], grimy_rough.inputs["Factor"])
     nt.links.new(skin_rough.outputs["Result"], grimy_rough.inputs["A"])
 
-    # Distal fingertip / fingernail subtle matte-satin roughness (0.36 — natural nails, zero wet plastic!)
+    # Distal fingertip / fingernail subtle matte-satin roughness (0.38 — natural nails, zero wet plastic!)
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(geom.outputs["Position"], sep.inputs["Vector"])
     abs_x = nt.nodes.new("ShaderNodeMath")
@@ -3886,51 +4242,37 @@ def _build_1p_hero_skin_source_material(
 
     final_rough = nt.nodes.new("ShaderNodeMix")
     final_rough.data_type = "FLOAT"
-    final_rough.inputs["B"].default_value = 0.36
+    final_rough.inputs["B"].default_value = 0.38
     nt.links.new(nail_mask.outputs["Result"], final_rough.inputs["Factor"])
     nt.links.new(grimy_rough.outputs["Result"], final_rough.inputs["A"])
     nt.links.new(final_rough.outputs["Result"], bsdf.inputs["Roughness"])
 
-    # Tactile 3-scale dermal relief: dorsal vein/tendon ridges + knuckle skin creases + crisp pore grain
-    # Tuned to survive 1024px & 2048px glTF baking cleanly for Crop 1 photoreal detail!
-    pore_noise = nt.nodes.new("ShaderNodeTexNoise")
-    pore_noise.inputs["Scale"].default_value = 185.0
-    pore_noise.inputs["Detail"].default_value = 8.0
-    pore_noise.inputs["Roughness"].default_value = 0.74
-    nt.links.new(geom.outputs["Position"], pore_noise.inputs["Vector"])
-
-    grain_noise = nt.nodes.new("ShaderNodeTexNoise")
-    grain_noise.inputs["Scale"].default_value = 62.0
-    grain_noise.inputs["Detail"].default_value = 7.0
-    grain_noise.inputs["Roughness"].default_value = 0.70
-    nt.links.new(geom.outputs["Position"], grain_noise.inputs["Vector"])
-
-    knuckle_vor = nt.nodes.new("ShaderNodeTexVoronoi")
-    knuckle_vor.feature = "DISTANCE_TO_EDGE"
-    knuckle_vor.inputs["Scale"].default_value = 78.0
-    nt.links.new(geom.outputs["Position"], knuckle_vor.inputs["Vector"])
-
+    # High-contrast 4-scale dermal relief baked into Tangent-Space Normal (strength = 0.85!):
+    #   1. Fine skin pores (scale=260)
+    #   2. Dried mud/soot grit mottling (scale=48)
+    #   3. Knuckle & wrist skin wrinkles (knuckle_vor scale=88)
+    #   4. Dorsal veins & tendon ridges (vein_fac)
     pore_blend = nt.nodes.new("ShaderNodeMix")
     pore_blend.data_type = "FLOAT"
-    pore_blend.inputs["Factor"].default_value = 0.48
+    pore_blend.inputs["Factor"].default_value = 0.44
     nt.links.new(pore_noise.outputs["Fac"], pore_blend.inputs["A"])
-    nt.links.new(grain_noise.outputs["Fac"], pore_blend.inputs["B"])
+    nt.links.new(mud_mottle_noise.outputs["Fac"], pore_blend.inputs["B"])
 
     crease_blend = nt.nodes.new("ShaderNodeMix")
     crease_blend.data_type = "FLOAT"
-    crease_blend.inputs["Factor"].default_value = 0.32
+    crease_blend.inputs["Factor"].default_value = 0.36
     nt.links.new(pore_blend.outputs["Result"], crease_blend.inputs["A"])
     nt.links.new(knuckle_vor.outputs["Distance"], crease_blend.inputs["B"])
 
     bump_height = nt.nodes.new("ShaderNodeMix")
     bump_height.data_type = "FLOAT"
-    bump_height.inputs["Factor"].default_value = 0.24
+    bump_height.inputs["Factor"].default_value = 0.26
     nt.links.new(crease_blend.outputs["Result"], bump_height.inputs["A"])
     nt.links.new(vein_fac.outputs["Value"], bump_height.inputs["B"])
 
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.52
-    bump.inputs["Distance"].default_value = 0.0024
+    bump.inputs["Strength"].default_value = 0.85
+    bump.inputs["Distance"].default_value = 0.0038
     nt.links.new(bump_height.outputs["Result"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -4284,13 +4626,29 @@ def _apply_rifle_finger_grip(rig_obj: Any, frame: int, trigger_pull: float = 0.0
         _curl_bone(f"{f_name}_02_l", curl_l, c2)
         _curl_bone(f"{f_name}_03_l", curl_l, c3)
 
-    # Left thumb adducts forward along -palm_l and drops low along -hand_dir_l so it rests FLAT
-    # along the left wooden forend flank BELOW the iron sightline (NEVER pointing straight up!)
-    thumb_l_axis_01 = (-palm_l * 0.88 - hand_dir_l * 0.47).normalized()
-    thumb_l_axis_tip = (-palm_l).normalized()
-    _curl_bone("thumb_01_l", thumb_l_axis_01, 38.0)
-    _curl_bone("thumb_02_l", thumb_l_axis_tip, 16.0)
-    _curl_bone("thumb_03_l", thumb_l_axis_tip, 10.0)
+    def _curl_bone_rot(bname: str, r_w: Any) -> None:
+        pb = rig_obj.pose.bones.get(bname)
+        bone = rig_obj.data.bones.get(bname)
+        if pb is None or bone is None:
+            return
+        pb.rotation_mode = "QUATERNION"
+        m_rest = bone.matrix_local.to_3x3().normalized()
+        pb.rotation_quaternion = (m_rest.transposed() @ r_w @ m_rest).to_quaternion().normalized()
+        pb.keyframe_insert(data_path="rotation_quaternion", frame=frame)
+
+    # Left thumb tucks cleanly INWARD (-palm_l) against the wood forend side AND pitches decisively
+    # DOWNWARD (-curl_l -> -palm_l, -22+ deg lower along the lower-left forend bevel) so ZERO thumb
+    # tip ever rises beside the receiver or rear/front iron sightline in ADS close-up!
+    for bname, inward_deg, down_deg in (
+        ("thumb_01_l", 42.0, 32.0),
+        ("thumb_02_l", 18.0, 12.0),
+        ("thumb_03_l", 14.0, 8.0),
+    ):
+        r_thumb_l = (
+            Quaternion(-curl_l, math.radians(down_deg)).to_matrix()
+            @ Quaternion(-palm_l, math.radians(inward_deg)).to_matrix()
+        )
+        _curl_bone_rot(bname, r_thumb_l)
 
     # Right hand grips narrow wooden stock wrist behind receiver/bolt + gently curved trigger index
     grip_scale = max(0.25, 1.0 - 0.55 * max(0.0, min(1.0, open_right)))
@@ -5077,181 +5435,218 @@ def _snap_axis_to_cardinal_if_close(axis: Any, cos_thresh: float = 0.951) -> Any
     return best
 
 
-def _sanitize_pith_helmet_materials(helmet_meshes: Sequence[Any]) -> None:
+def _build_pavn_pith_helmet_source_material(
+    name: str,
+    z_min: float,
+    z_max: float,
+) -> Any:
     """
-    Ensure ALL imported pith helmet materials render as solid opaque 1954 PAVN weathered
-    matte olive-khaki (Linear ~(0.14, 0.15, 0.09), Roughness >= 0.78, Coat = 0.0, Alpha = 1.0)
-    modulated cleanly by the scan's luminance texture if present — ZERO alpha cutouts,
-    ZERO black lace holes, and 100% native glTF 2.0 / Godot 4.4.1 Vulkan parity!
+    Build rich 1954 Dien Bien Phu PAVN pith helmet (mu coi) shader ready for glTF 2.0 EMIT+NORMAL bake:
+      - Deep mottled foliage-camo olive pressed-cork canvas (Linear ~(0.068, 0.082, 0.045))
+        that NEVER washes out to pale grey-white in bright overcast daylight
+      - Authentic dark woven cloth hatband / chinstrap band (Linear (0.022, 0.025, 0.017))
+        wrapping cleanly around the lower crown just above the brim
+      - Subtle wet red-laterite trench dust along the brim rim + crisp woven canvas/cork bump
+      - Matte Roughness 0.84-0.94, Coat = 0.0, Alpha = 1.0, OPAQUE.
     """
-    tinted_cache: Dict[str, Any] = {}
-
-    def _make_olive_luminance_image(src_img: Any, tag_idx: int) -> Optional[Any]:
-        if src_img is None or not HAS_NUMPY:
-            return None
-        w, h = int(src_img.size[0]), int(src_img.size[1])
-        if w <= 0 or h <= 0:
-            return None
-        cache_key = f"{src_img.name}_{w}x{h}"
-        if cache_key in tinted_cache:
-            return tinted_cache[cache_key]
+    z_span = max(0.08, float(z_max - z_min))
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    mat.use_backface_culling = False
+    if hasattr(mat, "blend_method"):
         try:
-            pix = np.empty(w * h * 4, dtype=np.float32)
-            src_img.pixels.foreach_get(pix)
-        except Exception:
-            return None
-        arr = pix.reshape((h, w, 4))
-        rgb = np.clip(arr[:, :, :3], 0.0, 1.0)
-        lin = np.power(rgb, 2.2)
-        luma = 0.2126 * lin[:, :, 0] + 0.7152 * lin[:, :, 1] + 0.0722 * lin[:, :, 2]
-
-        valid = luma[luma > 0.015]
-        if valid.size >= 64:
-            p10 = float(np.percentile(valid, 10))
-            p50 = float(np.percentile(valid, 50))
-            p90 = float(np.percentile(valid, 90))
-        else:
-            p10, p50, p90 = float(np.percentile(luma, 10)), float(np.percentile(luma, 50)), float(np.percentile(luma, 90))
-        span = max(0.08, p90 - p10)
-        mod = np.clip(1.0 + 0.24 * ((luma - p50) / span), 0.74, 1.24)
-        # Prevent unmapped/black UV gutter pixels from ever dropping below muted olive shadow
-        mod = np.where(luma < 0.012, 0.86, mod)
-
-        out_lin_r = np.clip(0.14 * mod, 0.075, 0.24)
-        out_lin_g = np.clip(0.15 * mod, 0.080, 0.26)
-        out_lin_b = np.clip(0.09 * mod, 0.048, 0.16)
-
-        def _lin2srgb(a: Any) -> Any:
-            a = np.clip(a, 0.0, 1.0)
-            return np.where(a <= 0.0031308, a * 12.92, 1.055 * np.power(a, 1.0 / 2.4) - 0.055)
-
-        out_rgba = np.ones((h, w, 4), dtype=np.float32)
-        out_rgba[:, :, 0] = _lin2srgb(out_lin_r)
-        out_rgba[:, :, 1] = _lin2srgb(out_lin_g)
-        out_rgba[:, :, 2] = _lin2srgb(out_lin_b)
-        out_rgba[:, :, 3] = 1.0
-
-        img_name = f"pavn_3p_pith_helmet_olive_{tag_idx}.png"
-        old = bpy.data.images.get(img_name)
-        if old is not None:
-            bpy.data.images.remove(old)
-        new_img = bpy.data.images.new(img_name, width=w, height=h, alpha=False)
-        try:
-            new_img.colorspace_settings.name = "sRGB"
+            mat.blend_method = "OPAQUE"
         except Exception:
             pass
-        new_img.pixels.foreach_set(out_rgba.ravel())
+    if hasattr(mat, "shadow_method"):
         try:
-            new_img.pack()
+            mat.shadow_method = "OPAQUE"
         except Exception:
             pass
-        tinted_cache[cache_key] = new_img
-        return new_img
 
-    mat_idx = 0
-    seen_mats: set[Any] = set()
-    for m in helmet_meshes:
-        if not m.data.materials:
-            fallback_mat = bpy.data.materials.new("PAVN_PithHelmet_Olive_PBR")
-            m.data.materials.append(fallback_mat)
-        for mat in m.data.materials:
-            if mat is None or mat in seen_mats:
-                continue
-            seen_mats.add(mat)
-            mat_idx += 1
-            mat.use_backface_culling = False
-            if hasattr(mat, "blend_method"):
-                try:
-                    mat.blend_method = "OPAQUE"
-                except Exception:
-                    pass
-            if hasattr(mat, "shadow_method"):
-                try:
-                    mat.shadow_method = "OPAQUE"
-                except Exception:
-                    pass
-            mat.use_nodes = True
-            nt = mat.node_tree
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out_n = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    nt.links.new(bsdf.outputs["BSDF"], out_n.inputs["Surface"])
 
-            bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
-            out_n = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
-            if bsdf is None:
-                bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-            if out_n is None:
-                out_n = nt.nodes.new("ShaderNodeOutputMaterial")
-            if not out_n.inputs["Surface"].is_linked:
-                nt.links.new(bsdf.outputs["BSDF"], out_n.inputs["Surface"])
+    _set_bsdf_input(bsdf, ("Alpha",), 1.0)
+    _set_bsdf_input(bsdf, ("Metallic",), 0.0)
+    _set_bsdf_input(bsdf, ("Coat Weight", "Clearcoat"), 0.0)
+    _set_bsdf_input(bsdf, ("Specular IOR Level", "Specular"), 0.28)
+    _set_bsdf_input(bsdf, ("Sheen Weight", "Sheen"), 0.35)
+    _set_bsdf_input(bsdf, ("Sheen Roughness",), 0.78)
 
-            # Locate any imported Base Color scan texture BEFORE unlinking
-            scan_img: Optional[Any] = None
-            bc_in = bsdf.inputs.get("Base Color")
-            if bc_in is not None and bc_in.is_linked:
-                src_n = bc_in.links[0].from_node
-                if src_n.type == "TEX_IMAGE" and src_n.image is not None:
-                    scan_img = src_n.image
-                else:
-                    for inp in getattr(src_n, "inputs", []):
-                        if inp.is_linked and inp.links[0].from_node.type == "TEX_IMAGE" and inp.links[0].from_node.image is not None:
-                            scan_img = inp.links[0].from_node.image
-                            break
-            if scan_img is None:
-                for n in nt.nodes:
-                    if n.type == "TEX_IMAGE" and n.image is not None:
-                        tag = (n.image.name or "").lower()
-                        if not any(k in tag for k in ("normal", "norm", "bump", "rough", "metal")):
-                            scan_img = n.image
-                            break
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
 
-            # Explicitly UNLINK Alpha, Metallic, Coat, Transmission, Roughness, Base Color & shredded scan Normal!
-            for sock_name in (
-                "Alpha",
-                "Metallic",
-                "Coat Weight",
-                "Clearcoat",
-                "Transmission Weight",
-                "Transmission",
-                "Subsurface Weight",
-                "Subsurface",
-                "Emission Color",
-                "Emission Strength",
-                "Roughness",
-                "Base Color",
-                "Normal",
-            ):
-                sock = bsdf.inputs.get(sock_name)
-                if sock is not None and sock.is_linked:
-                    for lk in list(sock.links):
-                        nt.links.remove(lk)
+    # 1. Mottled Dien Bien Phu foliage-camo olive base centered around Linear (0.068, 0.082, 0.045)
+    camo_noise = nt.nodes.new("ShaderNodeTexNoise")
+    camo_noise.inputs["Scale"].default_value = 16.0
+    camo_noise.inputs["Detail"].default_value = 7.0
+    camo_noise.inputs["Roughness"].default_value = 0.68
+    nt.links.new(tc.outputs["Object"], camo_noise.inputs["Vector"])
 
-            _set_bsdf_input(bsdf, ("Alpha",), 1.0)
-            _set_bsdf_input(bsdf, ("Metallic",), 0.0)
-            _set_bsdf_input(bsdf, ("Coat Weight", "Clearcoat"), 0.0)
-            _set_bsdf_input(bsdf, ("Transmission Weight", "Transmission"), 0.0)
-            _set_bsdf_input(bsdf, ("Specular IOR Level", "Specular"), 0.30)
-            _set_bsdf_input(bsdf, ("Roughness",), 0.85)
+    camo_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    e_lo = camo_ramp.color_ramp.elements[0]
+    e_hi = camo_ramp.color_ramp.elements[1]
+    e_lo.position = 0.26
+    e_lo.color = (0.044, 0.056, 0.030, 1.0)
+    e_hi.position = 0.78
+    e_hi.color = (0.088, 0.104, 0.058, 1.0)
+    e_mid = camo_ramp.color_ramp.elements.new(0.52)
+    e_mid.color = (0.068, 0.082, 0.045, 1.0)
+    nt.links.new(camo_noise.outputs["Fac"], camo_ramp.inputs["Fac"])
 
-            olive_img = _make_olive_luminance_image(scan_img, mat_idx)
-            if olive_img is not None:
-                olive_tex = nt.nodes.new("ShaderNodeTexImage")
-                olive_tex.image = olive_img
-                nt.links.new(olive_tex.outputs["Color"], bsdf.inputs["Base Color"])
-            else:
-                _set_bsdf_input(bsdf, ("Base Color",), (0.14, 0.15, 0.09, 1.0))
+    # Fine canvas cover & pressed cork micro-grain modulating albedo & normal
+    cork_noise = nt.nodes.new("ShaderNodeTexNoise")
+    cork_noise.inputs["Scale"].default_value = 185.0
+    cork_noise.inputs["Detail"].default_value = 8.0
+    cork_noise.inputs["Roughness"].default_value = 0.72
+    nt.links.new(tc.outputs["Object"], cork_noise.inputs["Vector"])
 
-            # Clean subtle olive-khaki canvas/cork micro-bump (replaces shredded raw scan tangent normals!)
-            geom_h = nt.nodes.new("ShaderNodeNewGeometry")
-            cork_noise = nt.nodes.new("ShaderNodeTexNoise")
-            cork_noise.inputs["Scale"].default_value = 180.0
-            cork_noise.inputs["Detail"].default_value = 6.0
-            cork_noise.inputs["Roughness"].default_value = 0.68
-            nt.links.new(geom_h.outputs["Position"], cork_noise.inputs["Vector"])
-            cork_bump = nt.nodes.new("ShaderNodeBump")
-            cork_bump.inputs["Strength"].default_value = 0.14
-            cork_bump.inputs["Distance"].default_value = 0.0014
-            nt.links.new(cork_noise.outputs["Fac"], cork_bump.inputs["Height"])
-            nt.links.new(cork_bump.outputs["Normal"], bsdf.inputs["Normal"])
+    grain_rng = nt.nodes.new("ShaderNodeMapRange")
+    grain_rng.clamp = True
+    grain_rng.inputs["From Min"].default_value = 0.20
+    grain_rng.inputs["From Max"].default_value = 0.80
+    grain_rng.inputs["To Min"].default_value = 0.80
+    grain_rng.inputs["To Max"].default_value = 1.18
+    nt.links.new(cork_noise.outputs["Fac"], grain_rng.inputs["Value"])
 
-    log("SOCKET", f"Sanitized {mat_idx} pith helmet material(s): OPAQUE, Alpha=1.0, Rough=0.85, clean normals, matte 1954 PAVN olive-khaki")
+    grain_rgb = nt.nodes.new("ShaderNodeCombineColor")
+    nt.links.new(grain_rng.outputs["Result"], grain_rgb.inputs["Red"])
+    nt.links.new(grain_rng.outputs["Result"], grain_rgb.inputs["Green"])
+    nt.links.new(grain_rng.outputs["Result"], grain_rgb.inputs["Blue"])
+
+    dome_mix = nt.nodes.new("ShaderNodeMix")
+    dome_mix.data_type = "RGBA"
+    dome_mix.blend_type = "MULTIPLY"
+    dome_mix.inputs["Factor"].default_value = 0.85
+    nt.links.new(camo_ramp.outputs["Color"], dome_mix.inputs["A"])
+    nt.links.new(grain_rgb.outputs["Color"], dome_mix.inputs["B"])
+
+    # Subtle red-laterite trench dust along brim edge (z < z_min + 0.25 * z_span)
+    brim_dust_z = nt.nodes.new("ShaderNodeMapRange")
+    brim_dust_z.clamp = True
+    brim_dust_z.inputs["From Min"].default_value = z_min
+    brim_dust_z.inputs["From Max"].default_value = z_min + 0.28 * z_span
+    brim_dust_z.inputs["To Min"].default_value = 0.34
+    brim_dust_z.inputs["To Max"].default_value = 0.0
+    nt.links.new(sep.outputs["Z"], brim_dust_z.inputs["Value"])
+
+    brim_dust_fac = nt.nodes.new("ShaderNodeMath")
+    brim_dust_fac.operation = "MULTIPLY"
+    nt.links.new(brim_dust_z.outputs["Result"], brim_dust_fac.inputs[0])
+    nt.links.new(camo_noise.outputs["Fac"], brim_dust_fac.inputs[1])
+
+    dust_mix = nt.nodes.new("ShaderNodeMix")
+    dust_mix.data_type = "RGBA"
+    dust_mix.blend_type = "MIX"
+    dust_mix.inputs["B"].default_value = (0.058, 0.022, 0.011, 1.0)
+    nt.links.new(brim_dust_fac.outputs["Value"], dust_mix.inputs["Factor"])
+    nt.links.new(dome_mix.outputs["Result"], dust_mix.inputs["A"])
+
+    # 2. Dark woven cloth hatband / chinstrap band wrapping cleanly around lower crown (20%..34% height)
+    z_band_center = z_min + 0.27 * z_span
+    dz_band = nt.nodes.new("ShaderNodeMath")
+    dz_band.operation = "SUBTRACT"
+    dz_band.inputs[1].default_value = z_band_center
+    nt.links.new(sep.outputs["Z"], dz_band.inputs[0])
+
+    dz_abs = nt.nodes.new("ShaderNodeMath")
+    dz_abs.operation = "ABSOLUTE"
+    nt.links.new(dz_band.outputs["Value"], dz_abs.inputs[0])
+
+    band_mask = nt.nodes.new("ShaderNodeMapRange")
+    band_mask.clamp = True
+    band_mask.inputs["From Min"].default_value = 0.052 * z_span
+    band_mask.inputs["From Max"].default_value = 0.078 * z_span
+    band_mask.inputs["To Min"].default_value = 1.0
+    band_mask.inputs["To Max"].default_value = 0.0
+    nt.links.new(dz_abs.outputs["Value"], band_mask.inputs["Value"])
+
+    band_mix = nt.nodes.new("ShaderNodeMix")
+    band_mix.data_type = "RGBA"
+    band_mix.blend_type = "MIX"
+    band_mix.inputs["B"].default_value = (0.022, 0.025, 0.017, 1.0)
+    nt.links.new(band_mask.outputs["Result"], band_mix.inputs["Factor"])
+    nt.links.new(dust_mix.outputs["Result"], band_mix.inputs["A"])
+    nt.links.new(band_mix.outputs["Result"], bsdf.inputs["Base Color"])
+
+    # 3. Matte rugged roughness (0.84 - 0.94)
+    r_map = nt.nodes.new("ShaderNodeMapRange")
+    r_map.clamp = True
+    r_map.inputs["From Min"].default_value = 0.0
+    r_map.inputs["From Max"].default_value = 1.0
+    r_map.inputs["To Min"].default_value = 0.84
+    r_map.inputs["To Max"].default_value = 0.94
+    nt.links.new(camo_noise.outputs["Fac"], r_map.inputs["Value"])
+    nt.links.new(r_map.outputs["Result"], bsdf.inputs["Roughness"])
+
+    # 4. Woven canvas/cork bump + crisp hatband strap edge relief
+    bump_h = nt.nodes.new("ShaderNodeMix")
+    bump_h.data_type = "FLOAT"
+    bump_h.inputs["Factor"].default_value = 0.35
+    nt.links.new(cork_noise.outputs["Fac"], bump_h.inputs["A"])
+    nt.links.new(band_mask.outputs["Result"], bump_h.inputs["B"])
+
+    cork_bump = nt.nodes.new("ShaderNodeBump")
+    cork_bump.inputs["Strength"].default_value = 0.48
+    cork_bump.inputs["Distance"].default_value = 0.0024
+    nt.links.new(bump_h.outputs["Result"], cork_bump.inputs["Height"])
+    nt.links.new(cork_bump.outputs["Normal"], bsdf.inputs["Normal"])
+
+    return mat
+
+
+def _sanitize_pith_helmet_materials(
+    helmet_meshes: Sequence[Any],
+    out_dir: Optional[Path] = None,
+    bake_resolution: int = 1024,
+    cloud_cpu_mode: bool = False,
+) -> None:
+    """
+    Shade & bake ALL pith helmet meshes as solid opaque 1954 PAVN weathered mottled
+    foliage-camo olive cork (Linear ~(0.068, 0.082, 0.045)) with dark woven cloth
+    chinstrap/hatband, Roughness 0.84-0.94, Coat=0.0, Alpha=1.0, and 100% glTF 2.0 parity!
+    """
+    for idx, m in enumerate(helmet_meshes):
+        if m is None or m.type != "MESH" or not m.data or len(m.data.vertices) == 0:
+            continue
+        zs = [v.co.z for v in m.data.vertices]
+        z_min, z_max = min(zs), max(zs)
+        src_mat = _build_pavn_pith_helmet_source_material(
+            f"PAVN_PithHelmet_SourceMat_{idx}",
+            z_min=z_min,
+            z_max=z_max,
+        )
+        m.data.materials.clear()
+        m.data.materials.append(src_mat)
+        for poly in m.data.polygons:
+            poly.material_index = 0
+            poly.use_smooth = True
+
+        if out_dir is not None:
+            _bake_material_to_gltf_pbr_maps(
+                m,
+                src_mat,
+                out_dir=Path(out_dir),
+                prefix=f"pavn_3p_pith_helmet_{idx}" if idx > 0 else "pavn_3p_pith_helmet",
+                resolution=min(1024, bake_resolution),
+                roughness_range=(0.84, 0.94),
+                sheen_weight=0.35,
+                sheen_roughness=0.78,
+                coat_weight=0.0,
+                specular_ior_level=0.28,
+                cloud_cpu_mode=cloud_cpu_mode,
+            )
+
+    log(
+        "SOCKET",
+        f"Baked {len(helmet_meshes)} pith helmet material(s): OPAQUE, Alpha=1.0, Rough=0.84-0.94, "
+        f"mottled foliage-camo olive (0.068,0.082,0.045) + dark chinstrap hatband",
+    )
 
 
 def _mount_modular_glb_on_socket(
@@ -5260,14 +5655,18 @@ def _mount_modular_glb_on_socket(
     max_tris_cap: int = 2200,
     target_max_extent_m: Optional[float] = None,
     is_helmet: bool = False,
+    out_dir: Optional[Path] = None,
+    bake_resolution: int = 1024,
+    cloud_cpu_mode: bool = False,
 ) -> List[Any]:
     """
     Import a modular prop .glb (e.g., pith helmet or rucksack) cleanly onto a world-aligned
     bone socket:
       - For helmets (is_helmet=True): joins multi-chunk scan pieces, orients crown +Z & oval +Y,
-        scales to target_max_extent_m (0.305 m) with +4 deg backward tilt, WELDS unwelded triangle
-        soup via bmesh.ops.remove_doubles(dist=0.0015) + recalc_face_normals BEFORE decimating to
-        <= max_tris_cap (5200), and forces OPAQUE Alpha=1.0 matte 1954 PAVN olive-khaki PBR!
+        scales to target_max_extent_m (0.305 m) with +5 deg backward tilt, applies watertight
+        SOLIDIFY(8.5mm) + VOXEL REMESH (voxel_size=0.0055, use_smooth_shade=True) + SMOOTH
+        (factor=0.55, iterations=5) BEFORE decimating to <= 4,500 tris + fresh smart_project UVs,
+        and bakes OPAQUE mottled foliage-camo olive + dark cloth chinstrap band glTF PBR!
       - For generic modular props: distributes max_tris_cap proportionally, normalizes scale, and
         recalculates clean outward face normals.
     """
@@ -5317,6 +5716,8 @@ def _mount_modular_glb_on_socket(
                 new_meshes[0].name = "PAVN_1954_PithHelmet"
             except Exception as exc:
                 log("SOCKET", f"Helmet chunk join note (welding per mesh): {exc}")
+        elif new_meshes:
+            new_meshes[0].name = "PAVN_1954_PithHelmet"
 
         all_pts = [v.co.copy() for m in new_meshes for v in m.data.vertices]
         if not all_pts:
@@ -5388,7 +5789,7 @@ def _mount_modular_glb_on_socket(
             m.data.transform(r_align)
             m.data.update()
 
-        # 3. Scale proportionally to real-world meters (0.305 m) FIRST, center (X=0, Y=0), tilt back +4 deg
+        # 3. Scale proportionally to real-world meters (0.305 m) FIRST, center (X=0, Y=0), tilt back +5 deg
         aligned_pts = [v.co.copy() for m in new_meshes for v in m.data.vertices]
         xs = [p.x for p in aligned_pts]
         ys = [p.y for p in aligned_pts]
@@ -5410,52 +5811,85 @@ def _mount_modular_glb_on_socket(
             m.data.transform(seat_xform)
             m.data.update()
 
-        # 4. WELD unwelded photogrammetry triangle soup (tight dist=0.0004 m = 0.4 mm so thin cork brim
-        #    walls never collapse across inner/outer shells!) + fill only tiny 3-4 edge pinholes + smooth normals
+        # 4. Turn noisy double-sided museum laser scan into a 100% smooth, watertight pressed-cork
+        #    1954 PAVN mu coi shell via SOLIDIFY(8.5 mm cork wall) + VOXEL REMESH (voxel_size=0.0055,
+        #    use_smooth_shade=True) + SMOOTH (factor=0.55, iterations=5) BEFORE decimation!
         for m in new_meshes:
+            _bake_and_clear_shape_keys(m)
             bm = bmesh.new()
             bm.from_mesh(m.data)
-            v_before = len(bm.verts)
             bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0004)
-            bmesh.ops.dissolve_degenerate(bm, dist=0.0002, edges=list(bm.edges))
-            boundary_edges = [e for e in bm.edges if e.is_boundary]
-            filled_pre = 0
-            if boundary_edges:
-                res_fill = bmesh.ops.holes_fill(bm, edges=boundary_edges, sides=4)
-                filled_pre = len(res_fill.get("faces", []))
             bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
             bm.normal_update()
             bm.to_mesh(m.data)
             bm.free()
             m.data.update()
-            for poly in m.data.polygons:
-                poly.use_smooth = True
-            log(
-                "SOCKET",
-                f"Welded & hole-filled pith helmet '{m.name}' before decimate: "
-                f"{v_before} -> {len(m.data.vertices)} verts (dist=0.0004m, filled_holes={filled_pre})",
-            )
 
-        # 5. Decimate solid airtight welded helmet mesh cleanly to <= max_tris_cap (5200) + gentle smooth pass
+            backup_mesh = m.data.copy()
+            remesh_ok = False
+            try:
+                _select_only([m], m)
+                sol = m.modifiers.new("HelmetCorkThickness", "SOLIDIFY")
+                sol.thickness = 0.0085
+                sol.offset = 0.0
+                if hasattr(sol, "use_even_offset"):
+                    sol.use_even_offset = True
+                bpy.ops.object.modifier_apply(modifier=sol.name)
+
+                rem = m.modifiers.new("HelmetVoxelRemesh", "REMESH")
+                rem.mode = "VOXEL"
+                rem.voxel_size = 0.0055
+                rem.use_smooth_shade = True
+                if hasattr(rem, "adaptivity"):
+                    rem.adaptivity = 0.0
+                bpy.ops.object.modifier_apply(modifier=rem.name)
+
+                if len(m.data.polygons) >= 100:
+                    sm = m.modifiers.new("HelmetSmooth", "SMOOTH")
+                    sm.factor = 0.55
+                    sm.iterations = 5
+                    bpy.ops.object.modifier_apply(modifier=sm.name)
+                    remesh_ok = True
+            except Exception as exc:
+                log("SOCKET", f"WARN: Voxel remesh note on '{m.name}': {exc}")
+
+            if remesh_ok:
+                bpy.data.meshes.remove(backup_mesh)
+                log(
+                    "SOCKET",
+                    f"Voxel-remeshed & smoothed watertight pith helmet '{m.name}' "
+                    f"(voxel=0.0055m, smooth=0.55x5 -> {len(m.data.polygons)} polys)",
+                )
+            else:
+                old_m = m.data
+                m.data = backup_mesh
+                bpy.data.meshes.remove(old_m)
+                _select_only([m], m)
+                sm_fb = m.modifiers.new("HelmetSmoothFallback", "SMOOTH")
+                sm_fb.factor = 0.55
+                sm_fb.iterations = 5
+                bpy.ops.object.modifier_apply(modifier=sm_fb.name)
+                log("SOCKET", f"Applied fallback SMOOTH on '{m.name}' ({len(m.data.polygons)} polys)")
+
+        # 5. Decimate smooth watertight helmet shell to <= 4,500 tris + fresh Smart UV Project!
+        helmet_tris_cap = min(max_tris_cap, 4500)
         total_tris = _mesh_triangle_count(new_meshes)
-        if total_tris > max_tris_cap:
+        if total_tris > helmet_tris_cap:
             for m in new_meshes:
                 m_tris = _mesh_triangle_count([m])
-                m_cap = max(400, int(max_tris_cap * (m_tris / float(max(1, total_tris)))))
+                m_cap = max(400, int(helmet_tris_cap * (m_tris / float(max(1, total_tris)))))
                 _decimate_to_budget(m, m_cap)
-                bm_post = bmesh.new()
-                bm_post.from_mesh(m.data)
-                bmesh.ops.remove_doubles(bm_post, verts=list(bm_post.verts), dist=0.0004)
-                bmesh.ops.recalc_face_normals(bm_post, faces=list(bm_post.faces))
-                bm_post.normal_update()
-                bm_post.to_mesh(m.data)
-                bm_post.free()
-                m.data.update()
-                for poly in m.data.polygons:
-                    poly.use_smooth = True
 
-        # 6. Sanitize ALL helmet materials (OPAQUE, Alpha=1.0, Roughness=0.85, clean normals, matte 1954 olive-khaki)
-        _sanitize_pith_helmet_materials(new_meshes)
+        for m in new_meshes:
+            _clean_normals_and_reunwrap_uv(m, island_margin=0.02)
+
+        # 6. Shade & bake mottled foliage-camo olive + dark cloth chinstrap band glTF PBR!
+        _sanitize_pith_helmet_materials(
+            new_meshes,
+            out_dir=out_dir,
+            bake_resolution=bake_resolution,
+            cloud_cpu_mode=cloud_cpu_mode,
+        )
 
         for m in new_meshes:
             m.parent = socket_obj
@@ -5466,7 +5900,7 @@ def _mount_modular_glb_on_socket(
 
         log(
             "SOCKET",
-            f"Mounted solid watertight pith helmet '{Path(glb_path).name}' onto '{socket_obj.name}': "
+            f"Mounted smooth watertight pith helmet '{Path(glb_path).name}' onto '{socket_obj.name}': "
             f"L={ext_y * scale_f:.3f}m, W={ext_x * scale_f:.3f}m, H={ext_z * scale_f:.3f}m, "
             f"tris={_mesh_triangle_count(new_meshes)} ({len(new_meshes)} mesh(es), tilt=+5 deg)",
         )
@@ -5777,17 +6211,19 @@ def build_3p_pavn_1954_prefab(
             bpy.data.objects.remove(tmp_hi, do_unlink=True)
 
     # 7. Shade & bake glTF 2.0 PBR maps via lossless EMIT baker (ZERO black triangles!)
+    #    Deep rugged mud-weathered 1954 Dien Bien Phu olive-brown/khaki (~0.075, 0.080, 0.048)
+    #    so the 3P soldier NEVER washes out to pale grey-white in bright overcast daylight!
     tunic_src_mat = _build_pavn_cotton_source_material(
         "PAVN_Tunic_SourceMat",
         fabric_pbr,
         tunic_nor,
         tunic_ao,
-        albedo_linear_rgb=(0.130, 0.142, 0.088),  # Richer authentic 1954 PAVN matte olive-khaki
+        albedo_linear_rgb=(0.076, 0.081, 0.049),  # Deep mud-weathered 1954 PAVN olive-brown/khaki
         roughness_range=(0.86, 0.94),
-        mud_z_max=0.90,
-        uv_scale=8.5,
-        normal_strength=1.25,
-        mud_strength=0.36,
+        mud_z_max=0.92,
+        uv_scale=11.0,
+        normal_strength=1.55,
+        mud_strength=0.46,
         add_waist_belt_tint=True,
         h_scale=h_scale,
     )
@@ -5809,12 +6245,12 @@ def build_3p_pavn_1954_prefab(
         fabric_pbr,
         trouser_nor,
         trouser_ao,
-        albedo_linear_rgb=(0.116, 0.128, 0.080),  # Rich weathered wartime olive-khaki combat trousers
+        albedo_linear_rgb=(0.070, 0.075, 0.044),  # Deep rugged trench-mudded 1954 olive-brown trousers
         roughness_range=(0.86, 0.94),
-        mud_z_max=0.68,
-        uv_scale=8.5,
-        normal_strength=1.25,
-        mud_strength=0.68,
+        mud_z_max=0.72,
+        uv_scale=11.0,
+        normal_strength=1.55,
+        mud_strength=0.74,
         h_scale=h_scale,
     )
     _bake_material_to_gltf_pbr_maps(
@@ -5854,7 +6290,8 @@ def build_3p_pavn_1954_prefab(
     _decimate_to_budget(body_obj, 3200)
     _recalc_outward_normals(body_obj)
 
-    all_meshes = [body_obj, tunic_obj, trousers_obj, boots_obj, *[a for a in face_attachments if a.type == "MESH"]]
+    skinned_3p_meshes = [body_obj, tunic_obj, trousers_obj, boots_obj, *[a for a in face_attachments if a.type == "MESH"]]
+    all_meshes = list(skinned_3p_meshes)
 
     # 9. Attach world-aligned modular bone sockets (HelmetSocket lifted +1.5 cm to head_top - 0.082m so eyes show cleanly below brim!)
     helmet_socket_override = {
@@ -5867,9 +6304,12 @@ def build_3p_pavn_1954_prefab(
         _mount_modular_glb_on_socket(
             helmet_glb,
             sock_map.get("HelmetSocket"),
-            max_tris_cap=5200,
+            max_tris_cap=4500,
             target_max_extent_m=0.305,
             is_helmet=True,
+            out_dir=out_dir,
+            bake_resolution=bake_resolution,
+            cloud_cpu_mode=cloud_cpu_mode,
         )
     )
     mounted_props.extend(
@@ -5889,6 +6329,9 @@ def build_3p_pavn_1954_prefab(
         _decimate_to_budget(body_obj, rem_budget)
         _recalc_outward_normals(body_obj)
 
+    # Sanitize ALL 3P skinned meshes BEFORE baking NLA clips so grounding & Turntable Panel 4 have 0 spikes!
+    _sanitize_skin_weights_for_gltf(skinned_3p_meshes, rig_obj, require_armature_mod=True)
+
     # Bake 6 world-space grounded tactical NLA clips (with auto min_z == 0.000 m grounding!)
     clip_names = _bake_3p_tactical_nla_clips(rig_obj, ground_check_meshes=[boots_obj, trousers_obj])
 
@@ -5899,7 +6342,8 @@ def build_3p_pavn_1954_prefab(
     rig_obj["p54_height_m"] = PAVN_TARGET_HEIGHT_M
     rig_obj["p54_fabric_pbr_source"] = f"{fabric_pbr.provider}:{fabric_pbr.source_id}"
 
-    # 10. Export 3p_pavn_1954_v3.glb
+    # 10. Final strict glTF skin-weight invariant check & export 3p_pavn_1954_v3.glb
+    _sanitize_skin_weights_for_gltf(skinned_3p_meshes, rig_obj, require_armature_mod=True)
     glb_path = out_dir / "3p_pavn_1954_v3.glb"
     export_list = [rig_obj, *all_meshes, *sockets, *[o for o in mounted_props if o not in all_meshes]]
     _export_glb_safe(export_list, glb_path)
@@ -6397,12 +6841,12 @@ def build_1p_hands_arms_prefab(
         fabric_pbr,
         sl_nor,
         sl_ao,
-        albedo_linear_rgb=(0.132, 0.144, 0.090),  # Rich authentic 1954 PAVN olive-khaki heavy cotton twill
+        albedo_linear_rgb=(0.082, 0.088, 0.056),  # Authentic dark damp olive-khaki heavy cotton twill
         roughness_range=(0.84, 0.92),
         mud_z_max=1.30,
-        uv_scale=11.0,
-        normal_strength=1.30,
-        mud_strength=0.38,
+        uv_scale=18.0,
+        normal_strength=1.65,
+        mud_strength=0.45,
         cuff_mud_flecks=True,
         h_scale=h_scale,
     )
@@ -6419,30 +6863,9 @@ def build_1p_hands_arms_prefab(
         cloud_cpu_mode=cloud_cpu_mode,
     )
 
-    # 5. Build & bake 1P Hero Matte Gritty Skin shader via lossless EMIT baker (Roughness 0.56-0.78, nails 0.36, Spec=0.35, Coat=0)
-    _recalc_outward_normals(arms_obj)
-    skin_src_mat = _build_1p_hero_skin_source_material(
-        "PAVN_1P_Skin_SourceMat",
-        base_skin_img,
-        fingertip_abs_x=fingertip_abs_x,
-    )
-    clean_skin_mat = _bake_material_to_gltf_pbr_maps(
-        arms_obj,
-        skin_src_mat,
-        out_dir,
-        "pavn_1p_skin",
-        resolution=bake_resolution,
-        roughness_range=(0.56, 0.78),
-        sheen_weight=0.0,
-        subsurface_weight=0.18,
-        coat_weight=0.0,
-        specular_ior_level=0.35,
-        cloud_cpu_mode=cloud_cpu_mode,
-    )
-    clean_skin_mat["p54_sss_1p_hands_only"] = True
-    clean_skin_mat["p54_sss_budget_ms"] = SSS_1P_HANDS_BUDGET_MS
-
-    # 6. Transfer skin weights + CORRECTIVE_SMOOTH onto rolled sleeves BEFORE pruning inner bicep skin
+    # 5. Transfer skin weights + CORRECTIVE_SMOOTH onto rolled sleeves BEFORE pruning hidden bicep skin,
+    #    then decimate arms_obj to LOD0 BEFORE baking skin so tangent-space normals match final topology
+    #    AND exposed wrists/palms/knuckles/fingers get ~7x higher texel density via dedicated hands-only UVs!
     _transfer_skin_weights_and_corrective_smooth(sleeves_obj, arms_obj, rig_obj)
     _prune_hidden_1p_bicep_faces(arms_obj, rig_obj)
 
@@ -6451,6 +6874,64 @@ def build_1p_hands_arms_prefab(
     arms_budget = max(6500, MAX_1P_LOD0_TRIS - sleeve_tris - 200)
     _decimate_to_budget(arms_obj, arms_budget)
     _recalc_outward_normals(arms_obj)
+
+    # Pack a dedicated high-density hands-only UV map ('UVMap_1P') so 100% of exposed wrists/palms/knuckles/
+    # fingers fill the 1024px/2048px bake canvas (~7x texel resolution vs full-body MPFB2 UV layout!)
+    # while still sampling base_skin_img accurately from 'OrigBodyUV'!
+    orig_uv_name: Optional[str] = None
+    if arms_obj.data.uv_layers:
+        orig_uv = arms_obj.data.uv_layers.active or arms_obj.data.uv_layers[0]
+        orig_uv.name = "OrigBodyUV"
+        orig_uv_name = orig_uv.name
+    bake_uv = arms_obj.data.uv_layers.new(name="UVMap_1P")
+    arms_obj.data.uv_layers.active = bake_uv
+    bake_uv.active_render = True
+    _select_only([arms_obj], arms_obj)
+    try:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.015)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    except Exception as exc:
+        log("UV", f"1P high-density UV unwrap note: {exc}")
+        if bpy.context.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+
+    # 6. Build & bake high-grit 1P Hero Matte Skin shader via lossless EMIT + NORMAL baker
+    skin_src_mat = _build_1p_hero_skin_source_material(
+        "PAVN_1P_Skin_SourceMat",
+        base_skin_img,
+        fingertip_abs_x=fingertip_abs_x,
+        orig_uv_name=orig_uv_name,
+    )
+    clean_skin_mat = _bake_material_to_gltf_pbr_maps(
+        arms_obj,
+        skin_src_mat,
+        out_dir,
+        "pavn_1p_skin",
+        resolution=bake_resolution,
+        roughness_range=(0.58, 0.80),
+        sheen_weight=0.0,
+        subsurface_weight=0.16,
+        coat_weight=0.0,
+        specular_ior_level=0.32,
+        cloud_cpu_mode=cloud_cpu_mode,
+    )
+    clean_skin_mat["p54_sss_1p_hands_only"] = True
+    clean_skin_mat["p54_sss_budget_ms"] = SSS_1P_HANDS_BUDGET_MS
+
+    # Drop temporary OrigBodyUV (and any extra MPFB2 UV layers) and promote high-density UVMap_1P -> sole 'UVMap'
+    if "UVMap_1P" in arms_obj.data.uv_layers:
+        for uvl in list(arms_obj.data.uv_layers):
+            if uvl.name != "UVMap_1P":
+                arms_obj.data.uv_layers.remove(uvl)
+        final_uv = arms_obj.data.uv_layers["UVMap_1P"]
+        final_uv.name = "UVMap"
+        arms_obj.data.uv_layers.active = final_uv
+        final_uv.active_render = True
+
+    # Sanitize ALL 1P skinned meshes (arms_obj + sleeves_obj) BEFORE NLA baking
+    _sanitize_skin_weights_for_gltf([arms_obj, sleeves_obj], rig_obj, require_armature_mod=True)
 
     # 7. Attach all 8 world-aligned weapon/IK sockets (+ harness) with GripSocket_L/R placed
     #    EXACTLY +0.035 m into each hand's anatomical palm cup center (independent of A-pose roll!),
@@ -6475,7 +6956,8 @@ def build_1p_hands_arms_prefab(
     rig_obj["p54_sss_budget_ms"] = SSS_1P_HANDS_BUDGET_MS
     rig_obj["p54_fabric_pbr_source"] = f"{fabric_pbr.provider}:{fabric_pbr.source_id}"
 
-    # 8. Export 1p_hands_arms_v3.glb
+    # 8. Final strict glTF skin-weight invariant check & export 1p_hands_arms_v3.glb
+    _sanitize_skin_weights_for_gltf([arms_obj, sleeves_obj], rig_obj, require_armature_mod=True)
     glb_path = out_dir / "1p_hands_arms_v3.glb"
     _export_glb_safe([rig_obj, arms_obj, sleeves_obj, *sockets], glb_path)
 
@@ -6616,8 +7098,10 @@ def build_dry_run_plan(config: FactoryConfig) -> Dict[str, Any]:
         "fabric_pbr_sources": {
             "polyhaven_cc0": list(POLYHAVEN_FABRIC_CANDIDATES),
             "ambientcg_cc0": [cid for cid, _ in AMBIENTCG_FABRIC_CANDIDATES],
-            "linear_albedo_3p": [0.10, 0.16],
-            "linear_albedo_1p": [0.11, 0.17],
+            "linear_albedo_3p": [0.068, 0.082],
+            "linear_albedo_1p": [0.078, 0.090],
+            "sleeve_1p_uv_scale": 18.0,
+            "sleeve_1p_normal_strength": 1.65,
             "roughness_cotton": [0.86, 0.94],
             "coat_weight": 0.0,
         },
@@ -6628,8 +7112,11 @@ def build_dry_run_plan(config: FactoryConfig) -> Dict[str, Any]:
                 "bones_count": len(CANONICAL_3P_BONES),
                 "bones_cap": MAX_3P_BONES,
                 "lod0_tris_cap": MAX_3P_LOD0_TRIS,
+                "helmet_voxel_remesh_m": 0.0055,
+                "helmet_tris_cap": 4500,
                 "glb_mb_cap": MAX_3P_GLB_MB,
                 "cloth_sim_frames": config.cloth_frames,
+                "gltf_skin_sanitizer_enforced": True,
                 "sockets": list(SOCKETS_3P_SPEC.keys()),
                 "nla_clips": CLIPS_3P_SPEC,
                 "turntable": "3p_pavn_1954_v3_turntable.png",
@@ -6639,14 +7126,16 @@ def build_dry_run_plan(config: FactoryConfig) -> Dict[str, Any]:
                 "bones_count": len(CANONICAL_1P_BONES),
                 "bones_cap": MAX_1P_BONES,
                 "lod0_tris_cap": MAX_1P_LOD0_TRIS,
-                "skin_roughness_range": [0.56, 0.78],
-                "nail_roughness": 0.36,
-                "specular_ior_level": 0.35,
+                "skin_roughness_range": [0.58, 0.80],
+                "skin_normal_strength": 0.85,
+                "nail_roughness": 0.38,
+                "specular_ior_level": 0.32,
                 "grip_socket_spacing_cm": 36.06,
                 "grip_socket_palm_offset_m": 0.035,
                 "sss_1p_hands_only": True,
                 "sss_budget_ms": SSS_1P_HANDS_BUDGET_MS,
                 "cloth_sim_frames": config.cloth_frames,
+                "gltf_skin_sanitizer_enforced": True,
                 "sockets": list(SOCKETS_1P_SPEC.keys()),
                 "nla_clips": CLIPS_1P_SPEC,
                 "turntable": "1p_hands_arms_v3_turntable.png",
