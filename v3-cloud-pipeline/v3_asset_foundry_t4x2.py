@@ -1508,13 +1508,13 @@ def main():
 
     # Weld unwelded triangle-soup vertices BEFORE DECIMATE(COLLAPSE) so museum photogrammetry
     # scans (e.g., pith_helmet_museum / urheilumuseo, tree_stump_scan, concrete_rubble_scan,
-    # sandbags_museum) stay 100% airtight with ZERO lace-hole artifacts!
+    # sandbags_museum) stay 100% airtight WITHOUT collapsing thin cork helmet walls into facets!
     welded_verts_removed = 0
     for obj in meshes:
         bm = bmesh.new()
         bm.from_mesh(obj.data)
         v_before = len(bm.verts)
-        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0008)
+        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0003)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.normal_update()
         welded_verts_removed += max(0, v_before - len(bm.verts))
@@ -2853,14 +2853,14 @@ def _calibrate_mosin_texture_pixels(img, mode: str, metal_img=None):
     grain_mod = np.clip(1.0 + 0.36 * ((luma - p50) / span), 0.55, 1.55)
 
     wood_target = np.stack([
-        np.clip(0.130 * grain_mod, 0.045, 0.28),
-        np.clip(0.058 * grain_mod, 0.018, 0.14),
-        np.clip(0.024 * grain_mod, 0.008, 0.065),
+        np.clip(0.085 * grain_mod, 0.026, 0.20),
+        np.clip(0.036 * grain_mod, 0.011, 0.095),
+        np.clip(0.014 * grain_mod, 0.005, 0.042),
     ], axis=2)
     steel_target = np.stack([
-        np.clip(0.120 * grain_mod, 0.048, 0.24),
-        np.clip(0.130 * grain_mod, 0.052, 0.26),
-        np.clip(0.145 * grain_mod, 0.058, 0.29),
+        np.clip(0.065 * grain_mod, 0.028, 0.16),
+        np.clip(0.070 * grain_mod, 0.030, 0.17),
+        np.clip(0.078 * grain_mod, 0.034, 0.19),
     ], axis=2)
 
     if mode == "wood":
@@ -2922,44 +2922,38 @@ def calibrate_weapon_materials(obj):
                 _calibrate_mosin_texture_pixels(bc_img, "wood")
                 calibrated_imgs.add(bc_img)
             elif not bsdf.inputs["Base Color"].is_linked:
-                bsdf.inputs["Base Color"].default_value = (0.13, 0.058, 0.024, 1.0)
+                bsdf.inputs["Base Color"].default_value = (0.085, 0.036, 0.014, 1.0)
             if not bsdf.inputs["Roughness"].is_linked:
-                bsdf.inputs["Roughness"].default_value = 0.48
+                bsdf.inputs["Roughness"].default_value = 0.55
             if bsdf.inputs["Metallic"].is_linked:
                 for lk in list(bsdf.inputs["Metallic"].links):
                     nt.links.remove(lk)
             bsdf.inputs["Metallic"].default_value = 0.0
             if "Coat Weight" in bsdf.inputs:
-                bsdf.inputs["Coat Weight"].default_value = 0.08
-            if "Coat Roughness" in bsdf.inputs:
-                bsdf.inputs["Coat Roughness"].default_value = 0.36
+                bsdf.inputs["Coat Weight"].default_value = 0.0
         elif is_metal:
             if bc_img is not None and bc_img not in calibrated_imgs:
                 _calibrate_mosin_texture_pixels(bc_img, "metal")
                 calibrated_imgs.add(bc_img)
             elif not bsdf.inputs["Base Color"].is_linked:
-                bsdf.inputs["Base Color"].default_value = (0.12, 0.13, 0.145, 1.0)
+                bsdf.inputs["Base Color"].default_value = (0.065, 0.070, 0.078, 1.0)
             if not bsdf.inputs["Roughness"].is_linked:
-                bsdf.inputs["Roughness"].default_value = 0.34
+                bsdf.inputs["Roughness"].default_value = 0.42
             if not bsdf.inputs["Metallic"].is_linked:
-                bsdf.inputs["Metallic"].default_value = 0.88
+                bsdf.inputs["Metallic"].default_value = 0.86
             if "Coat Weight" in bsdf.inputs:
-                bsdf.inputs["Coat Weight"].default_value = 0.05
-            if "Coat Roughness" in bsdf.inputs:
-                bsdf.inputs["Coat Roughness"].default_value = 0.28
+                bsdf.inputs["Coat Weight"].default_value = 0.0
         else:
             # Combined single-atlas Mosin material: lift dark crushed wood & blued steel cleanly!
             if bc_img is not None and bc_img not in calibrated_imgs:
                 _calibrate_mosin_texture_pixels(bc_img, "combined", metal_img=met_img)
                 calibrated_imgs.add(bc_img)
             elif not bsdf.inputs["Base Color"].is_linked:
-                bsdf.inputs["Base Color"].default_value = (0.13, 0.068, 0.034, 1.0)
+                bsdf.inputs["Base Color"].default_value = (0.085, 0.042, 0.020, 1.0)
             if not bsdf.inputs["Roughness"].is_linked:
-                bsdf.inputs["Roughness"].default_value = 0.42
+                bsdf.inputs["Roughness"].default_value = 0.46
             if "Coat Weight" in bsdf.inputs:
-                bsdf.inputs["Coat Weight"].default_value = 0.06
-            if "Coat Roughness" in bsdf.inputs:
-                bsdf.inputs["Coat Roughness"].default_value = 0.34
+                bsdf.inputs["Coat Weight"].default_value = 0.0
 
 def main():
     args = parse_args()
@@ -3556,22 +3550,28 @@ def run_stage4_characters_and_mosin(
                 "--out",
                 heroes_dir,
             ]
-            if helmet_glb.is_file():
+            factory_passed_helmet = helmet_glb.is_file()
+            factory_passed_rucksack = rucksack_glb.is_file()
+            if factory_passed_helmet:
                 cmd.extend(["--helmet-glb", helmet_glb])
-            if rucksack_glb.is_file():
+            if factory_passed_rucksack:
                 cmd.extend(["--rucksack-glb", rucksack_glb])
             if cloud_cpu_mode:
                 cmd.extend(["--cloud-cpu-mode", "--turntable-samples", "24", "--bake-res", "1024"])
             run_cmd(cmd, stage="STAGE 4A")
 
-            # Idempotent safeguard: attach pith helmet (TripoSG or pith_helmet_museum) & rucksack onto
-            # 3p_pavn_1954_v3.glb sockets if not already mounted during factory build!
+            # CRITICAL: SKIP _v3_blender_attach_3p_gear.py whenever v3_mpfb2_character_rig_factory.py
+            # ALREADY ran with --helmet-glb (and no separate unmounted rucksack_glb needs attaching)!
+            # Re-importing/re-exporting 3p_pavn_1954_v3.glb through glTF corrupts 4-bone skin weights
+            # and causes face/knee vertex spikes!
             soldier_glb = heroes_dir / "3p_pavn_1954_v3.glb"
-            if soldier_glb.is_file() and (helmet_glb.is_file() or rucksack_glb.is_file()):
+            needs_post_helmet = helmet_glb.is_file() and not factory_passed_helmet
+            needs_post_rucksack = rucksack_glb.is_file() and not factory_passed_rucksack
+            if soldier_glb.is_file() and (needs_post_helmet or needs_post_rucksack):
                 log(
                     "STAGE 4A",
-                    f"Verifying socket attachment ({helmet_glb.name if helmet_glb.is_file() else 'none'} -> HelmetSocket, "
-                    f"{rucksack_glb.name if rucksack_glb.is_file() else 'none'} -> RucksackSocket)...",
+                    f"Verifying fallback socket attachment (helmet={helmet_glb.name if needs_post_helmet else 'mounted'}, "
+                    f"rucksack={rucksack_glb.name if needs_post_rucksack else 'none/mounted'})...",
                 )
                 att_script = cache_dir / "_v3_blender_attach_3p_gear.py"
                 _write_blender_attach_3p_gear_script(att_script)
@@ -3586,16 +3586,23 @@ def run_stage4_characters_and_mosin(
                         "--soldier-glb",
                         soldier_glb,
                         "--helmet-glb",
-                        helmet_glb if helmet_glb.is_file() else "",
+                        helmet_glb if needs_post_helmet else "",
                         "--rucksack-glb",
-                        rucksack_glb if rucksack_glb.is_file() else "",
+                        rucksack_glb if needs_post_rucksack else "",
                         "--out-glb",
                         soldier_glb,
                     ],
                     stage="STAGE 4A",
                 )
+            else:
+                log(
+                    "STAGE 4A",
+                    "Skipping _v3_blender_attach_3p_gear.py: v3_mpfb2_character_rig_factory.py already mounted "
+                    "gear natively -> preserves pristine 4-bone glTF skin weights (ZERO face/knee vertex spikes)!",
+                )
             out_summary["characters"]["status"] = "completed"
             out_summary["characters"]["helmet_mounted"] = str(helmet_glb) if helmet_glb.is_file() else None
+            out_summary["characters"]["skipped_redundant_gear_reexport"] = not (needs_post_helmet or needs_post_rucksack)
 
         for cname, asset_id, cat in (
             ("3p_pavn_1954_v3.glb", "HERO_3P_Soldier_PAVN_1954", "character_3p"),

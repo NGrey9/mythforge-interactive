@@ -5410,18 +5410,18 @@ def _mount_modular_glb_on_socket(
             m.data.transform(seat_xform)
             m.data.update()
 
-        # 4. WELD unwelded photogrammetry triangle soup (dist=0.0025 m = 2.5 mm) + fill micro-holes (sides=8)
-        #    + recalc outward normals STRICTLY BEFORE DECIMATE so pith helmet is 100% solid watertight!
+        # 4. WELD unwelded photogrammetry triangle soup (tight dist=0.0004 m = 0.4 mm so thin cork brim
+        #    walls never collapse across inner/outer shells!) + fill only tiny 3-4 edge pinholes + smooth normals
         for m in new_meshes:
             bm = bmesh.new()
             bm.from_mesh(m.data)
             v_before = len(bm.verts)
-            bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0025)
-            bmesh.ops.dissolve_degenerate(bm, dist=0.0005, edges=list(bm.edges))
+            bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.0004)
+            bmesh.ops.dissolve_degenerate(bm, dist=0.0002, edges=list(bm.edges))
             boundary_edges = [e for e in bm.edges if e.is_boundary]
             filled_pre = 0
             if boundary_edges:
-                res_fill = bmesh.ops.holes_fill(bm, edges=boundary_edges, sides=8)
+                res_fill = bmesh.ops.holes_fill(bm, edges=boundary_edges, sides=4)
                 filled_pre = len(res_fill.get("faces", []))
             bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
             bm.normal_update()
@@ -5433,10 +5433,10 @@ def _mount_modular_glb_on_socket(
             log(
                 "SOCKET",
                 f"Welded & hole-filled pith helmet '{m.name}' before decimate: "
-                f"{v_before} -> {len(m.data.vertices)} verts (dist=0.0025m, filled_holes={filled_pre})",
+                f"{v_before} -> {len(m.data.vertices)} verts (dist=0.0004m, filled_holes={filled_pre})",
             )
 
-        # 5. Decimate solid airtight welded helmet mesh cleanly to <= max_tris_cap (5200) + post-decimate watertight seal
+        # 5. Decimate solid airtight welded helmet mesh cleanly to <= max_tris_cap (5200) + gentle smooth pass
         total_tris = _mesh_triangle_count(new_meshes)
         if total_tris > max_tris_cap:
             for m in new_meshes:
@@ -5445,10 +5445,7 @@ def _mount_modular_glb_on_socket(
                 _decimate_to_budget(m, m_cap)
                 bm_post = bmesh.new()
                 bm_post.from_mesh(m.data)
-                bmesh.ops.remove_doubles(bm_post, verts=list(bm_post.verts), dist=0.0015)
-                b_edges_post = [e for e in bm_post.edges if e.is_boundary]
-                if b_edges_post:
-                    bmesh.ops.holes_fill(bm_post, edges=b_edges_post, sides=6)
+                bmesh.ops.remove_doubles(bm_post, verts=list(bm_post.verts), dist=0.0004)
                 bmesh.ops.recalc_face_normals(bm_post, faces=list(bm_post.faces))
                 bm_post.normal_update()
                 bm_post.to_mesh(m.data)

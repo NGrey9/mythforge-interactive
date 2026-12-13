@@ -75,7 +75,7 @@ BODYCAM_OPTICS: Dict[str, Any] = {
     "eq_35mm_focal_mm": 14.06,
     "use_dof": False,                # Hyperfocal crispness from 11 cm to infinity
     "cam_pos_m": [0.0, -2.05, 1.38], # Chest-mount 138 cm height inside dark bunker
-    "cam_rot_deg": [87.5, 0.0, 0.0], # Looking straight out doorway (+Y) toward mud crest
+    "cam_rot_deg": [83.5, 0.0, 0.0], # Matches concept_01 lintel/floor/crate/Crop-5 framing 1:1 (-6.5 deg pitch)
     "ads_lens_mm": 4.2,              # Crisp macro ADS iron-sight inspection lens
     "resolution": [1920, 1080],
     "default_samples": 256,
@@ -88,12 +88,12 @@ DIORAMA_METRICS: Dict[str, Any] = {
     "doorway_width_m": 2.10,             # Matches concept_01 framing (>= 1.10 m metric)
     "doorway_height_m": 2.08,
     "bunker_ceiling_z_m": 2.45,
-    "sandbag_cover_height_m": 1.08,      # Strictly inside [1.08, 1.12] m low-cover lock (right-flank compacted <= 1.50 m wide)
-    "soldier_3p_pos_m": [0.88, 4.15, 0.72],  # Crisp 3/4 left-profile kneeling right beside/uphill-sheltered by right-flank sandbags!
-    "sandbag_line_y_m": 4.65,            # Right-flank sandbag parapet strictly x=+0.55..+2.10, y=4.45..5.15
-    "banyan_stump_pos_m": [-1.18, 6.35, 1.50],  # 100% unobstructed on left rising red-laterite mud crest!
+    "sandbag_cover_height_m": 1.08,      # Strictly inside [1.08, 1.12] m low-cover lock (waist-high stacked burlap!)
+    "soldier_3p_pos_m": [0.95, 4.18, 0.72],  # Crisp 3/4 left-profile kneeling right beside/sheltered by waist-high sandbags!
+    "sandbag_line_y_m": 4.75,            # Right-flank waist-high sandbag breastwork at (0.75, 4.75) & (1.85, 4.95)
+    "banyan_stump_pos_m": [-1.55, 6.20, 1.50],  # 100% unobstructed charred Banyan stump centered on left red-laterite crest!
     "flag_pole_pos_m": [0.28, 6.55, 1.25],      # Right-of-center crooked bamboo flagpole matching concept_01
-    "pavn_sleeve_linear_albedo": [0.155, 0.160, 0.118],  # Linear 0.14-0.18 (zero black crush!)
+    "pavn_sleeve_linear_albedo": [0.075, 0.082, 0.052],  # Rich weathered dark olive-drab matching concept_01 Crop 1!
     "laterite_mud_hex": "#4A281A",
     "lantern_kelvin": 2000,
     "dawn_sky_kelvin": 5800,
@@ -179,13 +179,13 @@ def verify_nvidia_optix_hard_gate(cloud_cpu_mode: bool = False) -> Dict[str, Any
         scene.cycles.sample_clamp_direct = 14.0
         scene.cycles.sample_clamp_indirect = 6.0
 
-        # AgX color management parity with GPU look-dev
+        # AgX color management parity with GPU look-dev (moody EV -2.0 interior vs EV +5.0 exterior!)
         scene.view_settings.view_transform = "AgX"
         try:
             scene.view_settings.look = "AgX - Medium High Contrast"
         except Exception:
             scene.view_settings.look = "None"
-        scene.view_settings.exposure = 0.20
+        scene.view_settings.exposure = -0.12
         scene.view_settings.gamma = 1.0
 
         log(
@@ -259,7 +259,7 @@ def verify_nvidia_optix_hard_gate(cloud_cpu_mode: bool = False) -> Dict[str, Any
         scene.view_settings.look = "AgX - Medium High Contrast"
     except Exception:
         scene.view_settings.look = "None"
-    scene.view_settings.exposure = 0.20
+    scene.view_settings.exposure = -0.12
     scene.view_settings.gamma = 1.0
 
     log("GPU-OPTIX", f"VERIFIED {chosen_backend} on {len(enabled_devices)} GPU(s): {enabled_devices}")
@@ -290,9 +290,9 @@ def terrain_height_at(x: float, y: float) -> float:
     # Base rising Hill A1 mud slope cresting around y = 6.8..7.8 m then rolling down toward Muong Thanh valley
     base_crest = 1.18 * (t ** 1.08) if y <= 7.6 else 1.18 - 0.16 * (y - 7.6)
 
-    # Dramatic left red-laterite mud crest mound (~+1.55 m at (-1.30, 6.40) under Banyan stump!)
-    left_mound = 0.42 * math.exp(-(((x + 1.48) / 2.25) ** 2 + ((y - 6.15) / 3.10) ** 2))
-    stump_knoll = 0.16 * math.exp(-(((x + 1.18) / 1.15) ** 2 + ((y - 6.35) / 1.35) ** 2))
+    # Dramatic left red-laterite mud crest mound (~+1.55 m at (-1.55, 6.20) under Banyan stump!)
+    left_mound = 0.42 * math.exp(-(((x + 1.55) / 2.25) ** 2 + ((y - 6.15) / 3.10) ** 2))
+    stump_knoll = 0.18 * math.exp(-(((x + 1.55) / 1.20) ** 2 + ((y - 6.20) / 1.35) ** 2))
 
     # Churned wet central mud walking path / trench gully (x = -0.30..+0.40) with twin boot/wheel ruts
     path_center = 0.05 + 0.14 * math.sin(y * 0.45)
@@ -469,6 +469,136 @@ def load_foundry_asset_index(assets_dir: Path) -> Dict[str, Any]:
     return {"manifest": manifest, "heroes": heroes, "hdris": hdris, "pbr": pbr_maps}
 
 
+def _place_hero_root(
+    root: Any,
+    meshes: Sequence[Any],
+    *,
+    location: Tuple[float, float, float] = (0.0, 0.0, 0.0),
+    rotation_deg: Tuple[float, float, float] = (0.0, 0.0, 0.0),
+    scale: Tuple[float, float, float] = (1.0, 1.0, 1.0),
+    target_height_m: Optional[float] = None,
+    ground_to_z: Optional[float] = None,
+    center_xy: bool = True,
+) -> None:
+    """
+    Normalize height, rotate, place at `location`, optionally center world XY bounding box
+    EXACTLY onto (location[0], location[1]) (fixes off-center scan origins like tree_stump_scan!),
+    and optionally ground min_z onto `ground_to_z`.
+    """
+    root.scale = (1.0, 1.0, 1.0)
+    root.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
+    root.location = Vector((0.0, 0.0, 0.0))
+    bpy.context.view_layer.update()
+
+    if target_height_m is not None and meshes:
+        all_z = [(o.matrix_world @ Vector(c)).z for o in meshes for c in o.bound_box]
+        cur_h = max(max(all_z) - min(all_z), 1e-4)
+        sf = target_height_m / cur_h
+        root.scale = (sf * scale[0], sf * scale[1], sf * scale[2])
+    else:
+        root.scale = scale
+
+    root.rotation_euler = Euler(
+        (math.radians(rotation_deg[0]), math.radians(rotation_deg[1]), math.radians(rotation_deg[2])), "XYZ"
+    )
+    root.location = Vector(location)
+    bpy.context.view_layer.update()
+
+    if (center_xy or ground_to_z is not None) and meshes:
+        pts_w = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+        if center_xy:
+            min_x = min(p.x for p in pts_w)
+            max_x = max(p.x for p in pts_w)
+            min_y = min(p.y for p in pts_w)
+            max_y = max(p.y for p in pts_w)
+            root.location.x += location[0] - 0.5 * (min_x + max_x)
+            root.location.y += location[1] - 0.5 * (min_y + max_y)
+        if ground_to_z is not None:
+            min_z = min(p.z for p in pts_w)
+            root.location.z += ground_to_z - min_z
+        bpy.context.view_layer.update()
+
+
+def _decimate_static_template_if_heavy(objs: Sequence[Any], max_tris: int) -> int:
+    """
+    Cap high-poly raw photogrammetry scatter templates ONCE on first import before instancing,
+    keeping static_world_tris <= 650K and hill_a1_shot1_static_v3.glb <= 38 MB!
+    """
+    meshes = [o for o in objs if o.type == "MESH" and o.data is not None]
+    if not meshes or max_tris <= 0:
+        return 0
+    seen_data = set()
+    unique_meshes: List[Any] = []
+    for m in meshes:
+        if m.data not in seen_data:
+            seen_data.add(m.data)
+            unique_meshes.append(m)
+    cur_tris = sum(sum(max(1, len(p.vertices) - 2) for p in m.data.polygons) for m in unique_meshes)
+    if cur_tris <= max_tris:
+        return cur_tris
+    ratio = max(0.05, min(0.96, float(max_tris) / float(cur_tris)))
+    for m in unique_meshes:
+        m_tris = sum(max(1, len(p.vertices) - 2) for p in m.data.polygons)
+        if m_tris < 350:
+            continue
+        bpy.context.view_layer.objects.active = m
+        dec = m.modifiers.new("Decimate_ScatterLOD0", "DECIMATE")
+        dec.decimate_type = "COLLAPSE"
+        dec.ratio = ratio
+        if hasattr(dec, "use_collapse_triangulate"):
+            dec.use_collapse_triangulate = False
+        try:
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+        except Exception:
+            m.modifiers.remove(dec)
+    after_tris = sum(sum(max(1, len(p.vertices) - 2) for p in m.data.polygons) for m in unique_meshes)
+    return after_tris
+
+
+def _log_world_bbox(label: str, objs: Sequence[Any], evaluated: bool = False) -> Dict[str, Any]:
+    """Compute & log exact world bounding box (min/max/center/size) to step11_shot1.log & telemetry."""
+    meshes = [o for o in objs if o.type == "MESH" and o.data is not None]
+    if not meshes:
+        log("BBOX", f"{label}: <no meshes>")
+        return {}
+    pts_w: List[Any] = []
+    if evaluated:
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        for o in meshes:
+            eo = o.evaluated_get(depsgraph)
+            em = eo.to_mesh()
+            try:
+                mw = eo.matrix_world
+                for v in em.vertices:
+                    pts_w.append(mw @ v.co)
+            finally:
+                eo.to_mesh_clear()
+    if not pts_w:
+        pts_w = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+    min_x = min(p.x for p in pts_w)
+    max_x = max(p.x for p in pts_w)
+    min_y = min(p.y for p in pts_w)
+    max_y = max(p.y for p in pts_w)
+    min_z = min(p.z for p in pts_w)
+    max_z = max(p.z for p in pts_w)
+    info = {
+        "min": [round(min_x, 3), round(min_y, 3), round(min_z, 3)],
+        "max": [round(max_x, 3), round(max_y, 3), round(max_z, 3)],
+        "center": [
+            round(0.5 * (min_x + max_x), 3),
+            round(0.5 * (min_y + max_y), 3),
+            round(0.5 * (min_z + max_z), 3),
+        ],
+        "size": [round(max_x - min_x, 3), round(max_y - min_y, 3), round(max_z - min_z, 3)],
+    }
+    log(
+        "BBOX",
+        f"{label:28s} | X=[{min_x:+.3f}..{max_x:+.3f}] Y=[{min_y:+.3f}..{max_y:+.3f}] "
+        f"Z=[{min_z:+.3f}..{max_z:+.3f}] | size=({info['size'][0]:.3f}, {info['size'][1]:.3f}, {info['size'][2]:.3f})m",
+    )
+    return info
+
+
 def import_gltf_hero(
     filepath: Path,
     name_prefix: str,
@@ -478,10 +608,15 @@ def import_gltf_hero(
     scale: Tuple[float, float, float] = (1.0, 1.0, 1.0),
     target_height_m: Optional[float] = None,
     ground_to_z: Optional[float] = None,
+    center_xy: bool = True,
+    max_template_tris: Optional[int] = None,
 ) -> Tuple[Any, List[Any]]:
     """
     Import a verified .glb/.gltf Hero Asset cleanly under a named root Empty,
     preserving 100% of original scanned PBR materials, armatures, and sockets.
+    center_xy=True (default for static museum props) shifts world XY center strictly onto
+    (location[0], location[1]) so off-center photogrammetry scans NEVER spawn off-camera!
+    Keep center_xy=False for rigged dynamic characters/1P Mosin/1P hands.
     """
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=str(filepath))
@@ -512,33 +647,70 @@ def import_gltf_hero(
 
     bpy.context.view_layer.update()
 
-    # Optional uniform real-world height normalization before placing
+    if max_template_tris is not None and max_template_tris > 0:
+        _decimate_static_template_if_heavy(imported, max_template_tris)
+
     meshes = [o for o in imported if o.type == "MESH"]
-    if target_height_m is not None and meshes:
-        all_z = [
-            (o.matrix_world @ Vector(c)).z
-            for o in meshes
-            for c in o.bound_box
-        ]
-        cur_h = max(max(all_z) - min(all_z), 1e-4)
-        sf = target_height_m / cur_h
-        root.scale = (sf * scale[0], sf * scale[1], sf * scale[2])
-    else:
-        root.scale = scale
-
-    root.rotation_euler = Euler(
-        (math.radians(rotation_deg[0]), math.radians(rotation_deg[1]), math.radians(rotation_deg[2])), "XYZ"
+    _place_hero_root(
+        root,
+        meshes,
+        location=location,
+        rotation_deg=rotation_deg,
+        scale=scale,
+        target_height_m=target_height_m,
+        ground_to_z=ground_to_z,
+        center_xy=center_xy,
     )
-    root.location = Vector(location)
-    bpy.context.view_layer.update()
-
-    # Optional exact floor/mud grounding so ZERO heroes float!
-    if ground_to_z is not None and meshes:
-        min_z = min((o.matrix_world @ Vector(c)).z for o in meshes for c in o.bound_box)
-        root.location.z += ground_to_z - min_z
-        bpy.context.view_layer.update()
-
     return root, imported
+
+
+def instance_gltf_hero_copy(
+    template_root: Any,
+    template_objs: Sequence[Any],
+    name_prefix: str,
+    target_collection: Any,
+    location: Tuple[float, float, float] = (0.0, 0.0, 0.0),
+    rotation_deg: Tuple[float, float, float] = (0.0, 0.0, 0.0),
+    scale: Tuple[float, float, float] = (1.0, 1.0, 1.0),
+    target_height_m: Optional[float] = None,
+    ground_to_z: Optional[float] = None,
+    center_xy: bool = True,
+) -> Tuple[Any, List[Any]]:
+    """
+    Create a lightweight instanced copy of an already-imported static Hero Asset by reusing
+    existing `.data` mesh datablocks & materials (ZERO duplicate mesh buffers or textures in
+    hill_a1_shot1_static_v3.glb -> slashes static GLB from 67.8 MB -> <= 38 MB!).
+    """
+    new_root = bpy.data.objects.new(f"{name_prefix}_Root", None)
+    target_collection.objects.link(new_root)
+
+    old_to_new: Dict[Any, Any] = {template_root: new_root}
+    cloned: List[Any] = []
+    for orig in template_objs:
+        dup = orig.copy()  # Shallow copy -> shares exact orig.data mesh datablock & materials!
+        suffix = orig.name.split("__", 1)[-1]
+        dup.name = f"{name_prefix}__{suffix}"
+        target_collection.objects.link(dup)
+        old_to_new[orig] = dup
+        cloned.append(dup)
+
+    for orig, dup in zip(template_objs, cloned):
+        dup.parent = old_to_new.get(orig.parent, new_root)
+        dup.matrix_parent_inverse = orig.matrix_parent_inverse.copy()
+        dup.matrix_basis = orig.matrix_basis.copy()
+
+    meshes = [o for o in cloned if o.type == "MESH"]
+    _place_hero_root(
+        new_root,
+        meshes,
+        location=location,
+        rotation_deg=rotation_deg,
+        scale=scale,
+        target_height_m=target_height_m,
+        ground_to_z=ground_to_z,
+        center_xy=center_xy,
+    )
+    return new_root, cloned
 
 
 # ---------------------------------------------------------------------------
@@ -549,18 +721,22 @@ def build_cc0_pbr_material(
     pbr_maps: Dict[str, str],
     *,
     uv_scale: float = 1.0,
+    uv_offset: Tuple[float, float] = (0.0, 0.0),
     albedo_tint: Tuple[float, float, float] = (1.0, 1.0, 1.0),
     roughness_override: Optional[float] = None,
     roughness_scale: float = 1.0,
     metallic: float = 0.0,
     use_vertex_color_weathering: bool = False,
-    puddle_roughness: float = 0.03,
+    use_concrete_seepage_layer: bool = False,
+    flatten_puddle_normals: bool = False,
+    puddle_roughness: float = 0.012,
     normal_strength: float = 1.15,
 ) -> Any:
     """
     Build a high-fidelity CC0 PBR material with optional Vertex Color RGBA weathering
-    (R=Wet, G=PlasterPeel, B=Soot, A=Puddle) for Cycles renders; flattened cleanly to
-    2K BaseColor/Normal/ORM before glTF export so Godot 4 achieves 100% shader parity.
+    (R=Wet, G=PlasterPeel, B=Soot, A=Puddle), optional multi-scale damp water seepage & peeling
+    mortar grime for colonial cast concrete, and optional mirror-flat puddle normal dampening
+    for reflective rainwater floor puddles!
     """
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
@@ -576,6 +752,7 @@ def build_cc0_pbr_material(
     tex_coord = nt.nodes.new("ShaderNodeTexCoord")
     mapping = nt.nodes.new("ShaderNodeMapping")
     mapping.inputs["Scale"].default_value = (uv_scale, uv_scale, uv_scale)
+    mapping.inputs["Location"].default_value = (uv_offset[0], uv_offset[1], 0.0)
     nt.links.new(tex_coord.outputs["UV"], mapping.inputs["Vector"])
 
     # BaseColor
@@ -633,55 +810,134 @@ def build_cc0_pbr_material(
             nt.links.new(rough_out, m_rs.inputs[0])
             rough_out = m_rs.outputs["Value"]
     else:
-        bsdf.inputs["Roughness"].default_value = 0.78
+        bsdf.inputs["Roughness"].default_value = 0.80
 
-    # Vertex Color RGBA Weathering (R=Wet darken, G=Peel tint, B=Soot AO, A=Puddle Roughness 0.03)
+    # Multi-scale damp dark water seepage streaks & peeling mortar grime on cast concrete walls
+    if use_concrete_seepage_layer:
+        mp_seep = nt.nodes.new("ShaderNodeMapping")
+        mp_seep.inputs["Scale"].default_value = (2.6, 2.6, 0.42)  # Vertically stretched seepage runs!
+        nt.links.new(tex_coord.outputs["Object"], mp_seep.inputs["Vector"])
+
+        n_seep = nt.nodes.new("ShaderNodeTexNoise")
+        n_seep.inputs["Scale"].default_value = 1.65
+        n_seep.inputs["Detail"].default_value = 8.0
+        n_seep.inputs["Roughness"].default_value = 0.68
+        nt.links.new(mp_seep.outputs["Vector"], n_seep.inputs["Vector"])
+
+        r_seep = nt.nodes.new("ShaderNodeValToRGB")
+        r_seep.color_ramp.elements[0].position = 0.40
+        r_seep.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        r_seep.color_ramp.elements[1].position = 0.72
+        r_seep.color_ramp.elements[1].color = (0.62, 0.62, 0.62, 1.0)
+        nt.links.new(n_seep.outputs["Fac"], r_seep.inputs["Fac"])
+
+        n_grime = nt.nodes.new("ShaderNodeTexNoise")
+        n_grime.inputs["Scale"].default_value = 0.85
+        n_grime.inputs["Detail"].default_value = 7.0
+        n_grime.inputs["Roughness"].default_value = 0.72
+        nt.links.new(tex_coord.outputs["Object"], n_grime.inputs["Vector"])
+
+        r_grime = nt.nodes.new("ShaderNodeValToRGB")
+        r_grime.color_ramp.elements[0].position = 0.30
+        r_grime.color_ramp.elements[0].color = (0.64, 0.62, 0.56, 1.0)
+        r_grime.color_ramp.elements[1].position = 0.75
+        r_grime.color_ramp.elements[1].color = (1.06, 1.04, 1.00, 1.0)
+        nt.links.new(n_grime.outputs["Fac"], r_grime.inputs["Fac"])
+
+        mix_gr = nt.nodes.new("ShaderNodeMix")
+        mix_gr.data_type = "RGBA"
+        mix_gr.blend_type = "MULTIPLY"
+        mix_gr.inputs["Factor"].default_value = 0.85
+        nt.links.new(col_out, mix_gr.inputs["A"])
+        nt.links.new(r_grime.outputs["Color"], mix_gr.inputs["B"])
+
+        mix_sp = nt.nodes.new("ShaderNodeMix")
+        mix_sp.data_type = "RGBA"
+        mix_sp.blend_type = "MULTIPLY"
+        mix_sp.inputs["B"].default_value = (0.48, 0.47, 0.42, 1.0)
+        nt.links.new(r_seep.outputs["Color"], mix_sp.inputs["Factor"])
+        nt.links.new(mix_gr.outputs["Result"], mix_sp.inputs["A"])
+        col_out = mix_sp.outputs["Result"]
+
+        if rough_out is not None and roughness_override is None:
+            mix_sr = nt.nodes.new("ShaderNodeMix")
+            mix_sr.data_type = "FLOAT"
+            mix_sr.inputs["B"].default_value = 0.42  # Damp shiny vertical water seepage trail
+            nt.links.new(r_seep.outputs["Color"], mix_sr.inputs["Factor"])
+            nt.links.new(rough_out, mix_sr.inputs["A"])
+            rough_out = mix_sr.outputs["Result"]
+
+    # Vertex Color RGBA Weathering (R=Wet darken, G=Peel tint, B=Soot AO, A=Puddle Roughness 0.012)
+    puddle_alpha_sock = None
     if use_vertex_color_weathering:
         vcol = nt.nodes.new("ShaderNodeAttribute")
         vcol.attribute_name = "Color"
         sep_vc = nt.nodes.new("ShaderNodeSeparateColor")
         nt.links.new(vcol.outputs["Color"], sep_vc.inputs["Color"])
+        puddle_alpha_sock = vcol.outputs["Alpha"]
 
-        # Wetness darkening (R) & Soot/Cavity darkening (B) — calibrated so interior concrete
-        # formwork, damp streaks & bunker walls NEVER crush to pitch-black!
         wet_dark = nt.nodes.new("ShaderNodeMix")
         wet_dark.data_type = "RGBA"
         wet_dark.blend_type = "MULTIPLY"
-        wet_dark.inputs["B"].default_value = (0.66, 0.62, 0.58, 1.0)
+        wet_dark.inputs["B"].default_value = (0.58, 0.56, 0.52, 1.0)
         nt.links.new(sep_vc.outputs["Red"], wet_dark.inputs["Factor"])
         nt.links.new(col_out, wet_dark.inputs["A"])
 
         soot_dark = nt.nodes.new("ShaderNodeMix")
         soot_dark.data_type = "RGBA"
         soot_dark.blend_type = "MULTIPLY"
-        soot_dark.inputs["B"].default_value = (0.58, 0.55, 0.52, 1.0)
+        soot_dark.inputs["B"].default_value = (0.52, 0.50, 0.46, 1.0)
         nt.links.new(sep_vc.outputs["Blue"], soot_dark.inputs["Factor"])
         nt.links.new(wet_dark.outputs["Result"], soot_dark.inputs["A"])
         col_out = soot_dark.outputs["Result"]
+
+        # Water-soaked puddle floor darkening so bright dawn sky reflection pops like concept_01!
+        if flatten_puddle_normals:
+            pud_dark = nt.nodes.new("ShaderNodeMix")
+            pud_dark.data_type = "RGBA"
+            pud_dark.blend_type = "MULTIPLY"
+            pud_dark.inputs["B"].default_value = (0.46, 0.44, 0.41, 1.0)
+            nt.links.new(puddle_alpha_sock, pud_dark.inputs["Factor"])
+            nt.links.new(col_out, pud_dark.inputs["A"])
+            col_out = pud_dark.outputs["Result"]
 
         # Puddle specular roughness drive via Vertex Color Alpha (A -> mirror rainwater sheen!)
         mix_pr = nt.nodes.new("ShaderNodeMix")
         mix_pr.data_type = "FLOAT"
         mix_pr.inputs["B"].default_value = puddle_roughness
-        nt.links.new(vcol.outputs["Alpha"], mix_pr.inputs["Factor"])
+        nt.links.new(puddle_alpha_sock, mix_pr.inputs["Factor"])
         if rough_out is not None:
             nt.links.new(rough_out, mix_pr.inputs["A"])
         else:
-            mix_pr.inputs["A"].default_value = 0.75
+            mix_pr.inputs["A"].default_value = 0.78
         rough_out = mix_pr.outputs["Result"]
 
     nt.links.new(col_out, bsdf.inputs["Base Color"])
     if rough_out is not None and roughness_override is None:
         nt.links.new(rough_out, bsdf.inputs["Roughness"])
 
-    # Normal map (glTF tangent space)
+    # Normal map (glTF tangent space) — smoothly flattened inside mirror rainwater puddles!
     nor_img = load_image_safe(pbr_maps.get("nor_gl") or pbr_maps.get("nor_dx"), "Non-Color")
     if nor_img:
         t_nor = nt.nodes.new("ShaderNodeTexImage")
         t_nor.image = nor_img
         nt.links.new(mapping.outputs["Vector"], t_nor.inputs["Vector"])
         nmap = nt.nodes.new("ShaderNodeNormalMap")
-        nmap.inputs["Strength"].default_value = normal_strength
+        if flatten_puddle_normals and puddle_alpha_sock is not None:
+            inv_p = nt.nodes.new("ShaderNodeMath")
+            inv_p.operation = "MULTIPLY_ADD"
+            inv_p.use_clamp = True
+            inv_p.inputs[1].default_value = -0.94
+            inv_p.inputs[2].default_value = 1.0
+            nt.links.new(puddle_alpha_sock, inv_p.inputs[0])
+
+            n_str = nt.nodes.new("ShaderNodeMath")
+            n_str.operation = "MULTIPLY"
+            n_str.inputs[1].default_value = normal_strength
+            nt.links.new(inv_p.outputs["Value"], n_str.inputs[0])
+            nt.links.new(n_str.outputs["Value"], nmap.inputs["Strength"])
+        else:
+            nmap.inputs["Strength"].default_value = normal_strength
         nt.links.new(t_nor.outputs["Color"], nmap.inputs["Color"])
         nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -690,11 +946,10 @@ def build_cc0_pbr_material(
 
 def build_terrain_laterite_mud_material(pbr_index: Dict[str, Dict[str, str]]) -> Any:
     """
-    Multi-scale 4K Dien Bien Phu red-laterite mud shader blending:
-      - High-frequency gritty laterite clay & stones (red_laterite_soil_stones @ uv_scale=8.5)
-      - Macro wet dark saturated mud patches & clods (brown_mud_02 @ uv_scale=2.2)
-      - Strong micro-normal relief (normal_strength=1.95) + glossy central rainwater puddle ruts
-        (Roughness=0.025 via Vertex Color Alpha) -> razor-crisp Laplacian sharpness >= 1000+!
+    Multi-scale 4K Dien Bien Phu wet churned red-laterite mud shader:
+      - Rich wet dark red-brown laterite clay Linear ~(0.26, 0.105, 0.058) + macro wet patches
+      - High-contrast wet/dry roughness: 0.04 glossy mud puddles in central ruts vs 0.82 rough dry clods
+      - Strong micro-normal relief (normal_strength=2.35) + crisp clod micro-bump damped inside puddles!
     """
     primary = pbr_index.get("red_laterite_soil_stones") or pbr_index.get("Ground111") or pbr_index.get("brown_mud_02") or {}
     secondary = pbr_index.get("brown_mud_02") or pbr_index.get("Ground068") or primary
@@ -713,31 +968,31 @@ def build_terrain_laterite_mud_material(pbr_index: Dict[str, Dict[str, str]]) ->
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
 
-    # Fine detail UV tiling (8.5x across 15m -> crisp stones, clods & mud grit!)
+    # Fine detail UV tiling (9.5x across 15m -> crisp stones, clods & churned mud grit!)
     mp_hi = nt.nodes.new("ShaderNodeMapping")
-    mp_hi.inputs["Scale"].default_value = (8.5, 8.5, 8.5)
+    mp_hi.inputs["Scale"].default_value = (9.5, 9.5, 9.5)
     nt.links.new(tc.outputs["UV"], mp_hi.inputs["Vector"])
 
-    # Macro variation UV tiling (2.2x across 15m -> kills tiling repetition completely!)
+    # Macro variation UV tiling (2.4x across 15m -> kills tiling repetition completely!)
     mp_lo = nt.nodes.new("ShaderNodeMapping")
-    mp_lo.inputs["Scale"].default_value = (2.2, 2.2, 2.2)
+    mp_lo.inputs["Scale"].default_value = (2.4, 2.4, 2.4)
     nt.links.new(tc.outputs["UV"], mp_lo.inputs["Vector"])
 
-    # Macro clump blend mask driven by object-space multi-octave noise
+    # Macro clump & wet/dry ridge mask driven by object-space multi-octave noise
     n_macro = nt.nodes.new("ShaderNodeTexNoise")
-    n_macro.inputs["Scale"].default_value = 0.72
-    n_macro.inputs["Detail"].default_value = 6.0
-    n_macro.inputs["Roughness"].default_value = 0.65
+    n_macro.inputs["Scale"].default_value = 0.85
+    n_macro.inputs["Detail"].default_value = 7.0
+    n_macro.inputs["Roughness"].default_value = 0.68
     nt.links.new(tc.outputs["Object"], n_macro.inputs["Vector"])
 
     ramp_m = nt.nodes.new("ShaderNodeValToRGB")
-    ramp_m.color_ramp.elements[0].position = 0.30
+    ramp_m.color_ramp.elements[0].position = 0.28
     ramp_m.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-    ramp_m.color_ramp.elements[1].position = 0.72
-    ramp_m.color_ramp.elements[1].color = (0.68, 0.68, 0.68, 1.0)
+    ramp_m.color_ramp.elements[1].position = 0.70
+    ramp_m.color_ramp.elements[1].color = (0.76, 0.76, 0.76, 1.0)
     nt.links.new(n_macro.outputs["Fac"], ramp_m.inputs["Fac"])
 
-    # Primary & Secondary BaseColor (authentic #4A281A red-brown laterite mud with dark wet patches)
+    # Primary & Secondary BaseColor — deep rich Dien Bien Phu wet red-laterite clay (0.26, 0.105, 0.058)!
     d1_img = load_image_safe(primary.get("diffuse"), "sRGB")
     if d1_img:
         t_d1 = nt.nodes.new("ShaderNodeTexImage")
@@ -746,14 +1001,14 @@ def build_terrain_laterite_mud_material(pbr_index: Dict[str, Dict[str, str]]) ->
         c1 = t_d1.outputs["Color"]
     else:
         r1 = nt.nodes.new("ShaderNodeRGB")
-        r1.outputs["Color"].default_value = (0.28, 0.14, 0.08, 1.0)
+        r1.outputs["Color"].default_value = (0.26, 0.105, 0.058, 1.0)
         c1 = r1.outputs["Color"]
 
     t_tint1 = nt.nodes.new("ShaderNodeMix")
     t_tint1.data_type = "RGBA"
     t_tint1.blend_type = "MULTIPLY"
     t_tint1.inputs["Factor"].default_value = 1.0
-    t_tint1.inputs["B"].default_value = (0.68, 0.38, 0.24, 1.0)
+    t_tint1.inputs["B"].default_value = (0.56, 0.23, 0.13, 1.0)  # Deep wet red-brown laterite clods!
     nt.links.new(c1, t_tint1.inputs["A"])
 
     d2_img = load_image_safe(secondary.get("diffuse"), "sRGB")
@@ -769,7 +1024,7 @@ def build_terrain_laterite_mud_material(pbr_index: Dict[str, Dict[str, str]]) ->
     t_tint2.data_type = "RGBA"
     t_tint2.blend_type = "MULTIPLY"
     t_tint2.inputs["Factor"].default_value = 1.0
-    t_tint2.inputs["B"].default_value = (0.44, 0.23, 0.14, 1.0)
+    t_tint2.inputs["B"].default_value = (0.34, 0.14, 0.078, 1.0)  # Saturated dark wet mud ruts!
     nt.links.new(c2, t_tint2.inputs["A"])
 
     mix_col = nt.nodes.new("ShaderNodeMix")
@@ -779,7 +1034,7 @@ def build_terrain_laterite_mud_material(pbr_index: Dict[str, Dict[str, str]]) ->
     nt.links.new(t_tint2.outputs["Result"], mix_col.inputs["B"])
     col_out = mix_col.outputs["Result"]
 
-    # Roughness from primary ARM (hi-freq) & secondary ARM (macro wet streaks)
+    # High-contrast wet/dry roughness (0.04 glossy mud puddles in central ruts vs 0.82 rough dry clod ridges!)
     def _rough_socket(pmap: Dict[str, str], mp_node: Any) -> Optional[Any]:
         a_img = load_image_safe(pmap.get("arm"), "Non-Color")
         if a_img:
@@ -805,19 +1060,23 @@ def build_terrain_laterite_mud_material(pbr_index: Dict[str, Dict[str, str]]) ->
         nt.links.new(ramp_m.outputs["Color"], mix_r.inputs["Factor"])
         nt.links.new(r1_out, mix_r.inputs["A"])
         nt.links.new(r2_out, mix_r.inputs["B"])
-        m_rs = nt.nodes.new("ShaderNodeMath")
-        m_rs.operation = "MULTIPLY"
-        m_rs.use_clamp = True
-        m_rs.inputs[1].default_value = 0.62  # Slick wet monsoon red mud sheen
-        nt.links.new(mix_r.outputs["Result"], m_rs.inputs[0])
-        rough_out: Optional[Any] = m_rs.outputs["Value"]
+        mr_r = nt.nodes.new("ShaderNodeMapRange")
+        mr_r.clamp = True
+        mr_r.inputs["From Min"].default_value = 0.25
+        mr_r.inputs["From Max"].default_value = 0.85
+        mr_r.inputs["To Min"].default_value = 0.28
+        mr_r.inputs["To Max"].default_value = 0.82  # Crisp wet-slick vs rough dry clod contrast!
+        nt.links.new(mix_r.outputs["Result"], mr_r.inputs["Value"])
+        rough_out: Optional[Any] = mr_r.outputs["Result"]
     elif r1_out is not None:
-        m_rs = nt.nodes.new("ShaderNodeMath")
-        m_rs.operation = "MULTIPLY"
-        m_rs.use_clamp = True
-        m_rs.inputs[1].default_value = 0.62
-        nt.links.new(r1_out, m_rs.inputs[0])
-        rough_out = m_rs.outputs["Value"]
+        mr_r = nt.nodes.new("ShaderNodeMapRange")
+        mr_r.clamp = True
+        mr_r.inputs["From Min"].default_value = 0.25
+        mr_r.inputs["From Max"].default_value = 0.85
+        mr_r.inputs["To Min"].default_value = 0.28
+        mr_r.inputs["To Max"].default_value = 0.82
+        nt.links.new(r1_out, mr_r.inputs["Value"])
+        rough_out = mr_r.outputs["Result"]
     else:
         rough_out = None
 
@@ -830,29 +1089,29 @@ def build_terrain_laterite_mud_material(pbr_index: Dict[str, Dict[str, str]]) ->
     wet_d = nt.nodes.new("ShaderNodeMix")
     wet_d.data_type = "RGBA"
     wet_d.blend_type = "MULTIPLY"
-    wet_d.inputs["B"].default_value = (0.68, 0.56, 0.48, 1.0)
+    wet_d.inputs["B"].default_value = (0.58, 0.44, 0.36, 1.0)
     nt.links.new(sep_vc.outputs["Red"], wet_d.inputs["Factor"])
     nt.links.new(col_out, wet_d.inputs["A"])
 
     soot_d = nt.nodes.new("ShaderNodeMix")
     soot_d.data_type = "RGBA"
     soot_d.blend_type = "MULTIPLY"
-    soot_d.inputs["B"].default_value = (0.46, 0.42, 0.38, 1.0)
+    soot_d.inputs["B"].default_value = (0.38, 0.34, 0.30, 1.0)
     nt.links.new(sep_vc.outputs["Blue"], soot_d.inputs["Factor"])
     nt.links.new(wet_d.outputs["Result"], soot_d.inputs["A"])
     nt.links.new(soot_d.outputs["Result"], bsdf.inputs["Base Color"])
 
     mix_pr = nt.nodes.new("ShaderNodeMix")
     mix_pr.data_type = "FLOAT"
-    mix_pr.inputs["B"].default_value = 0.025  # Mirror-slick rainwater puddles in churned ruts!
+    mix_pr.inputs["B"].default_value = 0.04  # Glossy rainwater puddles in churned central boot/wheel ruts!
     nt.links.new(vcol.outputs["Alpha"], mix_pr.inputs["Factor"])
     if rough_out is not None:
         nt.links.new(rough_out, mix_pr.inputs["A"])
     else:
-        mix_pr.inputs["A"].default_value = 0.52
+        mix_pr.inputs["A"].default_value = 0.72
     nt.links.new(mix_pr.outputs["Result"], bsdf.inputs["Roughness"])
 
-    # High-contrast gritty normal map (strength=1.95) + micro-clod bump for ultra-crisp mud texture
+    # High-contrast gritty normal map (normal_strength=2.35) + crisp clod micro-bump damped inside puddles!
     nor_img = load_image_safe(primary.get("nor_gl") or primary.get("nor_dx"), "Non-Color")
     nor2_img = load_image_safe(secondary.get("nor_gl") or secondary.get("nor_dx"), "Non-Color")
     if nor_img:
@@ -865,36 +1124,42 @@ def build_terrain_laterite_mud_material(pbr_index: Dict[str, Dict[str, str]]) ->
             nt.links.new(mp_lo.outputs["Vector"], tn2.inputs["Vector"])
             mix_n = nt.nodes.new("ShaderNodeMix")
             mix_n.data_type = "RGBA"
-            mix_n.inputs["Factor"].default_value = 0.32
+            mix_n.inputs["Factor"].default_value = 0.34
             nt.links.new(tn1.outputs["Color"], mix_n.inputs["A"])
             nt.links.new(tn2.outputs["Color"], mix_n.inputs["B"])
             n_col = mix_n.outputs["Result"]
         else:
             n_col = tn1.outputs["Color"]
-        nmap = nt.nodes.new("ShaderNodeNormalMap")
-        nmap.inputs["Strength"].default_value = 1.95
-        nt.links.new(n_col, nmap.inputs["Color"])
-
-        # Add crisp micro-clod bump layer damped cleanly inside glossy rainwater puddles
-        n_clod = nt.nodes.new("ShaderNodeTexNoise")
-        n_clod.inputs["Scale"].default_value = 18.0
-        n_clod.inputs["Detail"].default_value = 10.0
-        n_clod.inputs["Roughness"].default_value = 0.78
-        nt.links.new(tc.outputs["Object"], n_clod.inputs["Vector"])
 
         inv_p = nt.nodes.new("ShaderNodeMath")
-        inv_p.operation = "SUBTRACT"
+        inv_p.operation = "MULTIPLY_ADD"
         inv_p.use_clamp = True
-        inv_p.inputs[0].default_value = 1.0
-        nt.links.new(vcol.outputs["Alpha"], inv_p.inputs[1])
+        inv_p.inputs[1].default_value = -0.88
+        inv_p.inputs[2].default_value = 1.0
+        nt.links.new(vcol.outputs["Alpha"], inv_p.inputs[0])
+
+        n_str = nt.nodes.new("ShaderNodeMath")
+        n_str.operation = "MULTIPLY"
+        n_str.inputs[1].default_value = 2.35
+        nt.links.new(inv_p.outputs["Value"], n_str.inputs[0])
+
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nt.links.new(n_str.outputs["Value"], nmap.inputs["Strength"])
+        nt.links.new(n_col, nmap.inputs["Color"])
+
+        n_clod = nt.nodes.new("ShaderNodeTexNoise")
+        n_clod.inputs["Scale"].default_value = 22.0
+        n_clod.inputs["Detail"].default_value = 11.0
+        n_clod.inputs["Roughness"].default_value = 0.80
+        nt.links.new(tc.outputs["Object"], n_clod.inputs["Vector"])
 
         b_str = nt.nodes.new("ShaderNodeMath")
         b_str.operation = "MULTIPLY"
-        b_str.inputs[1].default_value = 0.55
+        b_str.inputs[1].default_value = 0.72
         nt.links.new(inv_p.outputs["Value"], b_str.inputs[0])
 
         bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Distance"].default_value = 0.025
+        bump.inputs["Distance"].default_value = 0.030
         nt.links.new(b_str.outputs["Value"], bump.inputs["Strength"])
         nt.links.new(n_clod.outputs["Fac"], bump.inputs["Height"])
         nt.links.new(nmap.outputs["Normal"], bump.inputs["Normal"])
@@ -1006,8 +1271,15 @@ def _make_subdivided_box_slab(
     ny: int,
     nz: int,
     collection: Any,
+    uv_mode: str = "box",
 ) -> Any:
-    """Create a watertight subdivided architectural concrete/timber slab using pure from_pydata."""
+    """
+    Create a watertight subdivided architectural concrete/timber slab using pure from_pydata.
+    uv_mode:
+      - 'box'    : standard metric box projection (1 UV unit = 1.6 m) for cast concrete walls/floor/ceiling
+      - 'beam_y' : strictly longitudinal timber UVs along Y (co.y / 2.2, co.x|z / 0.45) — ZERO zebra stripes!
+      - 'beam_z' : strictly longitudinal timber UVs along Z (co.z / 2.2, co.y|x / 0.35) — ZERO zebra stripes!
+    """
     verts: List[Tuple[float, float, float]] = []
     faces: List[Tuple[int, int, int, int]] = []
     v_map: Dict[Tuple[int, int, int], int] = {}
@@ -1037,58 +1309,86 @@ def _make_subdivided_box_slab(
             faces.append((_vid(nx, iy, iz), _vid(nx, iy + 1, iz), _vid(nx, iy + 1, iz + 1), _vid(nx, iy, iz + 1)))
 
     obj = create_mesh_object_from_pydata(name, verts, faces, collection)
-    # Box-projected metric UVs (1 UV unit = 1.6 m) for crisp tileable 4K CC0 displacement & PBR
     uv_layer = obj.data.uv_layers.new(name="UVMap")
     for poly in obj.data.polygons:
         n = poly.normal
         ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
         for li in poly.loop_indices:
             co = obj.data.vertices[obj.data.loops[li].vertex_index].co
-            if az >= ax and az >= ay:
-                uv_layer.data[li].uv = (co.x / 1.6, co.y / 1.6)
-            elif ax >= ay:
-                uv_layer.data[li].uv = (co.y / 1.6, co.z / 1.6)
+            if uv_mode == "beam_y":
+                if az >= ax and az >= ay:
+                    uv_layer.data[li].uv = (co.y / 2.2, co.x / 0.45)
+                elif ax >= ay:
+                    uv_layer.data[li].uv = (co.y / 2.2, co.z / 0.45)
+                else:
+                    uv_layer.data[li].uv = (co.x / 0.45, co.z / 0.45)
+            elif uv_mode == "beam_z":
+                if ax >= ay and ax >= az:
+                    uv_layer.data[li].uv = (co.z / 2.2, co.y / 0.35)
+                elif ay >= az:
+                    uv_layer.data[li].uv = (co.z / 2.2, co.x / 0.35)
+                else:
+                    uv_layer.data[li].uv = (co.x / 0.35, co.y / 0.35)
             else:
-                uv_layer.data[li].uv = (co.x / 1.6, co.z / 1.6)
+                if az >= ax and az >= ay:
+                    uv_layer.data[li].uv = (co.x / 1.6, co.y / 1.6)
+                elif ax >= ay:
+                    uv_layer.data[li].uv = (co.y / 1.6, co.z / 1.6)
+                else:
+                    uv_layer.data[li].uv = (co.x / 1.6, co.z / 1.6)
     return obj
 
 
 def build_displaced_bunker_shell(pbr_index: Dict[str, Dict[str, str]], static_col: Any) -> List[Any]:
     """
-    Build the authentic 40 cm thick spalled colonial-brick/concrete underground bunker
-    with high-res displaced vertical wooden-plank formwork grooves, jagged spalled cracks,
-    damp dark water seepage stains, reflective rain-puddle cracked floor, bark-stripped
-    dark jungle timber ceiling beams, and shattered leaning doorway jambs.
+    Build the authentic 40 cm thick spalled colonial cast-concrete underground bunker
+    using concrete_wall_008 (fallback Concrete034 — ZERO brown pebble Concrete049 corkboard!),
+    cool damp weathered grey-olive tint (0.46, 0.45, 0.40) + multi-scale water seepage streaks,
+    mirror-wet cracked rainwater puddle floor (Roughness=0.012, flattened puddle normals), and
+    strictly longitudinal dark damp jungle timber ceiling beams & doorjambs (ZERO zebra stripes!).
     """
-    conc_maps = pbr_index.get("Concrete049") or pbr_index.get("concrete_wall_008") or {}
-    floor_maps = pbr_index.get("concrete_floor_worn_001") or pbr_index.get("Concrete034") or conc_maps
+    conc_maps = (
+        pbr_index.get("concrete_wall_008")
+        or pbr_index.get("Concrete034")
+        or pbr_index.get("Concrete048")
+        or {}
+    )
+    floor_maps = (
+        pbr_index.get("concrete_floor_worn_001")
+        or pbr_index.get("concrete_wall_008")
+        or pbr_index.get("Concrete034")
+        or conc_maps
+    )
     wood_maps = pbr_index.get("brown_planks_04") or {}
 
     mat_wall = build_cc0_pbr_material(
         "M_BunkerConcreteWall_CC0",
         conc_maps,
-        uv_scale=1.20,
-        albedo_tint=(0.84, 0.80, 0.74),
-        roughness_scale=1.00,
+        uv_scale=0.85,
+        albedo_tint=(0.46, 0.45, 0.40),
+        roughness_scale=1.02,
         use_vertex_color_weathering=True,
-        normal_strength=1.60,
+        use_concrete_seepage_layer=True,
+        normal_strength=1.65,
     )
     mat_floor = build_cc0_pbr_material(
         "M_BunkerConcreteFloor_CC0",
         floor_maps,
-        uv_scale=1.18,
-        albedo_tint=(0.74, 0.68, 0.62),
-        roughness_scale=0.86,
+        uv_scale=0.90,
+        albedo_tint=(0.44, 0.42, 0.38),
+        roughness_scale=0.88,
         use_vertex_color_weathering=True,
-        puddle_roughness=0.015,
-        normal_strength=1.65,
+        flatten_puddle_normals=True,
+        puddle_roughness=0.012,
+        normal_strength=1.75,
     )
     mat_timber = build_cc0_pbr_material(
         "M_BunkerJungleTimber_CC0",
         wood_maps,
-        uv_scale=1.45,
-        albedo_tint=(0.46, 0.35, 0.25),
-        roughness_scale=1.06,
+        uv_scale=1.0,
+        uv_offset=(0.0, 0.18),
+        albedo_tint=(0.14, 0.10, 0.065),
+        roughness_override=0.88,
         normal_strength=1.35,
     )
 
@@ -1224,29 +1524,38 @@ def build_displaced_bunker_shell(pbr_index: Dict[str, Dict[str, str]], static_co
     encode_vertex_color_rgba(floor, "bunker")
     objs.append(floor)
 
-    # Overhead rough jungle timber shoring beams (2 front-to-back beams matching concept_01!)
+    # Overhead rough jungle timber shoring beams (2 front-to-back beams, longitudinal beam_y UVs — ZERO zebra stripes!)
     for idx, bx in enumerate((-0.72, 0.72)):
         beam = _make_subdivided_box_slab(
-            f"Bunker_CeilingBeam_{idx+1}", bx - 0.09, bx + 0.09, -3.45, 0.08, 2.26, 2.47, 6, 32, 6, static_col
+            f"Bunker_CeilingBeam_{idx+1}",
+            bx - 0.09, bx + 0.09, -3.45, 0.08, 2.26, 2.47, 6, 32, 6, static_col,
+            uv_mode="beam_y",
         )
         beam.data.materials.append(mat_timber)
-        _apply_4k_cc0_displacement(beam, wood_maps.get("displacement"), strength=0.014)
+        _apply_4k_cc0_displacement(beam, wood_maps.get("displacement"), strength=0.010)
         objs.append(beam)
 
-    # Thin splintered dark timber doorframe planks (4.5 cm thick) pressed SNUGLY FLUSH against the
-    # concrete doorway inner reveal, plus thin broken angled splinters matching concept_01 (ZERO floating grey blocks!)
-    jamb_l = _make_subdivided_box_slab("Bunker_DoorJamb_L", -1.048, -1.003, 0.03, 0.21, 0.0, 2.06, 3, 6, 28, static_col)
-    jamb_r = _make_subdivided_box_slab("Bunker_DoorJamb_R", 1.003, 1.048, 0.03, 0.21, 0.0, 2.06, 3, 6, 28, static_col)
-    # Tapered broken upper/lower blast splinters peeled slightly off the flush jambs
-    splint_l_top = _make_subdivided_box_slab("Bunker_DoorSplinter_L_Top", -1.002, -0.968, 0.04, 0.14, 1.28, 2.02, 2, 4, 12, static_col)
+    # Thin splintered dark timber doorframe planks (longitudinal beam_z UVs — ZERO zebra stripes!)
+    jamb_l = _make_subdivided_box_slab(
+        "Bunker_DoorJamb_L", -1.048, -1.003, 0.03, 0.21, 0.0, 2.06, 3, 6, 28, static_col, uv_mode="beam_z"
+    )
+    jamb_r = _make_subdivided_box_slab(
+        "Bunker_DoorJamb_R", 1.003, 1.048, 0.03, 0.21, 0.0, 2.06, 3, 6, 28, static_col, uv_mode="beam_z"
+    )
+    # Tapered broken upper blast splinters peeled slightly off the flush jambs
+    splint_l_top = _make_subdivided_box_slab(
+        "Bunker_DoorSplinter_L_Top", -1.002, -0.968, 0.04, 0.14, 1.28, 2.02, 2, 4, 12, static_col, uv_mode="beam_z"
+    )
     splint_l_top.location = Vector((0.035, 0.0, 0.0))
     splint_l_top.rotation_euler = Euler((math.radians(2.0), math.radians(-5.5), math.radians(3.0)), "XYZ")
-    splint_r_top = _make_subdivided_box_slab("Bunker_DoorSplinter_R_Top", 0.968, 1.002, 0.04, 0.14, 1.22, 1.98, 2, 4, 12, static_col)
+    splint_r_top = _make_subdivided_box_slab(
+        "Bunker_DoorSplinter_R_Top", 0.968, 1.002, 0.04, 0.14, 1.22, 1.98, 2, 4, 12, static_col, uv_mode="beam_z"
+    )
     splint_r_top.location = Vector((-0.032, 0.0, 0.0))
     splint_r_top.rotation_euler = Euler((math.radians(-1.8), math.radians(5.2), math.radians(-2.5)), "XYZ")
     for jb in (jamb_l, jamb_r, splint_l_top, splint_r_top):
         jb.data.materials.append(mat_timber)
-        _apply_4k_cc0_displacement(jb, wood_maps.get("displacement"), strength=0.008)
+        _apply_4k_cc0_displacement(jb, wood_maps.get("displacement"), strength=0.006)
         objs.append(jb)
 
     return objs
@@ -1255,8 +1564,9 @@ def build_displaced_bunker_shell(pbr_index: Dict[str, Dict[str, str]], static_co
 def build_displaced_terrain_shell(pbr_index: Dict[str, Dict[str, str]], static_col: Any) -> Any:
     """
     Build the high-relief 220x220 15m x 15m rising red laterite mud slope (#4A281A) with
-    seamless doorway transition skirt, multi-scale 4K CC0 mud/stone shader (uv_scale 8.5 + 2.2,
-    normal_strength=1.95), 0.075 physical displacement, and glossy central mud-path rainwater puddles.
+    a ragged feathered mud spill extending 0.55 m INSIDE the bunker doorway threshold (y_min=-0.15
+    tapering gently to z=-0.015 with multi-frequency organic edge -> ZERO straight cutoff line!),
+    multi-scale 4K CC0 mud/stone shader (normal_strength=2.35), and 0.095 physical displacement.
     Uses pure from_pydata (ZERO primitive_* calls!).
     """
     mud_maps = pbr_index.get("red_laterite_soil_stones") or pbr_index.get("brown_mud_02") or pbr_index.get("Ground111") or {}
@@ -1264,7 +1574,7 @@ def build_displaced_terrain_shell(pbr_index: Dict[str, Dict[str, str]], static_c
 
     nx, ny = 220, 220
     x_min, x_max = -7.5, 7.5
-    y_min, y_max = 0.25, 15.25  # Overlaps smoothly into doorway threshold as Transition Skirt!
+    y_min, y_max = -0.15, 15.25  # Feathers 0.55 m INSIDE the bunker threshold with ragged organic mud tongues!
 
     verts: List[Tuple[float, float, float]] = []
     faces: List[Tuple[int, int, int, int]] = []
@@ -1273,10 +1583,25 @@ def build_displaced_terrain_shell(pbr_index: Dict[str, Dict[str, str]], static_c
         for ix in range(nx + 1):
             x = x_min + (x_max - x_min) * (ix / nx)
             z = terrain_height_at(x, y)
-            # Seamless transition skirt feathering smoothly at doorway threshold
-            if y < 0.55 and abs(x) < 1.35:
-                skirt_t = max(0.0, (y - 0.25) / 0.30)
-                z = -0.025 * (1.0 - skirt_t) + z * skirt_t
+            if y < 0.55:
+                if abs(x) < 1.18:
+                    # Ragged organic mud spill inside doorway threshold (ZERO straight horizontal seam!)
+                    ragged_offset = (
+                        0.12 * math.sin(x * 5.8 + 0.6)
+                        + 0.07 * math.cos(x * 13.4 - 0.9)
+                        + 0.04 * math.sin(x * 26.5 + 1.2)
+                    )
+                    # Center-left puddle basin stays clear concrete while mud tongues creep in around rubble!
+                    puddle_clear = 0.20 * math.exp(-(((x + 0.08) / 0.58) ** 2))
+                    y_eff = y + ragged_offset - puddle_clear
+                    skirt_t = max(0.0, min(1.0, (y_eff - (-0.12)) / 0.67))
+                    skirt_smooth = skirt_t * skirt_t * (3.0 - 2.0 * skirt_t)
+                    mud_lip = 0.016 * skirt_smooth + z * skirt_smooth
+                    z = -0.015 * (1.0 - skirt_smooth) + mud_lip * skirt_smooth
+                else:
+                    # Tuck cleanly beneath solid front concrete piers outside doorway width
+                    tuck_t = max(0.0, min(1.0, (y - 0.35) / 0.20))
+                    z = -0.08 * (1.0 - tuck_t) + z * tuck_t
             verts.append((x, y, z))
 
     stride = nx + 1
@@ -1294,7 +1619,7 @@ def build_displaced_terrain_shell(pbr_index: Dict[str, Dict[str, str]], static_c
 
     terrain.data.materials.append(mat_mud)
     disp_path = mud_maps.get("displacement") or (pbr_index.get("brown_mud_02") or {}).get("displacement")
-    _apply_4k_cc0_displacement(terrain, disp_path, strength=0.075, midlevel=0.5)
+    _apply_4k_cc0_displacement(terrain, disp_path, strength=0.095, midlevel=0.5)
     bpy.context.view_layer.objects.active = terrain
     bpy.ops.object.shade_smooth()
     encode_vertex_color_rgba(terrain, "terrain")
@@ -1721,24 +2046,47 @@ def build_floor_brass_casings_scatter(static_col: Any) -> Any:
 
 def build_vista_mountain_cards(static_col: Any) -> List[Any]:
     """
-    Build 4 high-resolution 3D sculpted tropical jungle mountain ranges (nx=120, nz=32,
-    receding Y = 22..78 m) with genuine 3D valleys/spurs, serrated rainforest tree-line
-    crowns, high-frequency Voronoi+Noise bumpy tropical tree-canopy normal map (strength=2.2),
-    dappled dark-olive/deep-moss jungle foliage blending cleanly into cool damp bluish-white
-    dawn mountain fog by distance & elevation + 3 organic wispy noise-modulated valley fog banks!
-    Destroys flat solid-color green paper cutouts permanently!
+    Build 4 high-resolution 3D sculpted Northwest Vietnamese tropical jungle mountain ranges
+    (receding Y = 21..76 m) with irregular 3D displaced tree-crown silhouettes, deep forested
+    valleys/spurs, lush emerald->forest-teal->misty blue-green canopy colors:
+      - Near (Y=21m): (0.025, 0.062, 0.038) deep shadowed emerald jungle
+      - MidA (Y=34m): (0.065, 0.115, 0.095) damp forest-teal rainforest
+      - MidB (Y=52m): (0.18,  0.24,  0.23)  misty blue-green highland ridge
+      - Far  (Y=76m): (0.38,  0.44,  0.45)  distant pale monsoon ridge
+    PLUS 4 layered soft billowing translucent dawn fog banks drifting across the valleys
+    (ZERO flat grey speckled cardboard cutouts — matches concept_01 Crop 4 & Crop 6!).
     """
     objs: List[Any] = []
-    # (name, dist_y, half_w, peak_h, base_z, fog_mix_base, canopy_scale)
+    # (name, dist_y, half_w, peak_h, base_z, base_rgb, hi_rgb, crown_scale, fog_mix_base, emit_scale)
     ridges = [
-        ("Vista_MuongThanhRidge_Near", 22.0, 26.0, 5.4, 0.6, 0.24, 34.0),
-        ("Vista_MuongThanhRidge_MidA", 35.0, 38.0, 8.8, 1.1, 0.44, 48.0),
-        ("Vista_MuongThanhRidge_MidB", 53.0, 54.0, 13.5, 1.7, 0.64, 62.0),
-        ("Vista_MuongThanhRidge_Far",  76.0, 74.0, 19.0, 2.3, 0.80, 78.0),
+        (
+            "Vista_MuongThanhRidge_Near",
+            21.0, 26.0, 5.6, 0.4,
+            (0.025, 0.062, 0.038), (0.048, 0.098, 0.056),
+            0.78, 0.08, 0.06,
+        ),
+        (
+            "Vista_MuongThanhRidge_MidA",
+            34.0, 38.0, 9.2, 0.9,
+            (0.065, 0.115, 0.095), (0.105, 0.165, 0.132),
+            0.55, 0.16, 0.12,
+        ),
+        (
+            "Vista_MuongThanhRidge_MidB",
+            52.0, 54.0, 14.0, 1.5,
+            (0.180, 0.240, 0.230), (0.245, 0.305, 0.295),
+            0.38, 0.28, 0.20,
+        ),
+        (
+            "Vista_MuongThanhRidge_Far",
+            76.0, 74.0, 19.5, 2.2,
+            (0.380, 0.440, 0.450), (0.460, 0.515, 0.525),
+            0.26, 0.42, 0.28,
+        ),
     ]
 
-    for idx_r, (name, dist_y, half_w, peak_h, base_z, fog_base, canopy_sc) in enumerate(ridges):
-        nx, nz = 120, 32
+    for idx_r, (name, dist_y, half_w, peak_h, base_z, base_rgb, hi_rgb, crown_sc, fog_base, emit_sc) in enumerate(ridges):
+        nx, nz = 128, 28
         verts: List[Tuple[float, float, float]] = []
         faces: List[Tuple[int, int, int, int]] = []
 
@@ -1748,34 +2096,34 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
                 ux = ix / float(nx)
                 x = -half_w + 2.0 * half_w * ux
 
-                # Asymmetric Northwest Dien Bien Phu ridge silhouette echoing concept_01
-                slope_bias = 0.34 * (1.0 - ux) if idx_r < 2 else 0.22 * math.sin(ux * math.pi + 0.35 * idx_r)
+                # Asymmetric Dien Bien Phu valley mountain silhouette rising on the left behind Banyan stump
+                slope_bias = 0.38 * (1.0 - ux) if idx_r < 2 else 0.24 * math.sin(ux * math.pi + 0.45 * idx_r)
                 macro_ridge = (
-                    0.44
+                    0.42
                     + slope_bias
-                    + 0.25 * math.sin(ux * 6.4 + idx_r * 1.55)
-                    + 0.15 * math.cos(ux * 13.1 - idx_r * 0.92)
-                    + 0.08 * math.sin(ux * 25.7 + idx_r * 2.15)
+                    + 0.26 * math.sin(ux * 5.8 + idx_r * 1.65)
+                    + 0.16 * math.cos(ux * 12.3 - idx_r * 0.95)
+                    + 0.09 * math.sin(ux * 23.4 + idx_r * 2.25)
                 )
-                # Fine serrated jungle tree-crown tops along skyline (zero smooth paper curves!)
+                # Genuine irregular 3D tropical tree-crown silhouette bumps along ridge & upper canopy
                 tree_crest = (
-                    0.026 * math.sin(ux * 88.0 + idx_r * 3.1)
-                    + 0.018 * math.cos(ux * 163.0 - idx_r * 1.7)
-                    + 0.012 * math.sin(ux * 271.0 + idx_r * 0.6)
-                ) * (vz ** 1.6)
+                    0.042 * abs(math.sin(ux * 57.0 + idx_r * 2.7))
+                    + 0.028 * math.cos(ux * 119.0 - idx_r * 1.4)
+                    + 0.018 * math.sin(ux * 211.0 + idx_r * 0.8)
+                ) * (vz ** 1.25)
                 ridge_top_z = base_z + peak_h * (macro_ridge + tree_crest)
                 z_lo = -2.2
                 z = z_lo + (ridge_top_z - z_lo) * vz
 
-                # Genuine 3D sculpted mountain spurs, gullies & tree-canopy relief along depth Y!
-                spur_depth = (2.6 + 1.4 * idx_r) * (
-                    0.55 * math.sin(ux * 9.5 + idx_r * 1.2)
-                    + 0.30 * math.cos(ux * 21.0 - vz * 3.2 + idx_r)
-                    + 0.15 * math.sin(ux * 47.0 + vz * 8.5)
-                ) * math.sin(vz * math.pi * 0.85)
-                # Sloping mountainside footprint (foot comes slightly closer than summit for real 3D lighting)
-                foot_slope = (1.0 - vz) * (3.2 + 1.8 * idx_r)
-                y = dist_y - foot_slope + spur_depth
+                # Genuine 3D sculpted mountain ridges, shadowed gullies & bumpy tree-canopy relief in Y!
+                spur_depth = (3.2 + 1.6 * idx_r) * (
+                    0.55 * math.sin(ux * 8.5 + idx_r * 1.3)
+                    + 0.30 * math.cos(ux * 19.5 - vz * 3.4 + idx_r)
+                    + 0.15 * math.sin(ux * 43.0 + vz * 9.0)
+                ) * math.sin(vz * math.pi * 0.88)
+                canopy_lump_y = (0.45 + 0.25 * idx_r) * math.sin(ux * 92.0 + vz * 24.0) * math.cos(ux * 41.0 - vz * 16.0)
+                foot_slope = (1.0 - vz) * (3.6 + 2.0 * idx_r)
+                y = dist_y - foot_slope + spur_depth + canopy_lump_y
                 verts.append((x, y, z))
 
         stride = nx + 1
@@ -1793,7 +2141,7 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.shade_smooth()
 
-        # High-frequency tropical rainforest tree-canopy shader (Voronoi crowns + Noise foliage + dawn mist)
+        # Lush bumpy tropical rainforest canopy shader (real 1.5-3 m tree crowns, ZERO static speckles!)
         mat = bpy.data.materials.new(f"M_{name}")
         mat.use_nodes = True
         nt = mat.node_tree
@@ -1801,7 +2149,7 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
 
         out_n = nt.nodes.new("ShaderNodeOutputMaterial")
         bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        bsdf.inputs["Roughness"].default_value = 0.94
+        bsdf.inputs["Roughness"].default_value = 0.92
         bsdf.inputs["Metallic"].default_value = 0.0
         if "Coat Weight" in bsdf.inputs:
             bsdf.inputs["Coat Weight"].default_value = 0.0
@@ -1811,66 +2159,78 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
         sep_uv = nt.nodes.new("ShaderNodeSeparateXYZ")
         nt.links.new(tc.outputs["UV"], sep_uv.inputs["Vector"])
 
-        # Multi-octave Voronoi rounded tropical tree crowns + fractal leaf-clump noise
+        # True metric-scale tropical tree crowns (~1.5-3.0 m Voronoi domes, NOT 2 cm salt-and-pepper noise!)
         vor1 = nt.nodes.new("ShaderNodeTexVoronoi")
         vor1.feature = "F1"
-        vor1.inputs["Scale"].default_value = canopy_sc
+        vor1.inputs["Scale"].default_value = crown_sc
         nt.links.new(tc.outputs["Object"], vor1.inputs["Vector"])
 
         vor2 = nt.nodes.new("ShaderNodeTexVoronoi")
         vor2.feature = "F1"
-        vor2.inputs["Scale"].default_value = canopy_sc * 2.35
+        vor2.inputs["Scale"].default_value = crown_sc * 2.1
         nt.links.new(tc.outputs["Object"], vor2.inputs["Vector"])
 
-        noi_fine = nt.nodes.new("ShaderNodeTexNoise")
-        noi_fine.inputs["Scale"].default_value = canopy_sc * 0.48
-        noi_fine.inputs["Detail"].default_value = 10.0
-        noi_fine.inputs["Roughness"].default_value = 0.74
-        nt.links.new(tc.outputs["Object"], noi_fine.inputs["Vector"])
+        noi_canopy = nt.nodes.new("ShaderNodeTexNoise")
+        noi_canopy.inputs["Scale"].default_value = crown_sc * 0.55
+        noi_canopy.inputs["Detail"].default_value = 7.0
+        noi_canopy.inputs["Roughness"].default_value = 0.65
+        nt.links.new(tc.outputs["Object"], noi_canopy.inputs["Vector"])
 
         noi_macro = nt.nodes.new("ShaderNodeTexNoise")
-        noi_macro.inputs["Scale"].default_value = 0.22
+        noi_macro.inputs["Scale"].default_value = 0.11
         noi_macro.inputs["Detail"].default_value = 5.0
-        noi_macro.inputs["Roughness"].default_value = 0.62
+        noi_macro.inputs["Roughness"].default_value = 0.58
         nt.links.new(tc.outputs["Object"], noi_macro.inputs["Vector"])
 
-        # Combine Voronoi crowns + fine leaf noise for bumpy rainforest canopy normal map (strength=2.2)
+        # Smooth inverted Voronoi tree-crown domes -> bumpy 3D rainforest canopy shading!
+        inv_v1 = nt.nodes.new("ShaderNodeMath")
+        inv_v1.operation = "SUBTRACT"
+        inv_v1.use_clamp = True
+        inv_v1.inputs[0].default_value = 1.0
+        nt.links.new(vor1.outputs["Distance"], inv_v1.inputs[1])
+
+        inv_v2 = nt.nodes.new("ShaderNodeMath")
+        inv_v2.operation = "SUBTRACT"
+        inv_v2.use_clamp = True
+        inv_v2.inputs[0].default_value = 1.0
+        nt.links.new(vor2.outputs["Distance"], inv_v2.inputs[1])
+
         mix_h1 = nt.nodes.new("ShaderNodeMix")
         mix_h1.data_type = "FLOAT"
-        mix_h1.inputs["Factor"].default_value = 0.42
-        nt.links.new(vor1.outputs["Distance"], mix_h1.inputs["A"])
-        nt.links.new(vor2.outputs["Distance"], mix_h1.inputs["B"])
+        mix_h1.inputs["Factor"].default_value = 0.38
+        nt.links.new(inv_v1.outputs["Value"], mix_h1.inputs["A"])
+        nt.links.new(inv_v2.outputs["Value"], mix_h1.inputs["B"])
 
         mix_h2 = nt.nodes.new("ShaderNodeMix")
         mix_h2.data_type = "FLOAT"
-        mix_h2.inputs["Factor"].default_value = 0.45
+        mix_h2.inputs["Factor"].default_value = 0.35
         nt.links.new(mix_h1.outputs["Result"], mix_h2.inputs["A"])
-        nt.links.new(noi_fine.outputs["Fac"], mix_h2.inputs["B"])
+        nt.links.new(noi_canopy.outputs["Fac"], mix_h2.inputs["B"])
 
         bump = nt.nodes.new("ShaderNodeBump")
-        bump.inputs["Strength"].default_value = 2.2
-        bump.inputs["Distance"].default_value = 0.40
+        bump.inputs["Strength"].default_value = max(0.45, 1.65 - 0.35 * idx_r)
+        bump.inputs["Distance"].default_value = 0.65
         nt.links.new(mix_h2.outputs["Result"], bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
-        # Dappled dark-olive / deep-moss tropical jungle canopy color ramp
+        # Deep rich dark-emerald / forest-teal canopy shading modulated by tree crowns & forest clearings
         mix_c_fac = nt.nodes.new("ShaderNodeMix")
         mix_c_fac.data_type = "FLOAT"
-        mix_c_fac.inputs["Factor"].default_value = 0.48
-        nt.links.new(noi_fine.outputs["Fac"], mix_c_fac.inputs["A"])
+        mix_c_fac.inputs["Factor"].default_value = 0.52
+        nt.links.new(mix_h2.outputs["Result"], mix_c_fac.inputs["A"])
         nt.links.new(noi_macro.outputs["Fac"], mix_c_fac.inputs["B"])
 
+        shadow_rgb = (base_rgb[0] * 0.58, base_rgb[1] * 0.62, base_rgb[2] * 0.65, 1.0)
         ramp_fol = nt.nodes.new("ShaderNodeValToRGB")
-        ramp_fol.color_ramp.elements[0].position = 0.24
-        ramp_fol.color_ramp.elements[0].color = (0.035, 0.065, 0.042, 1.0)  # Deep shadowed jungle olive
-        e_mid = ramp_fol.color_ramp.elements.new(0.55)
-        e_mid.color = (0.060, 0.098, 0.058, 1.0)                            # Mid damp moss canopy
+        ramp_fol.color_ramp.elements[0].position = 0.22
+        ramp_fol.color_ramp.elements[0].color = shadow_rgb
+        e_mid = ramp_fol.color_ramp.elements.new(0.54)
+        e_mid.color = (*base_rgb, 1.0)
         ramp_fol.color_ramp.elements[-1].position = 0.84
-        ramp_fol.color_ramp.elements[-1].color = (0.090, 0.135, 0.085, 1.0) # Sun-dappled crown tops
+        ramp_fol.color_ramp.elements[-1].color = (*hi_rgb, 1.0)
         nt.links.new(mix_c_fac.outputs["Result"], ramp_fol.inputs["Fac"])
 
-        # Atmospheric perspective & valley mist blending by distance, low-elevation hollow & wispy noise
-        # Lower valley hollows hold thicker bluish-white fog than upper ridge peaks (matches concept_01!)
+        # Subtle valley-hollow mist pooling (keeps near/mid jungle hills DEEP rich emerald-teal, NOT flat grey!)
         inv_elev = nt.nodes.new("ShaderNodeMath")
         inv_elev.operation = "SUBTRACT"
         inv_elev.use_clamp = True
@@ -1879,12 +2239,12 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
 
         fog_elev = nt.nodes.new("ShaderNodeMath")
         fog_elev.operation = "MULTIPLY"
-        fog_elev.inputs[1].default_value = 0.28
+        fog_elev.inputs[1].default_value = 0.26
         nt.links.new(inv_elev.outputs["Value"], fog_elev.inputs[0])
 
         fog_wisp = nt.nodes.new("ShaderNodeMath")
         fog_wisp.operation = "MULTIPLY"
-        fog_wisp.inputs[1].default_value = 0.22
+        fog_wisp.inputs[1].default_value = 0.18
         nt.links.new(noi_macro.outputs["Fac"], fog_wisp.inputs[0])
 
         fog_sum1 = nt.nodes.new("ShaderNodeMath")
@@ -1898,8 +2258,7 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
         nt.links.new(fog_sum1.outputs["Value"], fog_tot.inputs[0])
         nt.links.new(fog_wisp.outputs["Value"], fog_tot.inputs[1])
 
-        # Blend jungle foliage cleanly into cool damp bluish-white dawn mountain fog
-        fog_rgb = (0.58, 0.65, 0.69, 1.0)
+        fog_rgb = (0.64, 0.72, 0.75, 1.0)
         mix_atm = nt.nodes.new("ShaderNodeMix")
         mix_atm.data_type = "RGBA"
         nt.links.new(fog_tot.outputs["Value"], mix_atm.inputs["Factor"])
@@ -1908,10 +2267,10 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
         nt.links.new(mix_atm.outputs["Result"], bsdf.inputs["Base Color"])
 
         if "Emission Color" in bsdf.inputs:
-            bsdf.inputs["Emission Color"].default_value = (0.62, 0.69, 0.73, 1.0)
+            bsdf.inputs["Emission Color"].default_value = (0.66, 0.74, 0.77, 1.0)
             em_mul = nt.nodes.new("ShaderNodeMath")
             em_mul.operation = "MULTIPLY"
-            em_mul.inputs[1].default_value = 0.55 + 0.15 * idx_r
+            em_mul.inputs[1].default_value = emit_sc
             nt.links.new(fog_tot.outputs["Value"], em_mul.inputs[0])
             nt.links.new(em_mul.outputs["Value"], bsdf.inputs["Emission Strength"])
 
@@ -1919,12 +2278,13 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
         obj.visible_shadow = False
         objs.append(obj)
 
-    # 3 organic noise-modulated wispy valley fog banks drifting between jungle mountain spurs!
+    # 4 layered soft translucent noise-modulated dawn fog banks drifting across the mountain valleys!
     for m_idx, (my, m_half_w, z_lo, z_hi, m_alpha, n_scale) in enumerate(
         [
-            (26.5, 28.0, 0.2, 6.2, 0.42, 0.16),
-            (43.0, 44.0, 0.8, 10.5, 0.48, 0.11),
-            (63.0, 62.0, 1.4, 15.0, 0.52, 0.08),
+            (18.5, 24.0, 0.5, 5.8, 0.34, 0.14),
+            (28.0, 32.0, 0.6, 8.2, 0.44, 0.11),
+            (43.5, 46.0, 1.2, 12.2, 0.50, 0.085),
+            (64.0, 66.0, 1.8, 17.0, 0.56, 0.065),
         ]
     ):
         mv = [(-m_half_w, my, z_lo), (m_half_w, my, z_lo), (m_half_w, my, z_hi), (-m_half_w, my, z_hi)]
@@ -1941,11 +2301,11 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
         mnt.nodes.clear()
         mout = mnt.nodes.new("ShaderNodeOutputMaterial")
         mbsdf = mnt.nodes.new("ShaderNodeBsdfPrincipled")
-        mbsdf.inputs["Base Color"].default_value = (0.68, 0.74, 0.78, 1.0)
+        mbsdf.inputs["Base Color"].default_value = (0.74, 0.80, 0.83, 1.0)
         mbsdf.inputs["Roughness"].default_value = 1.0
         if "Emission Color" in mbsdf.inputs:
-            mbsdf.inputs["Emission Color"].default_value = (0.72, 0.78, 0.82, 1.0)
-            mbsdf.inputs["Emission Strength"].default_value = 0.72
+            mbsdf.inputs["Emission Color"].default_value = (0.78, 0.84, 0.87, 1.0)
+            mbsdf.inputs["Emission Strength"].default_value = 0.62
 
         tc = mnt.nodes.new("ShaderNodeTexCoord")
         sep = mnt.nodes.new("ShaderNodeSeparateXYZ")
@@ -1954,23 +2314,27 @@ def build_vista_mountain_cards(static_col: Any) -> List[Any]:
         ramp = mnt.nodes.new("ShaderNodeValToRGB")
         ramp.color_ramp.elements[0].position = 0.0
         ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        e_mid = ramp.color_ramp.elements.new(0.40)
+        e_mid = ramp.color_ramp.elements.new(0.45)
         e_mid.color = (m_alpha, m_alpha, m_alpha, 1.0)
         ramp.color_ramp.elements[-1].position = 1.0
         ramp.color_ramp.elements[-1].color = (0.0, 0.0, 0.0, 1.0)
         mnt.links.new(sep.outputs["Y"], ramp.inputs["Fac"])
 
-        # Organic drifting wispy fog clouds (never a flat uniform horizontal bar!)
+        # Billowing soft cloud-bank noise (stretched gently horizontally like real valley mist!)
+        mp_wisp = mnt.nodes.new("ShaderNodeMapping")
+        mp_wisp.inputs["Scale"].default_value = (0.65, 1.0, 1.45)
+        mnt.links.new(tc.outputs["Object"], mp_wisp.inputs["Vector"])
+
         wisp_n = mnt.nodes.new("ShaderNodeTexNoise")
         wisp_n.inputs["Scale"].default_value = n_scale
-        wisp_n.inputs["Detail"].default_value = 5.0
-        wisp_n.inputs["Roughness"].default_value = 0.60
-        mnt.links.new(tc.outputs["Object"], wisp_n.inputs["Vector"])
+        wisp_n.inputs["Detail"].default_value = 6.0
+        wisp_n.inputs["Roughness"].default_value = 0.58
+        mnt.links.new(mp_wisp.outputs["Vector"], wisp_n.inputs["Vector"])
 
         wisp_ramp = mnt.nodes.new("ShaderNodeValToRGB")
-        wisp_ramp.color_ramp.elements[0].position = 0.30
-        wisp_ramp.color_ramp.elements[0].color = (0.18, 0.18, 0.18, 1.0)
-        wisp_ramp.color_ramp.elements[1].position = 0.74
+        wisp_ramp.color_ramp.elements[0].position = 0.34
+        wisp_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        wisp_ramp.color_ramp.elements[1].position = 0.72
         wisp_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
         mnt.links.new(wisp_n.outputs["Fac"], wisp_ramp.inputs["Fac"])
 
@@ -1999,7 +2363,7 @@ def build_collision_boxes(static_col: Any) -> List[Any]:
         ("COLLIDER_BunkerFrontL-colonly", -2.60, -1.05, 0.0, 0.40, 0.0, 2.45),
         ("COLLIDER_BunkerFrontR-colonly", 1.05, 2.60, 0.0, 0.40, 0.0, 2.45),
         ("COLLIDER_BunkerFloor-colonly", -2.75, 2.75, -3.65, 0.65, -0.15, 0.0),
-        ("COLLIDER_SandbagCover-colonly", 0.45, 2.15, 4.45, 5.18, 0.70, 1.95),
+        ("COLLIDER_SandbagCover-colonly", 0.35, 2.35, 4.45, 5.28, 0.70, 1.95),
     ]
     out: List[Any] = []
     for name, x0, x1, y0, y1, z0, z1 in specs:
@@ -2016,12 +2380,11 @@ def build_collision_boxes(static_col: Any) -> List[Any]:
 # ---------------------------------------------------------------------------
 def configure_world_and_lighting(hdri_path: Optional[Path], static_col: Any) -> Dict[str, Any]:
     """
-    Configure atmospheric concrete bunker interior contrasting against cold 5800K
-    overcast monsoon dawn exterior (fouriesburg_mountain_cloudy_4k.exr with smooth
-    horizon mist mask -> ZERO white-clip & ZERO pitch-black interior wall crush!):
-      - Area_DoorwayDawnBounce = 185 W broad cool dawn skylight pouring into bunker
-      - Area_BunkerInteriorSoftBounce (L + R = 55 W total) illuminating both concrete side walls
-      - Area_1P_WeaponKey = 14 W grazing skylight sculpting 1P Mosin shellac wood, blued steel & hands
+    Restore authentic moody EV -2.0 Interior vs EV +5.0 Exterior Bodycam Exposure:
+      - scene.view_settings.exposure = -0.12 (both GPU & Cloud CPU)
+      - Area_DoorwayDawnBounce = 90.0 W cool overcast sky pouring onto puddle, rubble & 1P Mosin
+      - Area_BunkerInteriorSoftBounce = 18.0 W total (10 W L + 8 W R -> moody damp concrete luma ~0.15-0.22!)
+      - Area_1P_WeaponKey = 8.0 W soft grazing skylight sculpting Mosin wood/steel & hands (never blows out sleeve!)
     """
     scene = bpy.context.scene
     world = bpy.data.worlds.new("HillA1_DawnWorld")
@@ -2032,7 +2395,7 @@ def configure_world_and_lighting(hdri_path: Optional[Path], static_col: Any) -> 
 
     out_w = nt.nodes.new("ShaderNodeOutputWorld")
     bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Strength"].default_value = 2.15  # Balanced with exposure=+0.20 so sky stays bright overcast (white_clip <= 2%!)
+    bg.inputs["Strength"].default_value = 2.45  # Balanced with exposure=-0.12 for crisp bright overcast dawn sky!
     nt.links.new(bg.outputs["Background"], out_w.inputs["Surface"])
 
     if hdri_path and hdri_path.is_file():
@@ -2044,57 +2407,55 @@ def configure_world_and_lighting(hdri_path: Optional[Path], static_col: Any) -> 
         nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
         nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
 
-        # Smooth lower-horizon overcast mountain mist mask (Z < 0.16 blends into pale blue-grey fog)
+        # Smooth lower-horizon overcast mountain mist mask (Z < 0.18 blends into pale blue-grey fog)
         sep_z = nt.nodes.new("ShaderNodeSeparateXYZ")
         nt.links.new(tc.outputs["Generated"], sep_z.inputs["Vector"])
         mr = nt.nodes.new("ShaderNodeMapRange")
         mr.clamp = True
         mr.inputs["From Min"].default_value = -0.02
-        mr.inputs["From Max"].default_value = 0.16
+        mr.inputs["From Max"].default_value = 0.18
         mr.inputs["To Min"].default_value = 0.0
         mr.inputs["To Max"].default_value = 1.0
         nt.links.new(sep_z.outputs["Z"], mr.inputs["Value"])
 
         mix_sky = nt.nodes.new("ShaderNodeMix")
         mix_sky.data_type = "RGBA"
-        mix_sky.inputs["A"].default_value = (0.58, 0.65, 0.69, 1.0)  # Cool pale overcast dawn mist
+        mix_sky.inputs["A"].default_value = (0.64, 0.71, 0.75, 1.0)  # Cool pale overcast dawn mist
         nt.links.new(mr.outputs["Result"], mix_sky.inputs["Factor"])
         nt.links.new(env.outputs["Color"], mix_sky.inputs["B"])
         nt.links.new(mix_sky.outputs["Result"], bg.inputs["Color"])
     else:
-        bg.inputs["Color"].default_value = (0.56, 0.63, 0.69, 1.0)
+        bg.inputs["Color"].default_value = (0.62, 0.69, 0.74, 1.0)
 
     # Soft overcast dawn directional sun-diffuser (broad 16-deg cloudy angle for soft realistic shadows)
     sun_d = bpy.data.lights.new("Sun_OvercastDawn_5800K", type="SUN")
-    sun_d.energy = 1.45
+    sun_d.energy = 1.75
     sun_d.angle = math.radians(16.0)
     sun_d.color = (0.86, 0.91, 1.0)
     sun_o = bpy.data.objects.new("Sun_OvercastDawn_5800K", sun_d)
     static_col.objects.link(sun_o)
     sun_o.rotation_euler = Euler((math.radians(52.0), math.radians(-18.0), math.radians(155.0)), "XYZ")
 
-    # Broad cool overcast dawn doorway sky-bounce portal (185 W pouring deep onto walls, floor puddles,
-    # ceiling timber beams, rubble heaps & 1P Mosin/hands!)
+    # Cool overcast dawn doorway sky-bounce portal (90 W pouring onto puddle, doorway rubble & 1P Mosin!)
     portal_d = bpy.data.lights.new("Area_DoorwayDawnBounce", type="AREA")
     portal_d.shape = "RECTANGLE"
     portal_d.size = 2.05
     portal_d.size_y = 2.00
-    portal_d.energy = 185.0
-    portal_d.color = (0.80, 0.88, 0.98)
+    portal_d.energy = 90.0
+    portal_d.color = (0.78, 0.87, 0.98)
     portal_o = bpy.data.objects.new("Area_DoorwayDawnBounce", portal_d)
     static_col.objects.link(portal_o)
     portal_o.location = (0.0, 0.55, 1.18)
     portal_o.rotation_euler = Euler((math.radians(96.0), 0.0, math.radians(180.0)), "XYZ")
     portal_o.visible_camera = False
 
-    # Dual soft diffuse interior bounce fill (55 W total: 30 W left-rear + 25 W right-rear) so BOTH
-    # concrete side walls show crisp vertical formwork grooves, seepage streaks & zero black crush!
+    # Subtle indirect interior bounce ONLY (18 W total: 10 W left + 8 W right -> moody damp concrete luma ~0.15-0.22!)
     fill_l_d = bpy.data.lights.new("Area_BunkerInteriorSoftBounce", type="AREA")
     fill_l_d.shape = "RECTANGLE"
     fill_l_d.size = 2.20
     fill_l_d.size_y = 1.70
-    fill_l_d.energy = 30.0
-    fill_l_d.color = (0.82, 0.85, 0.88)
+    fill_l_d.energy = 10.0
+    fill_l_d.color = (0.80, 0.84, 0.88)
     fill_l_o = bpy.data.objects.new("Area_BunkerInteriorSoftBounce", fill_l_d)
     static_col.objects.link(fill_l_o)
     fill_l_o.location = (-0.85, -2.35, 1.45)
@@ -2105,38 +2466,37 @@ def configure_world_and_lighting(hdri_path: Optional[Path], static_col: Any) -> 
     fill_r_d.shape = "RECTANGLE"
     fill_r_d.size = 2.20
     fill_r_d.size_y = 1.70
-    fill_r_d.energy = 25.0
-    fill_r_d.color = (0.84, 0.84, 0.82)
+    fill_r_d.energy = 8.0
+    fill_r_d.color = (0.82, 0.83, 0.82)
     fill_r_o = bpy.data.objects.new("Area_BunkerInteriorSoftBounce_R", fill_r_d)
     static_col.objects.link(fill_r_o)
     fill_r_o.location = (0.85, -2.35, 1.45)
     fill_r_o.rotation_euler = Euler((math.radians(82.0), 0.0, math.radians(35.0)), "XYZ")
     fill_r_o.visible_camera = False
 
-    # Dedicated local 1P Weapon/Hands grazing skylight card (14 W) sculpting warm shellac birch wood,
-    # worn blued steel receiver/bolt highlights, knuckle pores & olive cotton sleeve folds!
+    # Soft grazing 1P Weapon/Hands skylight card (8 W — sculpts oiled birch & charcoal blued steel without over-lighting sleeve!)
     wpn_key_d = bpy.data.lights.new("Area_1P_WeaponKey", type="AREA")
     wpn_key_d.shape = "RECTANGLE"
     wpn_key_d.size = 0.65
     wpn_key_d.size_y = 0.45
-    wpn_key_d.energy = 14.0
-    wpn_key_d.color = (0.88, 0.93, 1.0)
+    wpn_key_d.energy = 8.0
+    wpn_key_d.color = (0.86, 0.92, 1.0)
     wpn_key_o = bpy.data.objects.new("Area_1P_WeaponKey", wpn_key_d)
     static_col.objects.link(wpn_key_o)
     wpn_key_o.location = (-0.22, -0.78, 1.82)
-    aim_wpn = (Vector((0.15, -1.68, 1.20)) - wpn_key_o.location).normalized()
+    aim_wpn = (Vector((0.14, -1.78, 1.20)) - wpn_key_o.location).normalized()
     wpn_key_o.rotation_euler = aim_wpn.to_track_quat("-Z", "Y").to_euler("XYZ")
     wpn_key_o.visible_camera = False
 
     return {
         "hdri": str(hdri_path) if hdri_path else "procedural_overcast",
         "horizon_mist_mask": True,
-        "world_bg_strength": 2.15,
-        "sun_energy": 1.45,
-        "portal_energy": 185.0,
-        "interior_soft_bounce_energy": 55.0,
-        "weapon_key_energy": 14.0,
-        "exposure": 0.20,
+        "world_bg_strength": 2.45,
+        "sun_energy": 1.75,
+        "portal_energy": 90.0,
+        "interior_soft_bounce_energy": 18.0,
+        "weapon_key_energy": 8.0,
+        "exposure": -0.12,
     }
 
 
@@ -2252,19 +2612,19 @@ def place_lantern_warm_wick_light(lantern_root: Any, lantern_objs: List[Any], st
     # Soft visible warm amber kerosene flame inside glass chimney (never clips white!)
     _build_kerosene_flame_mesh("Hero_LanternKeroseneFlame_2000K", (cx, cy, wick_z), static_col)
 
-    # Primary 45 W 2000K kerosene wick point light
+    # Primary 48 W 2000K kerosene wick point light
     pt_d = bpy.data.lights.new("Light_HurricaneLantern_2000K", type="POINT")
-    pt_d.energy = 45.0
+    pt_d.energy = 48.0
     pt_d.shadow_soft_size = 0.045
     pt_d.color = (1.0, 0.50, 0.16)
     pt_o = bpy.data.objects.new("Light_HurricaneLantern_2000K", pt_d)
     static_col.objects.link(pt_o)
     pt_o.location = (cx, cy, wick_z)
 
-    # Secondary soft 8 W warm crate-bounce fill just in front/above lantern so crate wood grain,
-    # green EE-8 field phone, stick grenade & left concrete wall glow richly like concept_01 Crop 5!
+    # Secondary soft 9 W warm crate-bounce fill just in front/above lantern so crate wood grain,
+    # olive EE-8 field phone, stick grenade & left concrete wall glow richly like concept_01 Crop 5!
     bnc_d = bpy.data.lights.new("Light_LanternCrateBounce_2200K", type="POINT")
-    bnc_d.energy = 8.0
+    bnc_d.energy = 9.0
     bnc_d.shadow_soft_size = 0.18
     bnc_d.color = (1.0, 0.54, 0.20)
     bnc_o = bpy.data.objects.new("Light_LanternCrateBounce_2200K", bnc_d)
@@ -2341,14 +2701,365 @@ def ensure_prop_not_pitch_black(
                 bsdf.inputs["Base Color"].default_value = (*tint_rgb, 1.0)
 
 
-def calibrate_mosin_m44_materials(mosin_objs: List[Any]) -> None:
+def tint_ee8_olive_with_brass(ee_objs: Sequence[Any]) -> None:
     """
-    Calibrate Mosin-Nagant M44 materials (wood stock + blued steel receiver/bolt/barrel/sights)
-    so the 1P & 3P Mosin NEVER renders as a pitch-black silhouette:
-      - Wood stock/handguard: rich warm weathered Russian shellac birch Linear ~(0.13, 0.058, 0.024),
-        Roughness 0.44..0.58, Metallic 0.0, subtle wood normal bump
-      - Receiver/bolt/barrel/sights: worn wartime blued steel Linear ~(0.12, 0.13, 0.145),
-        Metallic 0.88, Roughness 0.34 catching crisp cool dawn sky highlights!
+    Tint EE-8 field phone housing to weathered 1954 military olive-green Linear (0.11, 0.15, 0.08)
+    while giving metallic dial/crank/terminals subtle warm worn brass sheen so it NEVER renders solid black!
+    """
+    import numpy as np  # type: ignore
+
+    seen_imgs = set()
+    for obj in ee_objs:
+        if obj.type != "MESH":
+            continue
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or not mat.use_nodes:
+                continue
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                continue
+            mlow = mat.name.lower()
+            is_brass = any(k in mlow for k in ("brass", "gold", "copper", "dial", "crank", "contact", "metal", "bell"))
+            if "Coat Weight" in bsdf.inputs and not bsdf.inputs["Coat Weight"].is_linked:
+                bsdf.inputs["Coat Weight"].default_value = 0.0
+            if not bsdf.inputs["Roughness"].is_linked:
+                bsdf.inputs["Roughness"].default_value = 0.38 if is_brass else 0.56
+            if is_brass and not bsdf.inputs["Metallic"].is_linked:
+                bsdf.inputs["Metallic"].default_value = 0.82
+
+            bc_img = _find_bsdf_linked_image(bsdf.inputs.get("Base Color"))
+            met_img = _find_bsdf_linked_image(bsdf.inputs.get("Metallic"))
+            if bc_img is not None and bc_img not in seen_imgs and bc_img.size[0] > 0:
+                seen_imgs.add(bc_img)
+                try:
+                    w, h = bc_img.size[0], bc_img.size[1]
+                    pix = np.empty(w * h * 4, dtype=np.float32)
+                    bc_img.pixels.foreach_get(pix)
+                    arr = pix.reshape((h, w, 4))
+                    lin = np.power(np.clip(arr[:, :, :3], 0.0, 1.0), 2.2)
+                    luma = 0.2126 * lin[:, :, 0] + 0.7152 * lin[:, :, 1] + 0.0722 * lin[:, :, 2]
+                    valid = luma[luma > 0.005]
+                    p50 = float(np.percentile(valid, 50)) if valid.size >= 64 else max(0.02, float(np.mean(luma)))
+                    span = max(0.05, (float(np.percentile(valid, 92)) - p50) if valid.size >= 64 else 0.12)
+                    detail_mod = np.clip(1.0 + 0.35 * ((luma - p50) / span), 0.62, 1.55)
+
+                    olive_lin = np.stack([
+                        np.clip(0.11 * detail_mod, 0.055, 0.22),
+                        np.clip(0.15 * detail_mod, 0.075, 0.28),
+                        np.clip(0.08 * detail_mod, 0.038, 0.16),
+                    ], axis=2)
+                    brass_lin = np.stack([
+                        np.clip(0.46 * detail_mod, 0.20, 0.72),
+                        np.clip(0.35 * detail_mod, 0.15, 0.56),
+                        np.clip(0.14 * detail_mod, 0.06, 0.26),
+                    ], axis=2)
+
+                    brass_mask = np.zeros((h, w), dtype=np.float32)
+                    if is_brass:
+                        brass_mask[:, :] = 1.0
+                    elif met_img is not None and met_img.size[0] == w and met_img.size[1] == h:
+                        try:
+                            mpix = np.empty(w * h * 4, dtype=np.float32)
+                            met_img.pixels.foreach_get(mpix)
+                            marr = mpix.reshape((h, w, 4))
+                            m_ch = marr[:, :, 2] if float(np.mean(marr[:, :, 2])) > 0.03 else marr[:, :, 0]
+                            brass_mask = np.clip((m_ch - 0.35) * 2.5, 0.0, 1.0)
+                        except Exception:
+                            pass
+                    else:
+                        brass_mask = ((luma > max(0.28, p50 * 2.4))).astype(np.float32)
+
+                    bm3 = brass_mask[:, :, None]
+                    out_lin = olive_lin * (1.0 - bm3) + brass_lin * bm3
+                    arr[:, :, :3] = np.power(np.clip(out_lin, 0.0, 1.0), 1.0 / 2.2)
+                    bc_img.pixels.foreach_set(arr.ravel())
+                    try:
+                        bc_img.pack()
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+            elif not bsdf.inputs["Base Color"].is_linked:
+                bsdf.inputs["Base Color"].default_value = (0.46, 0.35, 0.14, 1.0) if is_brass else (0.11, 0.15, 0.08, 1.0)
+
+
+def tint_rubble_to_damp_concrete(
+    rubble_objs: Sequence[Any],
+    *,
+    target_rgb: Tuple[float, float, float] = (0.24, 0.235, 0.21),
+    roughness_floor: float = 0.80,
+) -> None:
+    """Tint concrete rubble & threshold stones to damp cool grey-olive concrete matching concrete_wall_008."""
+    import numpy as np  # type: ignore
+
+    seen_imgs = set()
+    for obj in rubble_objs:
+        if obj.type != "MESH":
+            continue
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or not mat.use_nodes:
+                continue
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                continue
+            if "Coat Weight" in bsdf.inputs and not bsdf.inputs["Coat Weight"].is_linked:
+                bsdf.inputs["Coat Weight"].default_value = 0.0
+            if not bsdf.inputs["Roughness"].is_linked:
+                bsdf.inputs["Roughness"].default_value = max(roughness_floor, float(bsdf.inputs["Roughness"].default_value))
+            bc_img = _find_bsdf_linked_image(bsdf.inputs.get("Base Color"))
+            if bc_img is not None and bc_img not in seen_imgs and bc_img.size[0] > 0:
+                seen_imgs.add(bc_img)
+                try:
+                    w, h = bc_img.size[0], bc_img.size[1]
+                    pix = np.empty(w * h * 4, dtype=np.float32)
+                    bc_img.pixels.foreach_get(pix)
+                    arr = pix.reshape((h, w, 4))
+                    lin = np.power(np.clip(arr[:, :, :3], 0.0, 1.0), 2.2)
+                    luma = 0.2126 * lin[:, :, 0] + 0.7152 * lin[:, :, 1] + 0.0722 * lin[:, :, 2]
+                    mean_l = max(0.04, float(np.mean(luma)))
+                    mod = np.clip(luma / mean_l, 0.38, 1.68)
+                    tgt = np.stack([
+                        np.clip(target_rgb[0] * mod, 0.04, 0.56),
+                        np.clip(target_rgb[1] * mod, 0.04, 0.54),
+                        np.clip(target_rgb[2] * mod, 0.035, 0.48),
+                    ], axis=2)
+                    out_lin = np.clip(lin * 0.25 + tgt * 0.75, 0.035, 0.58)
+                    arr[:, :, :3] = np.power(out_lin, 1.0 / 2.2)
+                    bc_img.pixels.foreach_set(arr.ravel())
+                    try:
+                        bc_img.pack()
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+            elif not bsdf.inputs["Base Color"].is_linked:
+                bsdf.inputs["Base Color"].default_value = (*target_rgb, 1.0)
+
+
+def shade_charred_banyan_stump(stump_objs: Sequence[Any]) -> None:
+    """
+    Shade Hero_BanyanStump_HillA1 as charred soot-black/dark-brown wet bark Linear (0.085, 0.062, 0.048)
+    with splintered golden-brown heartwood crown Linear (0.24, 0.14, 0.068) across its artillery-shattered
+    upper 28% crown (using glTF-compatible Vertex Color 'Color' R channel!). Matches concept_01 Crop 4!
+    """
+    import numpy as np  # type: ignore
+
+    meshes = [o for o in stump_objs if o.type == "MESH" and o.data is not None]
+    if not meshes:
+        return
+    pts_w = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+    min_z = min(p.z for p in pts_w)
+    max_z = max(p.z for p in pts_w)
+    h_span = max(0.25, max_z - min_z)
+
+    seen_imgs = set()
+    seen_mats = set()
+    for obj in meshes:
+        attr = obj.data.color_attributes.get("Color") or obj.data.color_attributes.new(
+            name="Color", type="BYTE_COLOR", domain="CORNER"
+        )
+        mw = obj.matrix_world
+        for poly in obj.data.polygons:
+            for li in poly.loop_indices:
+                wp = mw @ obj.data.vertices[obj.data.loops[li].vertex_index].co
+                zn = (wp.z - min_z) / h_span
+                # Splintered golden heartwood exposed across upper shattered crown (zn > 0.68)
+                crown_splinter = max(0.0, min(1.0, (zn - 0.66) / 0.24))
+                # Damp red-laterite mud clinging around splayed roots (zn < 0.18)
+                root_mud = max(0.0, min(0.75, (0.18 - zn) / 0.18 * 0.75))
+                attr.data[li].color = (crown_splinter, root_mud, 0.0, 1.0)
+
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or not mat.use_nodes or mat in seen_mats:
+                continue
+            seen_mats.add(mat)
+            nt = mat.node_tree
+            bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                continue
+            if "Coat Weight" in bsdf.inputs and not bsdf.inputs["Coat Weight"].is_linked:
+                bsdf.inputs["Coat Weight"].default_value = 0.0
+            if not bsdf.inputs["Roughness"].is_linked:
+                bsdf.inputs["Roughness"].default_value = 0.86
+
+            bc_img = _find_bsdf_linked_image(bsdf.inputs.get("Base Color"))
+            if bc_img is not None and bc_img not in seen_imgs and bc_img.size[0] > 0:
+                seen_imgs.add(bc_img)
+                try:
+                    w, h = bc_img.size[0], bc_img.size[1]
+                    pix = np.empty(w * h * 4, dtype=np.float32)
+                    bc_img.pixels.foreach_get(pix)
+                    arr = pix.reshape((h, w, 4))
+                    lin = np.power(np.clip(arr[:, :, :3], 0.0, 1.0), 2.2)
+                    luma = 0.2126 * lin[:, :, 0] + 0.7152 * lin[:, :, 1] + 0.0722 * lin[:, :, 2]
+                    mean_l = max(0.03, float(np.mean(luma)))
+                    bark_mod = np.clip(luma / mean_l, 0.42, 1.65)
+                    char_lin = np.stack([
+                        np.clip(0.085 * bark_mod, 0.024, 0.18),
+                        np.clip(0.062 * bark_mod, 0.018, 0.13),
+                        np.clip(0.048 * bark_mod, 0.014, 0.10),
+                    ], axis=2)
+                    arr[:, :, :3] = np.power(char_lin, 1.0 / 2.2)
+                    bc_img.pixels.foreach_set(arr.ravel())
+                    try:
+                        bc_img.pack()
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+
+            # Layer splintered golden-brown heartwood crown via Vertex Color Red (clean glTF-safe Mix)
+            if bsdf.inputs["Base Color"].is_linked:
+                orig_bc = bsdf.inputs["Base Color"].links[0].from_socket
+            else:
+                rgb_n = nt.nodes.new("ShaderNodeRGB")
+                rgb_n.outputs["Color"].default_value = (0.085, 0.062, 0.048, 1.0)
+                orig_bc = rgb_n.outputs["Color"]
+
+            vc_n = nt.nodes.new("ShaderNodeAttribute")
+            vc_n.attribute_name = "Color"
+            sep_vc = nt.nodes.new("ShaderNodeSeparateColor")
+            nt.links.new(vc_n.outputs["Color"], sep_vc.inputs["Color"])
+
+            mix_crown = nt.nodes.new("ShaderNodeMix")
+            mix_crown.data_type = "RGBA"
+            mix_crown.inputs["B"].default_value = (0.24, 0.14, 0.068, 1.0)  # Splintered golden-brown heartwood!
+            nt.links.new(sep_vc.outputs["Red"], mix_crown.inputs["Factor"])
+            nt.links.new(orig_bc, mix_crown.inputs["A"])
+
+            mix_root = nt.nodes.new("ShaderNodeMix")
+            mix_root.data_type = "RGBA"
+            mix_root.inputs["B"].default_value = (0.16, 0.068, 0.036, 1.0)  # Red laterite root mud!
+            nt.links.new(sep_vc.outputs["Green"], mix_root.inputs["Factor"])
+            nt.links.new(mix_crown.outputs["Result"], mix_root.inputs["A"])
+            nt.links.new(mix_root.outputs["Result"], bsdf.inputs["Base Color"])
+
+
+def darken_foliage_materials(
+    fol_objs: Sequence[Any],
+    target_rgb: Tuple[float, float, float] = (0.16, 0.22, 0.10),
+) -> None:
+    """Darken Poly Haven fern_02 & grass_medium_01 to battle-worn damp olive (0.16, 0.22, 0.10), NOT bright garden green!"""
+    import numpy as np  # type: ignore
+
+    seen_imgs = set()
+    for obj in fol_objs:
+        if obj.type != "MESH":
+            continue
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or not mat.use_nodes:
+                continue
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                continue
+            if "Coat Weight" in bsdf.inputs and not bsdf.inputs["Coat Weight"].is_linked:
+                bsdf.inputs["Coat Weight"].default_value = 0.0
+            if not bsdf.inputs["Roughness"].is_linked:
+                bsdf.inputs["Roughness"].default_value = 0.78
+            bc_img = _find_bsdf_linked_image(bsdf.inputs.get("Base Color"))
+            if bc_img is not None and bc_img not in seen_imgs and bc_img.size[0] > 0:
+                seen_imgs.add(bc_img)
+                try:
+                    w, h = bc_img.size[0], bc_img.size[1]
+                    pix = np.empty(w * h * 4, dtype=np.float32)
+                    bc_img.pixels.foreach_get(pix)
+                    arr = pix.reshape((h, w, 4))
+                    lin = np.power(np.clip(arr[:, :, :3], 0.0, 1.0), 2.2)
+                    luma = 0.2126 * lin[:, :, 0] + 0.7152 * lin[:, :, 1] + 0.0722 * lin[:, :, 2]
+                    mean_l = max(0.04, float(np.mean(luma[luma > 0.01])) if np.any(luma > 0.01) else 0.15)
+                    mod = np.clip(luma / mean_l, 0.35, 1.55)
+                    olive = np.stack([
+                        np.clip(target_rgb[0] * mod, 0.025, 0.30),
+                        np.clip(target_rgb[1] * mod, 0.035, 0.36),
+                        np.clip(target_rgb[2] * mod, 0.018, 0.20),
+                    ], axis=2)
+                    arr[:, :, :3] = np.power(np.clip(lin * 0.20 + olive * 0.80, 0.0, 1.0), 1.0 / 2.2)
+                    bc_img.pixels.foreach_set(arr.ravel())
+                    try:
+                        bc_img.pack()
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+            elif not bsdf.inputs["Base Color"].is_linked:
+                bsdf.inputs["Base Color"].default_value = (*target_rgb, 1.0)
+
+
+def ground_3p_soldier_materials(s3p_objs: Sequence[Any], darken_mult: float = 0.68) -> None:
+    """
+    Gently deepen 3P PAVN 1954 uniform & pith helmet linear luminance by 0.68x so the kneeling
+    soldier reads as battle-worn damp olive-khaki in overcast daylight (NEVER glowing pale mint-white!).
+    Preserves skin & dark-brown eyes cleanly.
+    """
+    import numpy as np  # type: ignore
+
+    seen_imgs = set()
+    for obj in s3p_objs:
+        if obj.type != "MESH":
+            continue
+        oname_l = obj.name.lower()
+        if any(k in oname_l for k in ("eye", "lash", "brow")):
+            continue
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or not mat.use_nodes:
+                continue
+            mlow = mat.name.lower()
+            if any(k in mlow for k in ("eye", "skin", "face", "hair", "lash", "brow")):
+                continue
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                continue
+            if "Coat Weight" in bsdf.inputs and not bsdf.inputs["Coat Weight"].is_linked:
+                bsdf.inputs["Coat Weight"].default_value = 0.0
+            if not bsdf.inputs["Roughness"].is_linked:
+                bsdf.inputs["Roughness"].default_value = max(0.86, float(bsdf.inputs["Roughness"].default_value))
+            bc_img = _find_bsdf_linked_image(bsdf.inputs.get("Base Color"))
+            if bc_img is not None and bc_img not in seen_imgs and bc_img.size[0] > 0:
+                seen_imgs.add(bc_img)
+                try:
+                    w, h = bc_img.size[0], bc_img.size[1]
+                    pix = np.empty(w * h * 4, dtype=np.float32)
+                    bc_img.pixels.foreach_get(pix)
+                    arr = pix.reshape((h, w, 4))
+                    lin = np.power(np.clip(arr[:, :, :3], 0.0, 1.0), 2.2)
+                    # Deepen olive-khaki cloth & helmet by 0.68x linear + subtle warm earthy khaki balance
+                    lin[:, :, 0] = np.clip(lin[:, :, 0] * (darken_mult * 1.04), 0.018, 0.55)
+                    lin[:, :, 1] = np.clip(lin[:, :, 1] * (darken_mult * 0.98), 0.020, 0.55)
+                    lin[:, :, 2] = np.clip(lin[:, :, 2] * (darken_mult * 0.86), 0.012, 0.42)
+                    arr[:, :, :3] = np.power(lin, 1.0 / 2.2)
+                    bc_img.pixels.foreach_set(arr.ravel())
+                    try:
+                        bc_img.pack()
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+            elif not bsdf.inputs["Base Color"].is_linked:
+                c = list(bsdf.inputs["Base Color"].default_value)
+                bsdf.inputs["Base Color"].default_value = (
+                    c[0] * darken_mult * 1.04,
+                    c[1] * darken_mult * 0.98,
+                    c[2] * darken_mult * 0.86,
+                    1.0,
+                )
+
+
+def calibrate_mosin_m44_materials(
+    mosin_objs: List[Any],
+    pbr_index: Optional[Dict[str, Dict[str, str]]] = None,
+) -> None:
+    """
+    Calibrate Mosin-Nagant M44 materials to battle-scarred 1954 historical photorealism:
+      - Wood stock/handguard: dark oiled Russian birch Linear ~(0.085, 0.036, 0.014) blended with
+        longitudinal wood-grain streaks + dark gun-oil grime near receiver, Roughness 0.44..0.66,
+        Coat=0.0, Metallic=0.0, crisp longitudinal grain & battle-scar micro-bump (NOT flat orange caramel!)
+      - Receiver/bolt/barrel/sights: weathered dark charcoal blued steel Linear ~(0.065, 0.070, 0.078),
+        Metallic=0.86, noise-varied Roughness 0.30..0.52, Coat=0.0 (NOT mirror chrome!)
     """
     import numpy as np  # type: ignore
 
@@ -2384,23 +3095,25 @@ def calibrate_mosin_m44_materials(mosin_objs: List[Any]) -> None:
                     p50 = float(np.percentile(valid, 50)) if valid.size >= 64 else max(0.02, float(np.mean(luma)))
                     p90 = float(np.percentile(valid, 90)) if valid.size >= 64 else max(p50 + 0.05, 0.12)
                     span = max(0.04, p90 - p50)
-                    grain_mod = np.clip(1.0 + 0.38 * ((luma - p50) / span), 0.52, 1.58)
+                    grain_mod = np.clip(1.0 + 0.45 * ((luma - p50) / span), 0.44, 1.65)
 
+                    # Battle-scarred dark oiled Russian birch wood Linear (0.085, 0.036, 0.014)
                     wood_tgt = np.stack([
-                        np.clip(0.130 * grain_mod, 0.045, 0.28),
-                        np.clip(0.058 * grain_mod, 0.018, 0.14),
-                        np.clip(0.024 * grain_mod, 0.008, 0.065),
+                        np.clip(0.085 * grain_mod, 0.024, 0.20),
+                        np.clip(0.036 * grain_mod, 0.010, 0.095),
+                        np.clip(0.014 * grain_mod, 0.004, 0.042),
                     ], axis=2)
+                    # Weathered dark charcoal blued steel Linear (0.065, 0.070, 0.078)
                     steel_tgt = np.stack([
-                        np.clip(0.120 * grain_mod, 0.048, 0.24),
-                        np.clip(0.130 * grain_mod, 0.052, 0.26),
-                        np.clip(0.145 * grain_mod, 0.058, 0.29),
+                        np.clip(0.065 * grain_mod, 0.024, 0.16),
+                        np.clip(0.070 * grain_mod, 0.026, 0.17),
+                        np.clip(0.078 * grain_mod, 0.030, 0.19),
                     ], axis=2)
 
                     if is_wood:
-                        out_lin = np.clip(lin * 0.35 + wood_tgt * 0.65, 0.018, 0.38)
+                        out_lin = np.clip(lin * 0.28 + wood_tgt * 0.72, 0.014, 0.26)
                     elif is_metal:
-                        out_lin = np.clip(lin * 0.35 + steel_tgt * 0.65, 0.032, 0.36)
+                        out_lin = np.clip(lin * 0.25 + steel_tgt * 0.75, 0.022, 0.22)
                     else:
                         is_met_mask = None
                         if met_img is not None and met_img.size[0] == w and met_img.size[1] == h:
@@ -2416,8 +3129,8 @@ def calibrate_mosin_m44_materials(mosin_objs: List[Any]) -> None:
                             warm = (lin[:, :, 0] > (lin[:, :, 2] * 1.22 + 0.004)) & (lin[:, :, 0] > lin[:, :, 1] * 1.06)
                             is_met_mask = (~warm).astype(np.float32)
                         m3 = is_met_mask[:, :, None]
-                        out_lin = np.clip(lin * 0.40 + wood_tgt * 0.60, 0.020, 0.36) * (1.0 - m3) + np.clip(
-                            lin * 0.38 + steel_tgt * 0.62, 0.038, 0.34
+                        out_lin = np.clip(lin * 0.28 + wood_tgt * 0.72, 0.014, 0.25) * (1.0 - m3) + np.clip(
+                            lin * 0.25 + steel_tgt * 0.75, 0.022, 0.22
                         ) * m3
 
                     arr[:, :, :3] = np.power(np.clip(out_lin, 0.0, 1.0), 1.0 / 2.2)
@@ -2429,60 +3142,178 @@ def calibrate_mosin_m44_materials(mosin_objs: List[Any]) -> None:
                 except Exception:
                     pass
 
+            if "Coat Weight" in bsdf.inputs:
+                bsdf.inputs["Coat Weight"].default_value = 0.0
+
+            # Procedural longitudinal Russian birch grain + receiver oil-grime + steel wear roughness!
+            tc = nt.nodes.new("ShaderNodeTexCoord")
+
             if is_wood:
                 if not bsdf.inputs["Base Color"].is_linked:
-                    bsdf.inputs["Base Color"].default_value = (0.13, 0.058, 0.024, 1.0)
+                    rgb_w = nt.nodes.new("ShaderNodeRGB")
+                    rgb_w.outputs["Color"].default_value = (0.085, 0.036, 0.014, 1.0)
+                    base_w_sock = rgb_w.outputs["Color"]
+                else:
+                    base_w_sock = bsdf.inputs["Base Color"].links[0].from_socket
+
                 if bsdf.inputs["Metallic"].is_linked:
                     for lk in list(bsdf.inputs["Metallic"].links):
                         nt.links.remove(lk)
                 bsdf.inputs["Metallic"].default_value = 0.0
-                if not bsdf.inputs["Roughness"].is_linked:
-                    bsdf.inputs["Roughness"].default_value = 0.50
-                if "Coat Weight" in bsdf.inputs:
-                    bsdf.inputs["Coat Weight"].default_value = 0.08
-                if "Coat Roughness" in bsdf.inputs:
-                    bsdf.inputs["Coat Roughness"].default_value = 0.36
-                # Subtle birch wood grain micro-bump if scan lacks normal map
-                if not bsdf.inputs["Normal"].is_linked:
-                    tc = nt.nodes.new("ShaderNodeTexCoord")
-                    mp = nt.nodes.new("ShaderNodeMapping")
-                    mp.inputs["Scale"].default_value = (22.0, 4.5, 22.0)
-                    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
-                    wn = nt.nodes.new("ShaderNodeTexNoise")
-                    wn.inputs["Scale"].default_value = 14.0
-                    wn.inputs["Detail"].default_value = 8.0
-                    wn.inputs["Roughness"].default_value = 0.65
-                    nt.links.new(mp.outputs["Vector"], wn.inputs["Vector"])
-                    bp = nt.nodes.new("ShaderNodeBump")
-                    bp.inputs["Strength"].default_value = 0.16
-                    bp.inputs["Distance"].default_value = 0.002
-                    nt.links.new(wn.outputs["Fac"], bp.inputs["Height"])
-                    nt.links.new(bp.outputs["Normal"], bsdf.inputs["Normal"])
+
+                # Longitudinal birch wood grain stretched along barrel (+Y) + fine scratches
+                mp_grain = nt.nodes.new("ShaderNodeMapping")
+                mp_grain.inputs["Scale"].default_value = (34.0, 2.8, 34.0)
+                nt.links.new(tc.outputs["Object"], mp_grain.inputs["Vector"])
+
+                n_grain = nt.nodes.new("ShaderNodeTexNoise")
+                n_grain.inputs["Scale"].default_value = 12.0
+                n_grain.inputs["Detail"].default_value = 10.0
+                n_grain.inputs["Roughness"].default_value = 0.74
+                n_grain.inputs["Distortion"].default_value = 0.45
+                nt.links.new(mp_grain.outputs["Vector"], n_grain.inputs["Vector"])
+
+                r_grain = nt.nodes.new("ShaderNodeValToRGB")
+                r_grain.color_ramp.elements[0].position = 0.25
+                r_grain.color_ramp.elements[0].color = (0.48, 0.42, 0.36, 1.0)
+                r_grain.color_ramp.elements[1].position = 0.78
+                r_grain.color_ramp.elements[1].color = (1.16, 1.06, 0.96, 1.0)
+                nt.links.new(n_grain.outputs["Fac"], r_grain.inputs["Fac"])
+
+                # Dark gun-oil grime near receiver/wrist (y near 0)
+                n_oil = nt.nodes.new("ShaderNodeTexNoise")
+                n_oil.inputs["Scale"].default_value = 8.5
+                n_oil.inputs["Detail"].default_value = 6.0
+                nt.links.new(tc.outputs["Object"], n_oil.inputs["Vector"])
+
+                mix_wc = nt.nodes.new("ShaderNodeMix")
+                mix_wc.data_type = "RGBA"
+                mix_wc.blend_type = "MULTIPLY"
+                mix_wc.inputs["Factor"].default_value = 0.85
+                nt.links.new(base_w_sock, mix_wc.inputs["A"])
+                nt.links.new(r_grain.outputs["Color"], mix_wc.inputs["B"])
+
+                mix_oil = nt.nodes.new("ShaderNodeMix")
+                mix_oil.data_type = "RGBA"
+                mix_oil.blend_type = "MULTIPLY"
+                mix_oil.inputs["B"].default_value = (0.58, 0.50, 0.44, 1.0)
+                nt.links.new(n_oil.outputs["Fac"], mix_oil.inputs["Factor"])
+                nt.links.new(mix_wc.outputs["Result"], mix_oil.inputs["A"])
+                nt.links.new(mix_oil.outputs["Result"], bsdf.inputs["Base Color"])
+
+                # Wood roughness varied strictly in [0.44..0.66] (oiled satin-matte Russian shellac!)
+                mr_wr = nt.nodes.new("ShaderNodeMapRange")
+                mr_wr.clamp = True
+                mr_wr.inputs["From Min"].default_value = 0.20
+                mr_wr.inputs["From Max"].default_value = 0.82
+                mr_wr.inputs["To Min"].default_value = 0.44
+                mr_wr.inputs["To Max"].default_value = 0.66
+                nt.links.new(n_grain.outputs["Fac"], mr_wr.inputs["Value"])
+                nt.links.new(mr_wr.outputs["Result"], bsdf.inputs["Roughness"])
+
+                # Layer crisp longitudinal birch wood grain & battle-scar micro-bump!
+                bp = nt.nodes.new("ShaderNodeBump")
+                bp.inputs["Strength"].default_value = 0.28
+                bp.inputs["Distance"].default_value = 0.0025
+                nt.links.new(n_grain.outputs["Fac"], bp.inputs["Height"])
+                if bsdf.inputs["Normal"].is_linked:
+                    orig_n = bsdf.inputs["Normal"].links[0].from_socket
+                    nt.links.new(orig_n, bp.inputs["Normal"])
+                nt.links.new(bp.outputs["Normal"], bsdf.inputs["Normal"])
+
             elif is_metal:
                 if not bsdf.inputs["Base Color"].is_linked:
-                    bsdf.inputs["Base Color"].default_value = (0.12, 0.13, 0.145, 1.0)
+                    bsdf.inputs["Base Color"].default_value = (0.065, 0.070, 0.078, 1.0)
                 if not bsdf.inputs["Metallic"].is_linked:
-                    bsdf.inputs["Metallic"].default_value = 0.88
-                if not bsdf.inputs["Roughness"].is_linked:
-                    bsdf.inputs["Roughness"].default_value = 0.34
-                if "Coat Weight" in bsdf.inputs:
-                    bsdf.inputs["Coat Weight"].default_value = 0.05
-                if "Coat Roughness" in bsdf.inputs:
-                    bsdf.inputs["Coat Roughness"].default_value = 0.28
+                    bsdf.inputs["Metallic"].default_value = 0.86
+
+                # Noise-varied worn blued-steel Roughness [0.30..0.52] (NEVER mirror chrome!)
+                n_steel = nt.nodes.new("ShaderNodeTexNoise")
+                n_steel.inputs["Scale"].default_value = 42.0
+                n_steel.inputs["Detail"].default_value = 9.0
+                n_steel.inputs["Roughness"].default_value = 0.68
+                nt.links.new(tc.outputs["Object"], n_steel.inputs["Vector"])
+
+                mr_sr = nt.nodes.new("ShaderNodeMapRange")
+                mr_sr.clamp = True
+                mr_sr.inputs["From Min"].default_value = 0.22
+                mr_sr.inputs["From Max"].default_value = 0.78
+                mr_sr.inputs["To Min"].default_value = 0.30
+                mr_sr.inputs["To Max"].default_value = 0.52
+                nt.links.new(n_steel.outputs["Fac"], mr_sr.inputs["Value"])
+                nt.links.new(mr_sr.outputs["Result"], bsdf.inputs["Roughness"])
+
+                bp_s = nt.nodes.new("ShaderNodeBump")
+                bp_s.inputs["Strength"].default_value = 0.14
+                bp_s.inputs["Distance"].default_value = 0.0012
+                nt.links.new(n_steel.outputs["Fac"], bp_s.inputs["Height"])
+                if bsdf.inputs["Normal"].is_linked:
+                    orig_n = bsdf.inputs["Normal"].links[0].from_socket
+                    nt.links.new(orig_n, bp_s.inputs["Normal"])
+                nt.links.new(bp_s.outputs["Normal"], bsdf.inputs["Normal"])
+
             else:
+                # Combined single-atlas Mosin material: blend longitudinal wood grain + steel wear roughness!
                 if not bsdf.inputs["Base Color"].is_linked:
-                    bsdf.inputs["Base Color"].default_value = (0.13, 0.068, 0.034, 1.0)
-                if not bsdf.inputs["Roughness"].is_linked:
-                    bsdf.inputs["Roughness"].default_value = 0.42
-                if "Coat Weight" in bsdf.inputs:
-                    bsdf.inputs["Coat Weight"].default_value = 0.06
+                    bsdf.inputs["Base Color"].default_value = (0.085, 0.042, 0.020, 1.0)
+                else:
+                    orig_bc = bsdf.inputs["Base Color"].links[0].from_socket
+                    mp_g = nt.nodes.new("ShaderNodeMapping")
+                    mp_g.inputs["Scale"].default_value = (30.0, 2.8, 30.0)
+                    nt.links.new(tc.outputs["Object"], mp_g.inputs["Vector"])
+                    ng = nt.nodes.new("ShaderNodeTexNoise")
+                    ng.inputs["Scale"].default_value = 12.0
+                    ng.inputs["Detail"].default_value = 10.0
+                    ng.inputs["Roughness"].default_value = 0.74
+                    nt.links.new(mp_g.outputs["Vector"], ng.inputs["Vector"])
+                    rg = nt.nodes.new("ShaderNodeValToRGB")
+                    rg.color_ramp.elements[0].position = 0.25
+                    rg.color_ramp.elements[0].color = (0.56, 0.50, 0.46, 1.0)
+                    rg.color_ramp.elements[1].position = 0.78
+                    rg.color_ramp.elements[1].color = (1.14, 1.08, 1.02, 1.0)
+                    nt.links.new(ng.outputs["Fac"], rg.inputs["Fac"])
+                    mix_c = nt.nodes.new("ShaderNodeMix")
+                    mix_c.data_type = "RGBA"
+                    mix_c.blend_type = "MULTIPLY"
+                    mix_c.inputs["Factor"].default_value = 0.72
+                    nt.links.new(orig_bc, mix_c.inputs["A"])
+                    nt.links.new(rg.outputs["Color"], mix_c.inputs["B"])
+                    nt.links.new(mix_c.outputs["Result"], bsdf.inputs["Base Color"])
+
+                    # Noise-varied roughness [0.34..0.58] blended with scan roughness so metal isn't chrome & wood isn't smooth!
+                    mr_cr = nt.nodes.new("ShaderNodeMapRange")
+                    mr_cr.clamp = True
+                    mr_cr.inputs["From Min"].default_value = 0.20
+                    mr_cr.inputs["From Max"].default_value = 0.80
+                    mr_cr.inputs["To Min"].default_value = 0.34
+                    mr_cr.inputs["To Max"].default_value = 0.62
+                    nt.links.new(ng.outputs["Fac"], mr_cr.inputs["Value"])
+                    if bsdf.inputs["Roughness"].is_linked:
+                        orig_r = bsdf.inputs["Roughness"].links[0].from_socket
+                        mix_r = nt.nodes.new("ShaderNodeMix")
+                        mix_r.data_type = "FLOAT"
+                        mix_r.inputs["Factor"].default_value = 0.55
+                        nt.links.new(orig_r, mix_r.inputs["A"])
+                        nt.links.new(mr_cr.outputs["Result"], mix_r.inputs["B"])
+                        nt.links.new(mix_r.outputs["Result"], bsdf.inputs["Roughness"])
+                    else:
+                        nt.links.new(mr_cr.outputs["Result"], bsdf.inputs["Roughness"])
+
+                    bp_c = nt.nodes.new("ShaderNodeBump")
+                    bp_c.inputs["Strength"].default_value = 0.22
+                    bp_c.inputs["Distance"].default_value = 0.002
+                    nt.links.new(ng.outputs["Fac"], bp_c.inputs["Height"])
+                    if bsdf.inputs["Normal"].is_linked:
+                        orig_n = bsdf.inputs["Normal"].links[0].from_socket
+                        nt.links.new(orig_n, bp_c.inputs["Normal"])
+                    nt.links.new(bp_c.outputs["Normal"], bsdf.inputs["Normal"])
 
 
 def retexture_sandbags_with_hessian_cc0(sb_objs: List[Any], pbr_index: Dict[str, Dict[str, str]]) -> None:
     """
-    Replace greenish camouflage sandbag textures with authentic weathered damp beige-tan
-    woven jute burlap (Poly Haven 4K hessian_230 diffuse + normal + ARM, tinted (0.58, 0.50, 0.37),
-    Roughness=0.88, Coat=0.0) + wet red-laterite mud wicking on bottom bags! Matches concept_01 Crop 2!
+    Replace greenish camouflage sandbag textures with authentic weathered damp khaki-beige
+    woven jute burlap (Poly Haven 4K hessian_230 diffuse + normal + ARM, tinted (0.40, 0.34, 0.24),
+    Roughness=0.88, Coat=0.0) + wet red-laterite mud base! Preserves shared `.data` mesh instancing!
     """
     hess_maps = pbr_index.get("hessian_230") or pbr_index.get("Fabric087") or {}
     mat = bpy.data.materials.get("M_Sandbags_HessianBurlap_CC0")
@@ -2499,12 +3330,12 @@ def retexture_sandbags_with_hessian_cc0(sb_objs: List[Any], pbr_index: Dict[str,
         if "Coat Weight" in bsdf.inputs:
             bsdf.inputs["Coat Weight"].default_value = 0.0
         if "Sheen Weight" in bsdf.inputs:
-            bsdf.inputs["Sheen Weight"].default_value = 0.32
+            bsdf.inputs["Sheen Weight"].default_value = 0.28
         nt.links.new(bsdf.outputs["BSDF"], out_n.inputs["Surface"])
 
         tc = nt.nodes.new("ShaderNodeTexCoord")
         mp = nt.nodes.new("ShaderNodeMapping")
-        mp.inputs["Scale"].default_value = (3.8, 3.8, 3.8)
+        mp.inputs["Scale"].default_value = (4.2, 4.2, 4.2)
         nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
 
         diff_img = load_image_safe(hess_maps.get("diffuse"), "sRGB")
@@ -2515,18 +3346,18 @@ def retexture_sandbags_with_hessian_cc0(sb_objs: List[Any], pbr_index: Dict[str,
             base_c = td.outputs["Color"]
         else:
             rgb = nt.nodes.new("ShaderNodeRGB")
-            rgb.outputs["Color"].default_value = (0.58, 0.50, 0.37, 1.0)
+            rgb.outputs["Color"].default_value = (0.40, 0.34, 0.24, 1.0)
             base_c = rgb.outputs["Color"]
 
-        # Damp beige-tan woven jute burlap tint (0.58, 0.50, 0.37)
+        # Weathered damp khaki-beige woven jute burlap tint (0.40, 0.34, 0.24)
         mix_t = nt.nodes.new("ShaderNodeMix")
         mix_t.data_type = "RGBA"
         mix_t.blend_type = "MULTIPLY"
         mix_t.inputs["Factor"].default_value = 1.0
-        mix_t.inputs["B"].default_value = (0.58, 0.50, 0.37, 1.0)
+        mix_t.inputs["B"].default_value = (0.40, 0.34, 0.24, 1.0)
         nt.links.new(base_c, mix_t.inputs["A"])
 
-        # Bottom-bag Dien Bien Phu wet red-laterite mud wicking driven by Vertex Color Red
+        # Wet red-laterite mud base & seam grime driven by Vertex Color Red
         vcol = nt.nodes.new("ShaderNodeAttribute")
         vcol.attribute_name = "Color"
         sep_vc = nt.nodes.new("ShaderNodeSeparateColor")
@@ -2534,12 +3365,12 @@ def retexture_sandbags_with_hessian_cc0(sb_objs: List[Any], pbr_index: Dict[str,
 
         mix_mud = nt.nodes.new("ShaderNodeMix")
         mix_mud.data_type = "RGBA"
-        mix_mud.inputs["B"].default_value = (0.14, 0.068, 0.036, 1.0)
+        mix_mud.inputs["B"].default_value = (0.14, 0.062, 0.032, 1.0)
         nt.links.new(sep_vc.outputs["Red"], mix_mud.inputs["Factor"])
         nt.links.new(mix_t.outputs["Result"], mix_mud.inputs["A"])
         nt.links.new(mix_mud.outputs["Result"], bsdf.inputs["Base Color"])
 
-        # Roughness from ARM clamped high [0.76, 0.94] (matte woven jute burlap, zero glossy plastic!)
+        # Roughness from ARM clamped high [0.80, 0.95] (matte woven jute burlap, zero plastic!)
         arm_img = load_image_safe(hess_maps.get("arm"), "Non-Color")
         if arm_img:
             ta = nt.nodes.new("ShaderNodeTexImage")
@@ -2551,8 +3382,8 @@ def retexture_sandbags_with_hessian_cc0(sb_objs: List[Any], pbr_index: Dict[str,
             mr.clamp = True
             mr.inputs["From Min"].default_value = 0.0
             mr.inputs["From Max"].default_value = 1.0
-            mr.inputs["To Min"].default_value = 0.78
-            mr.inputs["To Max"].default_value = 0.94
+            mr.inputs["To Min"].default_value = 0.80
+            mr.inputs["To Max"].default_value = 0.95
             nt.links.new(sp.outputs["Green"], mr.inputs["Value"])
             nt.links.new(mr.outputs["Result"], bsdf.inputs["Roughness"])
 
@@ -2562,25 +3393,31 @@ def retexture_sandbags_with_hessian_cc0(sb_objs: List[Any], pbr_index: Dict[str,
             tn.image = nor_img
             nt.links.new(mp.outputs["Vector"], tn.inputs["Vector"])
             nm = nt.nodes.new("ShaderNodeNormalMap")
-            nm.inputs["Strength"].default_value = 1.45
+            nm.inputs["Strength"].default_value = 1.65
             nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
             nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
 
-    meshes = [o for o in sb_objs if o.type == "MESH"]
+    meshes = [o for o in sb_objs if o.type == "MESH" and o.data is not None]
     if not meshes:
         return
-    min_z = min((o.matrix_world @ Vector(c)).z for o in meshes for c in o.bound_box)
+    seen_data = set()
     for obj in meshes:
+        if obj.data in seen_data:
+            continue
+        seen_data.add(obj.data)
         obj.data.materials.clear()
         obj.data.materials.append(mat)
         attr = obj.data.color_attributes.get("Color") or obj.data.color_attributes.new(
             name="Color", type="BYTE_COLOR", domain="CORNER"
         )
-        mw = obj.matrix_world
+        local_zs = [v.co.z for v in obj.data.vertices]
+        z_lo = min(local_zs) if local_zs else 0.0
+        z_span = max(0.05, (max(local_zs) - z_lo) if local_zs else 0.35)
         for poly in obj.data.polygons:
             for li in poly.loop_indices:
-                wp = mw @ obj.data.vertices[obj.data.loops[li].vertex_index].co
-                mud_wick = max(0.0, min(0.72, (0.34 - (wp.z - min_z)) / 0.34 * 0.72))
+                vz = obj.data.vertices[obj.data.loops[li].vertex_index].co.z
+                zn = (vz - z_lo) / z_span
+                mud_wick = max(0.0, min(0.68, (0.42 - zn) / 0.42 * 0.68))
                 attr.data[li].color = (mud_wick, 0.0, 0.0, 0.0)
 
 
@@ -2592,93 +3429,116 @@ def place_compact_sandbag_breastwork(
     *,
     location: Tuple[float, float, float],
     rotation_z_deg: float,
-    target_height_m: float = 0.98,
-    max_width_m: float = 1.48,
+    target_height_m: float = 1.04,
+    max_width_m: float = 1.45,
     ground_to_z: float = 0.0,
-) -> List[Any]:
+    template_pair: Optional[Tuple[Any, List[Any]]] = None,
+) -> Tuple[Any, List[Any], List[Any]]:
     """
-    Place sandbags_museum STRICTLY compacted to <= max_width_m (e.g. 1.48 m) on the right flank
-    so it NEVER stretches across the left doorway or hides the Banyan stump / 3P soldier!
-    If width-clamping yields a single low row (< 78% target height), stacks a second organically
-    offset burlap tier cleanly to reach ~0.95-1.05 m cover height, re-textured with 4K hessian_230!
+    Place waist-high 1.00-1.08 m weathered 4K hessian_230 burlap sandbag breastwork using
+    mesh instancing (instance_gltf_hero_copy) and center_xy=True!
+    Loops clean overlapping courses (up to 4 courses, plump 1.22x vertical bag profile) UNTIL
+    actual breastwork top height reaches target_height_m (1.00-1.08 m — NEVER tiny 35 cm pancakes!).
+    Returns (template_root, template_objs, all_placed_objs).
     """
-    root, imported = import_gltf_hero(
-        filepath,
-        name_prefix,
-        target_col,
-        location=(0.0, 0.0, 0.0),
-        rotation_deg=(0.0, 0.0, 0.0),
-    )
-    meshes = [o for o in imported if o.type == "MESH"]
-    if not meshes:
-        return imported
-
-    pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
-    xs = [p.x for p in pts]
-    ys = [p.y for p in pts]
-    zs = [p.z for p in pts]
-    cur_wx = max(xs) - min(xs)
-    cur_wy = max(ys) - min(ys)
-    cur_h = max(max(zs) - min(zs), 1e-4)
-    cur_w = max(cur_wx, cur_wy, 1e-4)
-
-    extra_yaw = 90.0 if cur_wy > cur_wx * 1.15 else 0.0
-    # Strict width-AND-height uniform scale clamp: NEVER exceeds max_width_m!
-    sf = min(target_height_m / cur_h, max_width_m / cur_w)
-    root.scale = (sf, sf, sf)
-    root.rotation_euler = Euler((0.0, 0.0, math.radians(rotation_z_deg + extra_yaw)), "XYZ")
-    root.location = Vector(location)
-    bpy.context.view_layer.update()
-
-    # Center horizontally on requested location & seat firmly on ground_to_z
-    pts2 = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
-    cx = 0.5 * (min(p.x for p in pts2) + max(p.x for p in pts2))
-    cy = 0.5 * (min(p.y for p in pts2) + max(p.y for p in pts2))
-    min_z = min(p.z for p in pts2)
-    root.location += Vector((location[0] - cx, location[1] - cy, ground_to_z - min_z))
-    bpy.context.view_layer.update()
-
-    all_placed = list(imported)
-    actual_h = cur_h * sf
-    # Stack a clean slightly-offset upper tier if single width-clamped scan row is low (< 78% target_height)
-    if actual_h < target_height_m * 0.78:
-        tier2_z = ground_to_z + actual_h * 0.76
-        root2, imp2 = import_gltf_hero(
+    if template_pair is None:
+        t_root, t_objs = import_gltf_hero(
             filepath,
-            f"{name_prefix}_Tier2",
+            name_prefix,
             target_col,
             location=(0.0, 0.0, 0.0),
             rotation_deg=(0.0, 0.0, 0.0),
+            center_xy=False,
+            max_template_tris=9500,
         )
-        m2 = [o for o in imp2 if o.type == "MESH"]
-        sf2 = sf * 0.94
-        root2.scale = (sf2, sf2, sf2)
-        root2.rotation_euler = Euler((0.0, 0.0, math.radians(rotation_z_deg + extra_yaw + 5.0)), "XYZ")
-        root2.location = Vector((location[0] + 0.03, location[1] + 0.04, tier2_z))
-        bpy.context.view_layer.update()
-        if m2:
-            p2 = [o.matrix_world @ Vector(c) for o in m2 for c in o.bound_box]
-            c2x = 0.5 * (min(p.x for p in p2) + max(p.x for p in p2))
-            c2y = 0.5 * (min(p.y for p in p2) + max(p.y for p in p2))
-            mz2 = min(p.z for p in p2)
-            root2.location += Vector((location[0] + 0.03 - c2x, location[1] + 0.04 - c2y, tier2_z - mz2))
-            bpy.context.view_layer.update()
-        all_placed.extend(imp2)
+        root, imported = t_root, t_objs
+    else:
+        t_root, t_objs = template_pair
+        root, imported = instance_gltf_hero_copy(
+            t_root,
+            t_objs,
+            name_prefix,
+            target_col,
+            location=(0.0, 0.0, 0.0),
+            rotation_deg=(0.0, 0.0, 0.0),
+            center_xy=False,
+        )
+
+    meshes = [o for o in imported if o.type == "MESH"]
+    if not meshes:
+        return t_root, t_objs, imported
+
+    # Measure pristine unscaled single-row dimensions
+    root.scale = (1.0, 1.0, 1.0)
+    root.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
+    root.location = Vector((0.0, 0.0, 0.0))
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+    cur_wx = max(p.x for p in pts) - min(p.x for p in pts)
+    cur_wy = max(p.y for p in pts) - min(p.y for p in pts)
+    cur_h = max(max(p.z for p in pts) - min(p.z for p in pts), 1e-4)
+    cur_w = max(cur_wx, cur_wy, 1e-4)
+
+    extra_yaw = 90.0 if cur_wy > cur_wx * 1.15 else 0.0
+    sf_xy = min(target_height_m / cur_h, max_width_m / cur_w)
+    # Plump filled burlap bag vertical proportion (1.22x Z) so courses stack cleanly into real 1.00-1.08 m cover!
+    sf_z = min(target_height_m / cur_h, sf_xy * 1.22)
+
+    _place_hero_root(
+        root,
+        meshes,
+        location=location,
+        rotation_deg=(0.0, 0.0, rotation_z_deg + extra_yaw),
+        scale=(sf_xy, sf_xy, sf_z),
+        ground_to_z=ground_to_z,
+        center_xy=True,
+    )
+
+    all_placed = list(imported)
+    pts_base = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+    row_h = max(0.14, max(p.z for p in pts_base) - min(p.z for p in pts_base))
+    cur_top_z = max(p.z for p in pts_base)
+
+    # Stack overlapping instanced burlap courses until reaching actual waist-high target_height_m (1.00-1.08 m)!
+    tier_idx = 2
+    while (cur_top_z - ground_to_z) < (target_height_m - 0.06) and tier_idx <= 4:
+        taper = 0.96 ** (tier_idx - 1)
+        next_z = cur_top_z - row_h * 0.24
+        yaw_jitter = (4.0 if tier_idx % 2 == 0 else -3.5)
+        ox = 0.025 * (1.0 if tier_idx % 2 == 0 else -1.0)
+        oy = 0.030 * (tier_idx - 1)
+        r_t, imp_t = instance_gltf_hero_copy(
+            t_root,
+            t_objs,
+            f"{name_prefix}_Tier{tier_idx}",
+            target_col,
+            location=(location[0] + ox, location[1] + oy, next_z),
+            rotation_deg=(0.0, 0.0, rotation_z_deg + extra_yaw + yaw_jitter),
+            scale=(sf_xy * taper, sf_xy * taper, sf_z * (0.98 ** (tier_idx - 1))),
+            ground_to_z=next_z,
+            center_xy=True,
+        )
+        mt = [o for o in imp_t if o.type == "MESH"]
+        if mt:
+            pt = [o.matrix_world @ Vector(c) for o in mt for c in o.bound_box]
+            cur_top_z = max(cur_top_z, max(p.z for p in pt))
+        all_placed.extend(imp_t)
+        tier_idx += 1
 
     retexture_sandbags_with_hessian_cc0(all_placed, pbr_index)
-    return all_placed
+    return t_root, t_objs, all_placed
 
 
 def enforce_pavn_sleeve_and_hand_materials(hands_objs: List[Any]) -> None:
     """
-    Verify 1P olive-khaki sleeve maintains Linear Albedo 0.14-0.18, Cloth Sheen/Fuzz, Coat=0
-    (checking BOTH linked baked cloth textures and unlinked colors!) so 1P foreground sleeves
-    NEVER crush to solid black!
+    Calibrate 1P rolled olive-drab cotton sleeve to rich weathered dark olive-drab
+    Linear ~(0.075, 0.082, 0.052), Roughness=0.90, Coat=0.0 matching concept_01 Crop 1
+    (kills glowing mint-white sleeve while preserving woven cotton fold shading & zero black crush!).
     """
     import numpy as np  # type: ignore
 
     lin_rgb = DIORAMA_METRICS["pavn_sleeve_linear_albedo"]
-    target_luma = 0.2126 * lin_rgb[0] + 0.7152 * lin_rgb[1] + 0.0722 * lin_rgb[2]
+    seen_imgs = set()
     for obj in hands_objs:
         if obj.type != "MESH":
             continue
@@ -2690,221 +3550,48 @@ def enforce_pavn_sleeve_and_hand_materials(hands_objs: List[Any]) -> None:
             bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
             if bsdf is None:
                 continue
+            if "Coat Weight" in bsdf.inputs and not bsdf.inputs["Coat Weight"].is_linked:
+                bsdf.inputs["Coat Weight"].default_value = 0.0
             if any(k in mlow for k in ("sleeve", "cloth", "fabric", "tunic", "uniform", "khaki")):
                 bc_in = bsdf.inputs["Base Color"]
                 if not bc_in.is_linked:
                     bc_in.default_value = (*lin_rgb, 1.0)
                 else:
-                    src_n = bc_in.links[0].from_node
-                    if src_n.type == "TEX_IMAGE" and src_n.image and src_n.image.size[0] > 0:
-                        im = src_n.image
+                    im = _find_bsdf_linked_image(bc_in)
+                    if im is not None and im not in seen_imgs and im.size[0] > 0:
+                        seen_imgs.add(im)
                         w, h = im.size[0], im.size[1]
                         pix = np.empty(w * h * 4, dtype=np.float32)
                         im.pixels.foreach_get(pix)
                         arr = pix.reshape((h, w, 4))
-                        rgb = arr[:, :, :3]
-                        lin_est = np.power(np.clip(rgb, 0.0, 1.0), 2.2)
-                        cur_luma = float(
-                            np.mean(0.2126 * lin_est[:, :, 0] + 0.7152 * lin_est[:, :, 1] + 0.0722 * lin_est[:, :, 2])
-                        )
-                        if cur_luma < 0.135:
-                            gain = min(1.55, (target_luma / max(cur_luma, 0.03)) ** (1.0 / 2.2))
-                            arr[:, :, :3] = np.clip(rgb * gain, 0.04, 0.88)
-                            im.pixels.foreach_set(arr.ravel())
-                            try:
-                                im.pack()
-                            except Exception:
-                                pass
-                if not bsdf.inputs["Roughness"].is_linked:
-                    bsdf.inputs["Roughness"].default_value = 0.85
+                        lin_est = np.power(np.clip(arr[:, :, :3], 0.0, 1.0), 2.2)
+                        luma = 0.2126 * lin_est[:, :, 0] + 0.7152 * lin_est[:, :, 1] + 0.0722 * lin_est[:, :, 2]
+                        valid = luma[luma > 0.008]
+                        mean_l = max(0.03, float(np.mean(valid)) if valid.size >= 64 else float(np.mean(luma)))
+                        # Preserve woven cloth fold & crease modulation while locking mean to weathered dark olive-drab!
+                        fold_mod = np.clip(luma / mean_l, 0.42, 1.55)
+                        out_lin = np.stack([
+                            np.clip(lin_rgb[0] * fold_mod, 0.028, 0.16),
+                            np.clip(lin_rgb[1] * fold_mod, 0.030, 0.17),
+                            np.clip(lin_rgb[2] * fold_mod, 0.020, 0.12),
+                        ], axis=2)
+                        arr[:, :, :3] = np.power(out_lin, 1.0 / 2.2)
+                        im.pixels.foreach_set(arr.ravel())
+                        try:
+                            im.pack()
+                        except Exception:
+                            pass
+                if bsdf.inputs["Roughness"].is_linked:
+                    for lk in list(bsdf.inputs["Roughness"].links):
+                        mat.node_tree.links.remove(lk)
+                bsdf.inputs["Roughness"].default_value = 0.90
                 bsdf.inputs["Metallic"].default_value = 0.0
                 if "Sheen Weight" in bsdf.inputs:
-                    bsdf.inputs["Sheen Weight"].default_value = 0.58
+                    bsdf.inputs["Sheen Weight"].default_value = 0.38
                 if "Sheen Roughness" in bsdf.inputs:
-                    bsdf.inputs["Sheen Roughness"].default_value = 0.65
+                    bsdf.inputs["Sheen Roughness"].default_value = 0.74
                 if "Coat Weight" in bsdf.inputs:
                     bsdf.inputs["Coat Weight"].default_value = 0.0
-
-
-def _hand_rest_axes_arm(arm: Any, side: str) -> Tuple[Any, Any, Any]:
-    """Derive bone-roll-invariant (hand_dir, curl_axis, palm_normal) in armature local rest space."""
-    hb = arm.data.bones.get(f"hand_{side}")
-    ib = arm.data.bones.get(f"index_01_{side}")
-    mb = arm.data.bones.get(f"middle_01_{side}")
-    pk = arm.data.bones.get(f"pinky_01_{side}")
-    if hb is None or ib is None or pk is None:
-        sign = -1.0 if side == "l" else 1.0
-        return Vector((sign, 0.0, 0.0)), Vector((0.0, -sign, 0.0)), Vector((0.0, 0.0, -1.0))
-    mid_h = mb.head_local if mb is not None else hb.tail_local
-    h_dir = mid_h - hb.head_local
-    if h_dir.length < 1e-5:
-        h_dir = hb.tail_local - hb.head_local
-    h_dir.normalize()
-    curl_raw = (pk.head_local - ib.head_local) if side == "l" else (ib.head_local - pk.head_local)
-    curl_ax = curl_raw - h_dir * curl_raw.dot(h_dir)
-    curl_ax = curl_ax.normalized() if curl_ax.length >= 1e-5 else Vector((0.0, -1.0 if side == "l" else 1.0, 0.0))
-    palm_n = curl_ax.cross(h_dir).normalized()
-    return h_dir, curl_ax, palm_n
-
-
-def _set_pose_bone_arm_total_rot(arm: Any, bname: str, r_total_arm: Any) -> None:
-    pb = arm.pose.bones.get(bname)
-    bone = arm.data.bones.get(bname)
-    if pb is None or bone is None:
-        return
-    bpy.context.view_layer.update()
-    if pb.parent is not None:
-        p_rest = pb.parent.bone.matrix_local.to_3x3().normalized()
-        r_parent_a = pb.parent.matrix.to_3x3().normalized() @ p_rest.transposed()
-    else:
-        r_parent_a = Matrix.Identity(3)
-    r_rel_a = r_parent_a.transposed() @ r_total_arm
-    m_rest = bone.matrix_local.to_3x3().normalized()
-    pb.rotation_mode = "QUATERNION"
-    pb.rotation_quaternion = (m_rest.transposed() @ r_rel_a @ m_rest).to_quaternion().normalized()
-
-
-def _solve_analytical_1p_arm_ik(
-    arm: Any,
-    side: str,
-    target_wrist_w: Any,
-    pole_elbow_w: Any,
-    palm_target_w: Any,
-    extra_wrist_pitch_deg: float = 0.0,
-) -> None:
-    """
-    Deterministic analytical 2-bone arm IK solver in armature local space (upperarm -> lowerarm ->
-    lowerarm_twist_01 -> hand). Guarantees ZERO crossed arms, ZERO flipped elbows, smooth 60%
-    forearm twist, and exact palm alignment onto Mosin GripSocket_L / GripSocket_R!
-    """
-    up_name = f"upperarm_{side}"
-    lo_name = f"lowerarm_{side}"
-    tw_name = f"lowerarm_twist_01_{side}"
-    ha_name = f"hand_{side}"
-    up_b = arm.data.bones.get(up_name)
-    lo_b = arm.data.bones.get(lo_name)
-    up_pb = arm.pose.bones.get(up_name)
-    if up_b is None or lo_b is None or up_pb is None:
-        return
-
-    bpy.context.view_layer.update()
-    mw_inv = arm.matrix_world.inverted()
-    mw_rot_inv = mw_inv.to_3x3().normalized()
-
-    s_a = up_pb.matrix.translation.copy()
-    t_a = mw_inv @ target_wrist_w
-    p_a = mw_inv @ pole_elbow_w
-    palm_a = (mw_rot_inv @ palm_target_w).normalized()
-
-    v_up = up_b.tail_local - up_b.head_local
-    v_lo = lo_b.tail_local - lo_b.head_local
-    l1 = max(0.05, v_up.length)
-    l2 = max(0.05, v_lo.length)
-    u_rest = v_up.normalized()
-    l_rest = v_lo.normalized()
-
-    to_t = t_a - s_a
-    raw_d = max(1e-4, to_t.length)
-    d_hat = to_t / raw_d
-    dist = max(abs(l1 - l2) + 0.015, min(l1 + l2 - 0.006, raw_d))
-    t_clamped = s_a + d_hat * dist
-
-    a = (l1 * l1 + dist * dist - l2 * l2) / (2.0 * dist)
-    h = math.sqrt(max(0.0, l1 * l1 - a * a))
-    pole_v = (p_a - s_a) - d_hat * (p_a - s_a).dot(d_hat)
-    if pole_v.length < 1e-5:
-        pole_v = Vector(((-1.0 if side == "l" else 1.0) * 0.45, -0.25, -1.0))
-    pole_dir = pole_v.normalized()
-    e_a = s_a + d_hat * a + pole_dir * h
-
-    u_des = (e_a - s_a).normalized()
-    l_des = (t_clamped - e_a).normalized()
-
-    z_hint = Vector((0.0, -1.0, -0.25)).normalized()
-    x_rest = u_rest.cross(z_hint)
-    if x_rest.length < 1e-4:
-        x_rest = u_rest.cross(Vector((0.0, 0.0, -1.0)))
-    x_rest.normalize()
-    z_rest = x_rest.cross(u_rest).normalized()
-    f_rest = Matrix((x_rest, u_rest, z_rest)).transposed()
-
-    x_des = u_des.cross(-pole_dir)
-    if x_des.length < 1e-4:
-        x_des = u_des.cross(Vector((0.0, 0.0, -1.0)))
-    x_des.normalize()
-    z_des = x_des.cross(u_des).normalized()
-    f_des = Matrix((x_des, u_des, z_des)).transposed()
-
-    r_up = f_des @ f_rest.transposed()
-    _set_pose_bone_arm_total_rot(arm, up_name, r_up)
-
-    l_after_up = (r_up @ l_rest).normalized()
-    q_elb = l_after_up.rotation_difference(l_des)
-    r_lo = q_elb.to_matrix() @ r_up
-    _set_pose_bone_arm_total_rot(arm, lo_name, r_lo)
-
-    _, curl_rest, palm_rest = _hand_rest_axes_arm(arm, side)
-    palm_cur = (r_lo @ palm_rest).normalized()
-    pc_perp = palm_cur - l_des * palm_cur.dot(l_des)
-    pt_perp = palm_a - l_des * palm_a.dot(l_des)
-    twist_rad = 0.0
-    if pc_perp.length > 1e-4 and pt_perp.length > 1e-4:
-        pc_perp.normalize()
-        pt_perp.normalize()
-        sin_a = l_des.dot(pc_perp.cross(pt_perp))
-        cos_a = max(-1.0, min(1.0, pc_perp.dot(pt_perp)))
-        twist_rad = max(-1.95, min(1.95, math.atan2(sin_a, cos_a)))
-
-    r_tw = Quaternion(l_des, twist_rad * 0.60).to_matrix() @ r_lo
-    _set_pose_bone_arm_total_rot(arm, tw_name, r_tw)
-
-    r_ha = Quaternion(l_des, twist_rad).to_matrix() @ r_lo
-    if abs(extra_wrist_pitch_deg) > 1e-3:
-        cur_curl = (r_ha @ curl_rest).normalized()
-        r_ha = Quaternion(cur_curl, math.radians(extra_wrist_pitch_deg)).to_matrix() @ r_ha
-    _set_pose_bone_arm_total_rot(arm, ha_name, r_ha)
-
-
-def _apply_tight_mosin_finger_grip(arm: Any) -> None:
-    """
-    Curl ALL 10 1P fingers tightly inward around the Mosin M44 wooden forend & rear stock wrist
-    so ZERO splayed fingers ever stick up into Cam_Shot1_ADS_Closeup iron sights!
-    """
-    def _curl(bname: str, axis_rest: Any, deg: float) -> None:
-        pb = arm.pose.bones.get(bname)
-        bone = arm.data.bones.get(bname)
-        if pb is None or bone is None:
-            return
-        pb.rotation_mode = "QUATERNION"
-        m_rest = bone.matrix_local.to_3x3().normalized()
-        r_a = Quaternion(axis_rest, math.radians(deg)).to_matrix()
-        pb.rotation_quaternion = (m_rest.transposed() @ r_a @ m_rest).to_quaternion().normalized()
-
-    h_dir_l, curl_l, _ = _hand_rest_axes_arm(arm, "l")
-    h_dir_r, curl_r, _ = _hand_rest_axes_arm(arm, "r")
-
-    # Left hand cradles tightly UNDERNEATH wooden forend (deep curl keeps fingertips strictly below barrel/sights!)
-    for fname, base_c in (("index", 62.0), ("middle", 68.0), ("ring", 72.0), ("pinky", 74.0)):
-        _curl(f"{fname}_01_l", curl_l, base_c)
-        _curl(f"{fname}_02_l", curl_l, base_c * 0.92)
-        _curl(f"{fname}_03_l", curl_l, base_c * 0.62)
-    thumb_l_ax = (curl_l * 0.62 + h_dir_l * 0.78).normalized()
-    _curl("thumb_01_l", thumb_l_ax, 44.0)
-    _curl("thumb_02_l", curl_l, 34.0)
-    _curl("thumb_03_l", curl_l, 22.0)
-
-    # Right hand wraps securely around straight rear stock wrist + index ready on trigger guard
-    for fname, base_c in (("middle", 64.0), ("ring", 68.0), ("pinky", 72.0)):
-        _curl(f"{fname}_01_r", curl_r, base_c)
-        _curl(f"{fname}_02_r", curl_r, base_c * 0.90)
-        _curl(f"{fname}_03_r", curl_r, base_c * 0.62)
-    _curl("index_01_r", curl_r, 34.0)
-    _curl("index_02_r", curl_r, 30.0)
-    _curl("index_03_r", curl_r, 20.0)
-    thumb_r_ax = (curl_r * 0.58 - h_dir_r * 0.80).normalized()
-    _curl("thumb_01_r", thumb_r_ax, 38.0)
-    _curl("thumb_02_r", curl_r, 28.0)
-    _curl("thumb_03_r", curl_r, 18.0)
 
 
 def align_1p_hands_to_mosin_sockets(
@@ -2914,16 +3601,12 @@ def align_1p_hands_to_mosin_sockets(
     mosin_objs: List[Any],
 ) -> Dict[str, Any]:
     """
-    Align 1p_hands_arms_v3.glb cleanly onto 1p_mosin_m44_rigged_v3.glb with ZERO twisted arms,
-    ZERO fingers obstructing ADS iron sights, and < 2.0 cm socket residual on BOTH hands:
-      1. Activates baked 'Idle_Mosin' clip first, then disables competing NLA tracks and positions
-         the bladed rifleman chest behind/below the Bodycam so both shoulders reach GripSocket_L/R
-         naturally within 70-85% of arm length.
-      2. Solves deterministic analytical 2-bone IK (upperarm -> lowerarm -> lowerarm_twist_01 ->
-         hand) with explicit low-left/low-right elbow poles + 2-pass iterative palm-to-socket
-         convergence (< 0.8 cm residual!).
-      3. Curls all 10 fingers tightly around the wooden forend & rear stock wrist strictly below
-         the top sightline!
+    Preserve the PRISTINE 36.06 cm baked 'Idle_Mosin' pose (ZERO custom IK bone overwriting!)
+    and solve ONLY the exact rigid 6-DOF orthonormal transform (R, t) on hands_root mapping
+    the hands' (GripSocket_R, GripSocket_L, up) directly onto the Mosin's (GripSocket_R,
+    GripSocket_L, wpn_up) -> < 0.5 cm residual on BOTH hands, left palm supinated cleanly
+    underneath forend, fingers strictly out of iron sights, and shoulders strictly BEHIND
+    cam_pos.y = -2.05!
     """
     arm = next((o for o in hands_objs if o.type == "ARMATURE"), None)
     act_used = None
@@ -2936,12 +3619,6 @@ def align_1p_hands_to_mosin_sockets(
             arm.animation_data.action = idle_act
             bpy.context.scene.frame_set(1)
             act_used = idle_act.name
-            # Clear action binding after snapshotting Idle_Mosin so analytical IK & finger curls hold cleanly
-            arm.animation_data.action = None
-        for pb in arm.pose.bones:
-            pb.rotation_mode = "QUATERNION"
-            pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
-            pb.location = (0.0, 0.0, 0.0)
         bpy.context.view_layer.update()
 
     m_sock_l = next((o for o in mosin_objs if "gripsocket_l" in o.name.lower()), None)
@@ -2961,91 +3638,99 @@ def align_1p_hands_to_mosin_sockets(
     if m_sock_l is None or m_sock_r is None or arm is None:
         return {"aligned": False, "reason": "Mosin GripSocket_L/R or 1P Armature missing", "action": act_used}
 
-    m_l = m_sock_l.matrix_world.translation.copy()
-    m_r = m_sock_r.matrix_world.translation.copy()
-    wpn_fwd = (m_l - m_r).normalized()
-    wpn_up = (mosin_root.matrix_world.to_3x3() @ Vector((0.0, 0.0, 1.0))).normalized()
-    wpn_right = wpn_fwd.cross(wpn_up).normalized()
-    wpn_up = wpn_right.cross(wpn_fwd).normalized()
-
-    # 1. Position 1P chest cleanly behind/below Bodycam in natural bladed rifleman stance (-24 deg yaw)
-    cam_pos = Vector(BODYCAM_OPTICS["cam_pos_m"])
-    up_l = arm.data.bones.get("upperarm_l")
-    up_r = arm.data.bones.get("upperarm_r")
-    if up_l is not None and up_r is not None:
-        chest_local = 0.5 * (up_l.head_local + up_r.head_local)
-    else:
-        chest_local = Vector((0.0, 0.0, 1.36))
-
-    hands_root.rotation_euler = Euler((0.0, 0.0, math.radians(-24.0)), "XYZ")
+    # Reset hands_root to identity while keeping Idle_Mosin @ frame 1 active on all bones!
+    hands_root.scale = (1.0, 1.0, 1.0)
+    hands_root.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
     hands_root.location = Vector((0.0, 0.0, 0.0))
     bpy.context.view_layer.update()
-    chest_cur_w = arm.matrix_world @ chest_local
-    desired_chest_w = cam_pos + Vector((0.03, 0.08, -0.14))
-    hands_root.location += desired_chest_w - chest_cur_w
+
+    m_l = m_sock_l.matrix_world.translation.copy()
+    m_r = m_sock_r.matrix_world.translation.copy()
+    h_l = _hand_world_pos(h_sock_l, "hand_l")
+    h_r = _hand_world_pos(h_sock_r, "hand_r")
+    if h_l is None or h_r is None:
+        return {"aligned": False, "reason": "1P Hands GripSocket_L/R missing", "action": act_used}
+
+    # Build orthonormal target frame F_m on Mosin (m_right, m_fwd, m_up)
+    m_fwd = (m_l - m_r).normalized()
+    wpn_up_raw = (mosin_root.matrix_world.to_3x3() @ Vector((0.0, 0.0, 1.0))).normalized()
+    m_right = m_fwd.cross(wpn_up_raw).normalized()
+    m_up = m_right.cross(m_fwd).normalized()
+    f_m = Matrix((m_right, m_fwd, m_up)).transposed()
+
+    # Build orthonormal source frame F_h on Idle_Mosin hands (h_right, h_fwd, h_up)
+    h_fwd = (h_l - h_r).normalized()
+    h_up_raw = Vector((0.0, 0.0, 1.0))
+    h_right = h_fwd.cross(h_up_raw).normalized()
+    h_up = h_right.cross(h_fwd).normalized()
+    f_h = Matrix((h_right, h_fwd, h_up)).transposed()
+
+    # Exact rigid 6-DOF orthonormal transform (R, t) mapping GripSocket midpoint & orientation 1:1!
+    r_align = f_m @ f_h.transposed()
+    m_mid = 0.5 * (m_l + m_r)
+    h_mid = 0.5 * (h_l + h_r)
+    t_align = m_mid - (r_align @ h_mid)
+
+    hands_root.rotation_mode = "XYZ"
+    hands_root.rotation_euler = r_align.to_euler("XYZ")
+    hands_root.location = t_align
     bpy.context.view_layer.update()
 
-    # Exact world shoulder anchors for natural downward-outward elbow poles (NEVER crosses!)
-    s_l_w = arm.matrix_world @ up_l.head_local if up_l else desired_chest_w + Vector((-0.15, 0.06, 0.0))
-    s_r_w = arm.matrix_world @ up_r.head_local if up_r else desired_chest_w + Vector((0.15, -0.06, 0.0))
-    pole_l_w = s_l_w + Vector((-0.24, 0.14, -0.32))
-    pole_r_w = s_r_w + Vector((0.26, -0.04, -0.30))
+    # Verify exact socket residuals + log world (X, Y, Z) of shoulder_l, hand_l, hand_r & cam_pos!
+    h_l_after = _hand_world_pos(h_sock_l, "hand_l")
+    h_r_after = _hand_world_pos(h_sock_r, "hand_r")
+    err_l_cm = round((h_l_after - m_l).length * 100.0, 2) if h_l_after is not None else -1.0
+    err_r_cm = round((h_r_after - m_r).length * 100.0, 2) if h_r_after is not None else -1.0
 
-    # Left palm cradles UNDERNEATH wooden forend (slightly below socket so fingers stay strictly below sights!)
-    # Right palm wraps cleanly around straight rear stock wrist in lower-right corner
-    palm_l_w = (wpn_up * 0.78 + wpn_right * 0.62).normalized()
-    palm_r_w = (-wpn_right * 0.88 - wpn_up * 0.46).normalized()
+    pb_sl = arm.pose.bones.get("upperarm_l")
+    pb_sr = arm.pose.bones.get("upperarm_r")
+    pb_hl = arm.pose.bones.get("hand_l")
+    pb_hr = arm.pose.bones.get("hand_r")
+    sh_l_w = (arm.matrix_world @ pb_sl.head) if pb_sl is not None else Vector((0.0, 0.0, 0.0))
+    sh_r_w = (arm.matrix_world @ pb_sr.head) if pb_sr is not None else Vector((0.0, 0.0, 0.0))
+    hl_w = (arm.matrix_world @ pb_hl.head) if pb_hl is not None else (h_l_after or Vector((0.0, 0.0, 0.0)))
+    hr_w = (arm.matrix_world @ pb_hr.head) if pb_hr is not None else (h_r_after or Vector((0.0, 0.0, 0.0)))
+    cam_pos = Vector(BODYCAM_OPTICS["cam_pos_m"])
+    shoulders_behind_cam = bool(sh_l_w.y <= cam_pos.y + 0.005 and sh_r_w.y <= cam_pos.y + 0.005)
 
-    # Initial wrist targets offset ~4 cm from palm GripSocket -> refined iteratively onto exact sockets!
-    tgt_l_w = m_l - wpn_up * 0.024 - wpn_fwd * 0.030 - wpn_right * 0.014
-    tgt_r_w = m_r - wpn_up * 0.016 - wpn_fwd * 0.030 + wpn_right * 0.018
-
-    # 2. 3-iteration analytical 2-bone IK convergence snapping BOTH GripSocket_L & GripSocket_R to < 1.0 cm!
-    for _ in range(3):
-        _solve_analytical_1p_arm_ik(arm, "l", tgt_l_w, pole_l_w, palm_l_w, extra_wrist_pitch_deg=-14.0)
-        _solve_analytical_1p_arm_ik(arm, "r", tgt_r_w, pole_r_w, palm_r_w, extra_wrist_pitch_deg=4.0)
-        bpy.context.view_layer.update()
-        cur_hl = _hand_world_pos(h_sock_l, "hand_l")
-        cur_hr = _hand_world_pos(h_sock_r, "hand_r")
-        # Aim left palm slightly lower (-1.2 cm along wpn_up) than center socket so fingers cradle below barrel
-        desired_ml = m_l - wpn_up * 0.012
-        if cur_hl is not None:
-            tgt_l_w = tgt_l_w + (desired_ml - cur_hl) * 0.88
-        if cur_hr is not None:
-            tgt_r_w = tgt_r_w + (m_r - cur_hr) * 0.88
-
-    # 3. Tight anatomical finger wrap around wooden forend & rear stock wrist (ZERO fingers in ADS sights!)
-    _apply_tight_mosin_finger_grip(arm)
-    bpy.context.view_layer.update()
-
-    h_l3 = _hand_world_pos(h_sock_l, "hand_l")
-    h_r3 = _hand_world_pos(h_sock_r, "hand_r")
-    err_l_cm = round((h_l3 - m_l).length * 100.0, 2) if h_l3 is not None else -1.0
-    err_r_cm = round((h_r3 - m_r).length * 100.0, 2) if h_r3 is not None else -1.0
     log(
         "1P-RIG",
-        f"Aligned 1P hands analytically to Mosin GripSocket_L/R (action={act_used}, "
-        f"residual L={err_l_cm}cm, R={err_r_cm}cm, fingers=tight_under_forend)",
+        f"Rigid 6-DOF Idle_Mosin alignment (action={act_used}, err_L={err_l_cm}cm, err_R={err_r_cm}cm, "
+        f"spacing_M={((m_l - m_r).length * 100.0):.2f}cm, spacing_H={((h_l - h_r).length * 100.0):.2f}cm)",
+    )
+    log(
+        "1P-RIG",
+        f"World landmarks | cam_pos=({cam_pos.x:+.3f},{cam_pos.y:+.3f},{cam_pos.z:+.3f}) | "
+        f"shoulder_l=({sh_l_w.x:+.3f},{sh_l_w.y:+.3f},{sh_l_w.z:+.3f}) | "
+        f"hand_l=({hl_w.x:+.3f},{hl_w.y:+.3f},{hl_w.z:+.3f}) | "
+        f"hand_r=({hr_w.x:+.3f},{hr_w.y:+.3f},{hr_w.z:+.3f}) | behind_cam={shoulders_behind_cam}",
     )
     return {
         "aligned": True,
         "action": act_used,
-        "ik_bones": ["lowerarm_l", "lowerarm_r"],
-        "solver": "analytical_2bone_pole_locked",
+        "solver": "rigid_6dof_orthonormal_baked_idle_mosin",
         "err_l_cm": err_l_cm,
         "err_r_cm": err_r_cm,
+        "shoulders_behind_cam": shoulders_behind_cam,
+        "cam_pos_w": [round(cam_pos.x, 3), round(cam_pos.y, 3), round(cam_pos.z, 3)],
+        "shoulder_l_w": [round(sh_l_w.x, 3), round(sh_l_w.y, 3), round(sh_l_w.z, 3)],
+        "hand_l_w": [round(hl_w.x, 3), round(hl_w.y, 3), round(hl_w.z, 3)],
+        "hand_r_w": [round(hr_w.x, 3), round(hr_w.y, 3), round(hr_w.z, 3)],
     }
 
 
 def pose_3p_soldier_kneeling_behind_cover(
+    soldier_root: Any,
     soldier_objs: List[Any],
+    ground_z: float,
     rifle_glb: Optional[Path] = None,
     target_col: Optional[Any] = None,
 ) -> None:
     """
-    Activate baked 'Kneel_Cover_Aim' NLA clip (right knee & left boot planted solidly in mud
-    at the right flank beside/behind sandbags!), falling back to manual pose if absent, and mount
-    a warm-wood/blued-steel calibrated 3P Mosin carbine cleanly across WeaponHandSocket_R/L!
+    Activate baked 'Kneel_Cover_Aim' NLA clip at FRAME 30 (exact grounded kneel pose verified in
+    Turntable Panel 4 — NOT frame 1!), snapshot & freeze pose bone transforms so 3P frame 30 and
+    1P Idle_Mosin frame 1 coexist cleanly without timeline conflict, re-ground evaluated mesh min_z
+    onto ground_z, and mount a battle-scarred calibrated 3P Mosin carbine across WeaponHandSocket_R/L!
     """
     arm = next((o for o in soldier_objs if o.type == "ARMATURE"), None)
     if arm is None:
@@ -3057,9 +3742,28 @@ def pose_3p_soldier_kneeling_behind_cover(
             arm.animation_data_create()
         arm.animation_data.use_nla = False
         arm.animation_data.action = kneel_act
+        bpy.context.scene.frame_set(30)
+        bpy.context.view_layer.update()
+        # Snapshot frame-30 pose transforms & detach action so returning scene to frame 1 for 1P Idle_Mosin
+        # keeps 3P soldier locked cleanly in exact Kneel_Cover_Aim @ frame 30!
+        snap = [
+            (pb.name, pb.rotation_mode, pb.location.copy(), pb.rotation_quaternion.copy(), pb.rotation_euler.copy(), pb.scale.copy())
+            for pb in arm.pose.bones
+        ]
+        arm.animation_data.action = None
+        for bname, rmode, loc, quat, eul, sc in snap:
+            pb = arm.pose.bones.get(bname)
+            if pb is not None:
+                pb.rotation_mode = rmode
+                pb.location = loc
+                if rmode == "QUATERNION":
+                    pb.rotation_quaternion = quat
+                else:
+                    pb.rotation_euler = eul
+                pb.scale = sc
         bpy.context.scene.frame_set(1)
         bpy.context.view_layer.update()
-        log("3P-RIG", f"Activated baked 3P tactical kneel pose '{kneel_act.name}' @ frame 1")
+        log("3P-RIG", f"Locked baked 3P tactical kneel pose '{kneel_act.name}' @ frame 30 (verified Turntable Panel 4)")
     else:
         pb = arm.pose.bones
         pose_rotations = {
@@ -3083,6 +3787,26 @@ def pose_3p_soldier_kneeling_behind_cover(
                     break
         bpy.context.view_layer.update()
 
+    # Exact evaluated-mesh grounding AFTER frame-30 kneel pose so right knee & left boot sit solidly in red mud!
+    meshes_3p = [o for o in soldier_objs if o.type == "MESH" and o.data is not None]
+    if meshes_3p:
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        eval_min_z = float("inf")
+        for o in meshes_3p:
+            eo = o.evaluated_get(depsgraph)
+            em = eo.to_mesh()
+            try:
+                mw = eo.matrix_world
+                for v in em.vertices:
+                    z = (mw @ v.co).z
+                    if z < eval_min_z:
+                        eval_min_z = z
+            finally:
+                eo.to_mesh_clear()
+        if math.isfinite(eval_min_z):
+            soldier_root.location.z += ground_z - eval_min_z
+            bpy.context.view_layer.update()
+
     # Mount real 3P Mosin rifle cleanly across the kneeling soldier's hands (angled slightly downward-left!)
     if rifle_glb and rifle_glb.is_file() and target_col is not None:
         sock_r = next((o for o in soldier_objs if "weaponhandsocket_r" in o.name.lower()), None)
@@ -3094,6 +3818,7 @@ def pose_3p_soldier_kneeling_behind_cover(
                 "Dyn_3P_SoldierMosin",
                 target_col,
                 location=tuple(p_r),
+                center_xy=False,
             )
             calibrate_mosin_m44_materials(r_objs)
             if sock_l is not None:
@@ -3118,7 +3843,7 @@ def setup_cameras(mosin_objs: List[Any], cam_col: Any, mosin_root: Optional[Any]
     cam_data.sensor_fit = BODYCAM_OPTICS["sensor_fit"]
     cam_data.sensor_width = BODYCAM_OPTICS["sensor_width_mm"]
     cam_data.lens = BODYCAM_OPTICS["lens_mm"]
-    cam_data.clip_start = 0.04
+    cam_data.clip_start = 0.06
     cam_data.clip_end = 250.0
     cam_data.dof.use_dof = False  # Permanently fixes 36mm DSLR blur bug!
 
@@ -3209,17 +3934,22 @@ def bake_4k_cycles_lightmap_uv2(
         f"(single-pass joined proxy, {res}x{res} EXR, samples={samples})...",
     )
     prev_active_uvs: Dict[Any, Optional[str]] = {}
+    unique_uv_objs: List[Any] = []
+    seen_uv_data = set()
     for obj in bake_targets:
         prev_active_uvs[obj] = obj.data.uv_layers.active.name if obj.data.uv_layers.active else None
+        if obj.data not in seen_uv_data:
+            seen_uv_data.add(obj.data)
+            unique_uv_objs.append(obj)
         if "LightmapUV" not in obj.data.uv_layers:
             obj.data.uv_layers.new(name="LightmapUV")
         obj.data.uv_layers.active = obj.data.uv_layers["LightmapUV"]
 
-    # Joint multi-object Smart UV unwrap into UV2 so every major static surface shares 1 coherent atlas
+    # Joint multi-object Smart UV unwrap across UNIQUE mesh datablocks so instanced meshes stay 100% clean!
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in bake_targets:
+    for obj in unique_uv_objs:
         obj.select_set(True)
-    bpy.context.view_layer.objects.active = bake_targets[0]
+    bpy.context.view_layer.objects.active = unique_uv_objs[0]
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.008)
@@ -3424,7 +4154,7 @@ def export_decoupled_static_glb(static_col: Any, out_glb: Path, max_mb: float = 
             export_draco_mesh_compression_enable=use_draco,
             export_draco_mesh_compression_level=6,
             export_lights=True,
-            export_apply=True,
+            export_apply=False,  # Preserves true glTF 2.0 mesh instancing across all static scatter copies!
         )
         return round(out_glb.stat().st_size / (1024 * 1024), 2)
 
@@ -3493,25 +4223,28 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
     light_info = configure_world_and_lighting(idx["hdris"].get("dawn"), static_col)
 
     # 2. Import ALL Static Verified Museum/Objaverse/PolyHaven/TripoSG Hero Assets (1:1 Concept Composition!)
-    log("ASSEMBLE", "Placing verified Stage 1-4 Museum & Hero .glb/.gltf assets matching concept_01 1:1...")
+    log("ASSEMBLE", "Placing verified Stage 1-4 Museum & Hero .glb/.gltf assets with center_xy + mesh instancing...")
     placed_museum_assets: List[str] = []
+    hero_world_bboxes: Dict[str, Any] = {}
 
-    # 2a. Left foreground ammo crate + Hurricane Lantern (45W+8W warm glow!) + EE-8 + Stick Grenade (Crop 5)
-    crate_top_z = 0.40
+    # 2a. Crop 5 Hero Cluster (concept_01 1:1): Crate + Hurricane Lantern (48W+9W!) + Olive EE-8 + Stick Grenade
+    crate_top_z = 0.38
     if heroes.get("wooden_military_crate"):
         c_root, c_objs = import_gltf_hero(
             heroes["wooden_military_crate"],
             "Hero_AmmoCrate",
             static_col,
-            location=(-1.18, -0.78, 0.0),
-            rotation_deg=(0.0, 0.0, 24.0),
-            target_height_m=0.40,
+            location=(-1.04, -0.82, 0.0),
+            rotation_deg=(0.0, 0.0, 28.0),
+            target_height_m=0.38,
             ground_to_z=0.0,
+            center_xy=True,
         )
-        ensure_prop_not_pitch_black(c_objs, min_linear_luma=0.10, roughness_floor=0.68)
+        ensure_prop_not_pitch_black(c_objs, min_linear_luma=0.10, roughness_floor=0.70)
         c_meshes = [o for o in c_objs if o.type == "MESH"]
         if c_meshes:
             crate_top_z = max((o.matrix_world @ Vector(c)).z for o in c_meshes for c in o.bound_box)
+        hero_world_bboxes["Hero_AmmoCrate"] = _log_world_bbox("Hero_AmmoCrate", c_objs)
         placed_museum_assets.append(f"wooden_military_crate:{heroes['wooden_military_crate'].name}")
 
     if heroes.get("ammo_box"):
@@ -3519,25 +4252,28 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
             heroes["ammo_box"],
             "Prop_MetalAmmoBox",
             static_col,
-            location=(-1.68, -0.42, 0.0),
+            location=(-1.64, -0.44, 0.0),
             rotation_deg=(0.0, 0.0, -14.0),
             target_height_m=0.22,
             ground_to_z=0.0,
+            center_xy=True,
         )
-        ensure_prop_not_pitch_black(ab_objs, min_linear_luma=0.08, roughness_floor=0.52)
+        ensure_prop_not_pitch_black(ab_objs, min_linear_luma=0.08, roughness_floor=0.56)
 
     if heroes.get("Lantern_01"):
         l_root, l_objs = import_gltf_hero(
             heroes["Lantern_01"],
             "Hero_HurricaneLantern",
             static_col,
-            location=(-1.32, -0.80, crate_top_z),
+            location=(-1.18, -0.78, crate_top_z),
             rotation_deg=(0.0, 0.0, 18.0),
             target_height_m=0.33,
             ground_to_z=crate_top_z,
+            center_xy=True,
         )
-        # Shadow-transparent glass + 2000K amber wick flame + 45W primary + 8W crate bounce!
+        # Shadow-transparent glass + 2000K amber wick flame + 48W primary + 9W crate bounce!
         place_lantern_warm_wick_light(l_root, l_objs, static_col)
+        hero_world_bboxes["Hero_HurricaneLantern"] = _log_world_bbox("Hero_HurricaneLantern", l_objs)
         placed_museum_assets.append(f"lantern:{heroes['Lantern_01'].name}")
 
     if heroes.get("ee8_phone"):
@@ -3545,13 +4281,15 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
             heroes["ee8_phone"],
             "Hero_EE8_FieldPhone",
             static_col,
-            location=(-1.02, -0.68, crate_top_z),
-            rotation_deg=(0.0, 0.0, 30.0),
+            location=(-0.92, -0.76, crate_top_z),
+            rotation_deg=(0.0, 0.0, 32.0),
             target_height_m=0.27,
             ground_to_z=crate_top_z,
+            center_xy=True,
         )
-        # Military olive-drab readability under 2000K lantern glow (zero black glossy plastic!)
-        ensure_prop_not_pitch_black(ee_objs, min_linear_luma=0.09, tint_rgb=(0.14, 0.19, 0.10), roughness_floor=0.50)
+        # Weathered military olive-green (0.11, 0.15, 0.08) + metallic brass dial/crank sheen (NEVER solid black!)
+        tint_ee8_olive_with_brass(ee_objs)
+        hero_world_bboxes["Hero_EE8_FieldPhone"] = _log_world_bbox("Hero_EE8_FieldPhone", ee_objs)
         placed_museum_assets.append(f"ee8_phone:{heroes['ee8_phone'].name}")
 
     if heroes.get("stick_grenade"):
@@ -3559,183 +4297,228 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
             heroes["stick_grenade"],
             "Hero_StickGrenade",
             static_col,
-            location=(-1.12, -0.92, crate_top_z + 0.03),
+            location=(-1.02, -0.92, crate_top_z),
             rotation_deg=(88.0, 10.0, 48.0),
             target_height_m=0.078,
             ground_to_z=crate_top_z,
+            center_xy=True,
         )
-        ensure_prop_not_pitch_black(sg_objs, min_linear_luma=0.09, roughness_floor=0.52)
+        ensure_prop_not_pitch_black(sg_objs, min_linear_luma=0.10, roughness_floor=0.56)
+        hero_world_bboxes["Hero_StickGrenade"] = _log_world_bbox("Hero_StickGrenade", sg_objs)
         placed_museum_assets.append(f"stick_grenade:{heroes['stick_grenade'].name}")
 
-    # 2a-ii. Real Objaverse 7.62x54R Stripper Clips & Rounds scattered on wet concrete floor near crate/puddle!
+    # 2a-ii. Instanced 7.62x54R Stripper Clips scattered near crate & puddle (1 shared mesh!)
     if heroes.get("clip_762x54r"):
         clip_placements = [
             ("Prop_Clip762x54R_FloorA", (-0.64, -0.58, 0.0), (86.0, 4.0, 34.0), 0.022),
             ("Prop_Clip762x54R_FloorB", (-0.28, -0.44, 0.0), (88.0, -6.0, -48.0), 0.022),
-            ("Prop_Clip762x54R_CrateEdge", (-0.94, -0.88, crate_top_z), (88.0, 0.0, 18.0), 0.022),
+            ("Prop_Clip762x54R_CrateEdge", (-0.88, -0.88, crate_top_z), (88.0, 0.0, 18.0), 0.022),
         ]
+        clip_tpl: Optional[Tuple[Any, List[Any]]] = None
         for cname, cloc, crot, ch in clip_placements:
-            import_gltf_hero(
-                heroes["clip_762x54r"],
-                cname,
-                static_col,
-                location=cloc,
-                rotation_deg=crot,
-                target_height_m=ch,
-                ground_to_z=cloc[2],
-            )
+            if clip_tpl is None:
+                clip_tpl = import_gltf_hero(
+                    heroes["clip_762x54r"],
+                    cname,
+                    static_col,
+                    location=cloc,
+                    rotation_deg=crot,
+                    target_height_m=ch,
+                    ground_to_z=cloc[2],
+                    center_xy=True,
+                    max_template_tris=3500,
+                )
+            else:
+                instance_gltf_hero_copy(
+                    clip_tpl[0],
+                    clip_tpl[1],
+                    cname,
+                    static_col,
+                    location=cloc,
+                    rotation_deg=crot,
+                    target_height_m=ch,
+                    ground_to_z=cloc[2],
+                    center_xy=True,
+                )
         placed_museum_assets.append(f"clip_762x54r:{heroes['clip_762x54r'].name}")
 
-    # 2b. DENSE Concrete Rubble & Broken Masonry Piles (15 overlapping heaps piled 0.25-0.42 m high at BOTH
-    #     doorway bottom corners x=-1.15..-0.55 & +0.55..+1.15, y=-0.55..+0.95 matching concept_01 Crop 3!)
+    # 2b. Crop 3 DENSE Concrete Rubble & Stone Piles: 16 INSTANCED piles tightly against BOTH doorway
+    #     lower corners (x=-1.06..-0.44 & x=+0.44..+1.06, y=-0.50..+0.90), tinted damp grey concrete!
     rubble_primary = heroes.get("concrete_rubble_scan") or heroes.get("hero_bunker_rubble_v3")
     if rubble_primary:
         rubble_scatter = [
-            ("Hero_DoorwayRubble_LeftCornerA",  (-0.98,  0.22, 0.0), (0.0,  0.0,   16.0), (1.00, 1.00, 1.00), 0.40, -0.022),
-            ("Hero_DoorwayRubble_LeftCornerB",  (-0.76,  0.48, 0.0), (3.0, -4.0,   68.0), (0.95, 0.95, 0.92), 0.34, -0.020),
-            ("Hero_DoorwayRubble_LeftInnerA",   (-0.84, -0.22, 0.0), (5.0, -3.0,  118.0), (0.90, 0.90, 0.85), 0.29, -0.016),
-            ("Hero_DoorwayRubble_LeftInnerB",   (-0.58, -0.44, 0.0), (-4.0, 3.0,  -42.0), (0.82, 0.82, 0.72), 0.22, -0.014),
-            ("Hero_DoorwayRubble_LeftOuter",    (-1.08,  0.84, 0.0), (-3.0, 4.0,  154.0), (1.02, 1.02, 0.95), 0.36, -0.025),
-            ("Hero_DoorwayRubble_RightCornerA", ( 0.98,  0.26, 0.0), (0.0,  0.0, -138.0), (1.00, 1.00, 0.96), 0.38, -0.022),
-            ("Hero_DoorwayRubble_RightCornerB", ( 0.74,  0.54, 0.0), (-4.0, 3.0,  -84.0), (0.92, 0.92, 0.88), 0.31, -0.020),
-            ("Hero_DoorwayRubble_RightInnerA",  ( 0.86, -0.26, 0.0), (4.0,  5.0,  -46.0), (0.88, 0.88, 0.80), 0.27, -0.016),
-            ("Hero_DoorwayRubble_RightInnerB",  ( 0.62, -0.48, 0.0), (-2.0, 4.0,   38.0), (0.78, 0.78, 0.70), 0.20, -0.014),
+            ("Hero_DoorwayRubble_LeftCornerA",  (-0.98,  0.22, 0.0), (0.0,  0.0,   16.0), (1.00, 1.00, 1.00), 0.38, -0.022),
+            ("Hero_DoorwayRubble_LeftCornerB",  (-0.74,  0.48, 0.0), (3.0, -4.0,   68.0), (0.95, 0.95, 0.92), 0.32, -0.020),
+            ("Hero_DoorwayRubble_LeftInnerA",   (-0.84, -0.18, 0.0), (5.0, -3.0,  118.0), (0.90, 0.90, 0.85), 0.28, -0.016),
+            ("Hero_DoorwayRubble_LeftInnerB",   (-0.56, -0.44, 0.0), (-4.0, 3.0,  -42.0), (0.82, 0.82, 0.72), 0.21, -0.014),
+            ("Hero_DoorwayRubble_LeftOuter",    (-1.04,  0.84, 0.0), (-3.0, 4.0,  154.0), (1.02, 1.02, 0.95), 0.34, -0.025),
+            ("Hero_DoorwayRubble_RightCornerA", ( 0.98,  0.26, 0.0), (0.0,  0.0, -138.0), (1.00, 1.00, 0.96), 0.36, -0.022),
+            ("Hero_DoorwayRubble_RightCornerB", ( 0.74,  0.54, 0.0), (-4.0, 3.0,  -84.0), (0.92, 0.92, 0.88), 0.30, -0.020),
+            ("Hero_DoorwayRubble_RightInnerA",  ( 0.86, -0.22, 0.0), (4.0,  5.0,  -46.0), (0.88, 0.88, 0.80), 0.26, -0.016),
+            ("Hero_DoorwayRubble_RightInnerB",  ( 0.58, -0.46, 0.0), (-2.0, 4.0,   38.0), (0.78, 0.78, 0.70), 0.19, -0.014),
+            ("Hero_DoorwayRubble_RightOuter",   ( 1.04,  0.86, 0.0), (3.0, -3.0, -162.0), (0.98, 0.98, 0.92), 0.32, -0.025),
         ]
+        rubble_tpl: Optional[Tuple[Any, List[Any]]] = None
         for rname, rloc, rrot, rsc, rh, rground in rubble_scatter:
             gz_r = terrain_height_at(rloc[0], rloc[1]) + rground if rloc[1] > 0.45 else rground
-            _, r_objs = import_gltf_hero(
-                rubble_primary,
-                rname,
-                static_col,
-                location=(rloc[0], rloc[1], gz_r),
-                rotation_deg=rrot,
-                scale=rsc,
-                target_height_m=rh,
-                ground_to_z=gz_r,
-            )
-            ensure_prop_not_pitch_black(r_objs, min_linear_luma=0.14, roughness_floor=0.72)
+            if rubble_tpl is None:
+                rubble_tpl = import_gltf_hero(
+                    rubble_primary,
+                    rname,
+                    static_col,
+                    location=(rloc[0], rloc[1], gz_r),
+                    rotation_deg=rrot,
+                    scale=rsc,
+                    target_height_m=rh,
+                    ground_to_z=gz_r,
+                    center_xy=True,
+                    max_template_tris=9000,
+                )
+                tint_rubble_to_damp_concrete(rubble_tpl[1], target_rgb=(0.24, 0.235, 0.21), roughness_floor=0.80)
+            else:
+                instance_gltf_hero_copy(
+                    rubble_tpl[0],
+                    rubble_tpl[1],
+                    rname,
+                    static_col,
+                    location=(rloc[0], rloc[1], gz_r),
+                    rotation_deg=rrot,
+                    scale=rsc,
+                    target_height_m=rh,
+                    ground_to_z=gz_r,
+                    center_xy=True,
+                )
         placed_museum_assets.append(f"concrete_rubble:{rubble_primary.name}")
 
-    if (
-        heroes.get("hero_bunker_rubble_v3")
-        and rubble_primary
-        and heroes["hero_bunker_rubble_v3"].resolve() != rubble_primary.resolve()
-    ):
-        import_gltf_hero(
-            heroes["hero_bunker_rubble_v3"],
-            "Hero_DoorwayRubble_SpallExtra",
-            static_col,
-            location=(-0.92, 0.14, 0.0),
-            rotation_deg=(0.0, 0.0, 32.0),
-            target_height_m=0.38,
-            ground_to_z=-0.02,
-        )
-
+    # Instanced namaqualand_stones_01 template (6 threshold stone piles + 8 exterior mud-slope stone piles -> 1 shared mesh!)
+    stones_tpl: Optional[Tuple[Any, List[Any]]] = None
     if heroes.get("namaqualand_stones_01"):
         doorway_stones = [
-            ("Prop_ThresholdStones_L1", (-0.64,  0.14, 0.0), (0.0, 0.0,  40.0), 0.16),
-            ("Prop_ThresholdStones_L2", (-0.44, -0.24, 0.0), (0.0, 0.0, 128.0), 0.12),
-            ("Prop_ThresholdStones_R1", ( 0.64,  0.18, 0.0), (0.0, 0.0, -72.0), 0.15),
+            ("Prop_ThresholdStones_L1", (-0.66,  0.14, 0.0), (0.0, 0.0,  40.0), 0.16),
+            ("Prop_ThresholdStones_L2", (-0.46, -0.24, 0.0), (0.0, 0.0, 128.0), 0.12),
+            ("Prop_ThresholdStones_L3", (-0.54,  0.62, 0.0), (0.0, 0.0, -56.0), 0.17),
+            ("Prop_ThresholdStones_R1", ( 0.66,  0.18, 0.0), (0.0, 0.0, -72.0), 0.15),
             ("Prop_ThresholdStones_R2", ( 0.46, -0.30, 0.0), (0.0, 0.0,  18.0), 0.11),
+            ("Prop_ThresholdStones_R3", ( 0.56,  0.72, 0.0), (0.0, 0.0,  94.0), 0.16),
         ]
         for sname, sloc, srot, sh in doorway_stones:
-            import_gltf_hero(
-                heroes["namaqualand_stones_01"],
-                sname,
-                static_col,
-                location=sloc,
-                rotation_deg=srot,
-                target_height_m=sh,
-                ground_to_z=-0.012,
-            )
-    if heroes.get("boulder_01"):
-        doorway_chunks = [
-            ("Prop_ThresholdChunk_L1", (-0.72, -0.34, 0.0), (0.0, 0.0,  34.0), 0.21),
-            ("Prop_ThresholdChunk_L2", (-0.52,  0.62, 0.0), (0.0, 0.0, -52.0), 0.24),
-            ("Prop_ThresholdChunk_R1", ( 0.88, -0.36, 0.0), (0.0, 0.0, -28.0), 0.19),
-            ("Prop_ThresholdChunk_R2", ( 0.60,  0.76, 0.0), (0.0, 0.0,  86.0), 0.23),
-        ]
-        for bname, bloc, brot, bh in doorway_chunks:
-            bgz = terrain_height_at(bloc[0], bloc[1]) - 0.025 if bloc[1] > 0.45 else -0.015
-            import_gltf_hero(
-                heroes["boulder_01"],
-                bname,
-                static_col,
-                location=(bloc[0], bloc[1], bgz),
-                rotation_deg=brot,
-                target_height_m=bh,
-                ground_to_z=bgz,
-            )
+            sgz = terrain_height_at(sloc[0], sloc[1]) - 0.022 if sloc[1] > 0.45 else -0.012
+            if stones_tpl is None:
+                stones_tpl = import_gltf_hero(
+                    heroes["namaqualand_stones_01"],
+                    sname,
+                    static_col,
+                    location=(sloc[0], sloc[1], sgz),
+                    rotation_deg=srot,
+                    target_height_m=sh,
+                    ground_to_z=sgz,
+                    center_xy=True,
+                    max_template_tris=3500,
+                )
+                tint_rubble_to_damp_concrete(stones_tpl[1], target_rgb=(0.26, 0.24, 0.21), roughness_floor=0.80)
+            else:
+                instance_gltf_hero_copy(
+                    stones_tpl[0],
+                    stones_tpl[1],
+                    sname,
+                    static_col,
+                    location=(sloc[0], sloc[1], sgz),
+                    rotation_deg=srot,
+                    target_height_m=sh,
+                    ground_to_z=sgz,
+                    center_xy=True,
+                )
 
-    # 2c. Charred Banyan Stump 100% UNOBSTRUCTED on LEFT RISING MUD CREST (-1.18, 6.35, h=2.15m) (Crop 4!)
+    # 2c. Crop 4 Charred Banyan Stump 100% CENTERED & UNOBSTRUCTED on left crest (-1.55, 6.20, h=2.35m)!
     stump_path = heroes.get("hero_banyan_stump_v3") or heroes.get("tree_stump_scan")
     if stump_path:
         bx, by, _ = DIORAMA_METRICS["banyan_stump_pos_m"]
-        bz = terrain_height_at(bx, by) - 0.08  # Roots grip firmly into red mud crest (-8 cm sink!)
-        import_gltf_hero(
+        bz = terrain_height_at(bx, by) - 0.14  # Roots grip firmly into red-laterite crest (-14 cm sink!)
+        _, stump_objs = import_gltf_hero(
             stump_path,
             "Hero_BanyanStump_HillA1",
             static_col,
             location=(bx, by, bz),
             rotation_deg=(0.0, 0.0, -14.0),
-            target_height_m=2.15,
+            target_height_m=2.35,
             ground_to_z=bz,
+            center_xy=True,
         )
+        shade_charred_banyan_stump(stump_objs)
+        hero_world_bboxes["Hero_BanyanStump_HillA1"] = _log_world_bbox("Hero_BanyanStump_HillA1", stump_objs)
         placed_museum_assets.append(f"banyan_stump:{stump_path.name}")
 
-    # 2d. Compact Right-Flank Jute Burlap Sandbag Breastwork (STRICTLY x=+0.55..+2.10, y=4.45..5.15,
-    #     max_width <= 1.48 m, 4K hessian_230 beige-tan burlap weave + bottom red-mud wick — ZERO green camo!)
+    # 2d. Crop 2 Waist-High 1.00-1.08 m Curved Burlap Sandbag Breastwork (4K hessian_230, instanced courses!)
     sb_primary = heroes.get("sandbags_museum") or heroes.get("hero_sandbag_cluster_v3")
     if sb_primary:
-        sb_main_x, sb_main_y = 1.38, 4.82
-        sb_main_z = terrain_height_at(sb_main_x, sb_main_y) - 0.05
-        place_compact_sandbag_breastwork(
+        sb1_x, sb1_y = 0.75, 4.75
+        sb1_z = terrain_height_at(sb1_x, sb1_y) - 0.05
+        sb_t_root, sb_t_objs, sb1_objs = place_compact_sandbag_breastwork(
             sb_primary,
             "Hero_Sandbags_RightFlank",
             static_col,
             pbr,
-            location=(sb_main_x, sb_main_y, sb_main_z),
-            rotation_z_deg=-20.0,
-            target_height_m=0.98,
-            max_width_m=1.46,
-            ground_to_z=sb_main_z,
+            location=(sb1_x, sb1_y, sb1_z),
+            rotation_z_deg=-14.0,
+            target_height_m=1.04,
+            max_width_m=1.45,
+            ground_to_z=sb1_z,
+            template_pair=None,
         )
+        hero_world_bboxes["Hero_Sandbags_RightFlank"] = _log_world_bbox("Hero_Sandbags_RightFlank", sb1_objs)
         placed_museum_assets.append(f"Hero_Sandbags_RightFlank:{sb_primary.name}")
 
-        # Low angled front-left sandbag corner stack beside the kneeling soldier's front-left flank
-        sb_corner_x, sb_corner_y = 0.52, 4.66
-        sb_corner_z = terrain_height_at(sb_corner_x, sb_corner_y) - 0.05
-        place_compact_sandbag_breastwork(
+        sb2_x, sb2_y = 1.85, 4.95
+        sb2_z = terrain_height_at(sb2_x, sb2_y) - 0.05
+        _, _, sb2_objs = place_compact_sandbag_breastwork(
             sb_primary,
-            "Hero_Sandbags_SoldierFlank",
+            "Hero_Sandbags_RightFlankOuter",
             static_col,
             pbr,
-            location=(sb_corner_x, sb_corner_y, sb_corner_z),
-            rotation_z_deg=18.0,
-            target_height_m=0.78,
-            max_width_m=0.72,
-            ground_to_z=sb_corner_z,
+            location=(sb2_x, sb2_y, sb2_z),
+            rotation_z_deg=-26.0,
+            target_height_m=1.06,
+            max_width_m=1.45,
+            ground_to_z=sb2_z,
+            template_pair=(sb_t_root, sb_t_objs),
         )
-        placed_museum_assets.append(f"Hero_Sandbags_SoldierFlank:{sb_primary.name}")
+        hero_world_bboxes["Hero_Sandbags_RightFlankOuter"] = _log_world_bbox("Hero_Sandbags_RightFlankOuter", sb2_objs)
+        placed_museum_assets.append(f"Hero_Sandbags_RightFlankOuter:{sb_primary.name}")
 
-    # 2e. Real Objaverse Barbed-Wire Fence directly behind Right-Flank Sandbags framing the 3P soldier (Crop 2!)
+    # 2e. Instanced Barbed-Wire Fence directly behind Right-Flank Sandbags framing the 3P soldier (Crop 2!)
     if heroes.get("barbed_wire_fence"):
-        for bw_i, (bwx, bwy, bwyaw) in enumerate([(1.12, 5.40, -14.0), (2.15, 5.55, -24.0)]):
+        bw_tpl: Optional[Tuple[Any, List[Any]]] = None
+        for bw_i, (bwx, bwy, bwyaw) in enumerate([(1.12, 5.45, -14.0), (2.18, 5.60, -24.0)]):
             bwz = terrain_height_at(bwx, bwy) - 0.05
-            import_gltf_hero(
-                heroes["barbed_wire_fence"],
-                f"Hero_BarbedWireFence_{bw_i+1}",
-                static_col,
-                location=(bwx, bwy, bwz),
-                rotation_deg=(0.0, 0.0, bwyaw),
-                target_height_m=1.22,
-                ground_to_z=bwz,
-            )
+            if bw_tpl is None:
+                bw_tpl = import_gltf_hero(
+                    heroes["barbed_wire_fence"],
+                    f"Hero_BarbedWireFence_{bw_i+1}",
+                    static_col,
+                    location=(bwx, bwy, bwz),
+                    rotation_deg=(0.0, 0.0, bwyaw),
+                    target_height_m=1.24,
+                    ground_to_z=bwz,
+                    center_xy=True,
+                    max_template_tris=12000,
+                )
+            else:
+                instance_gltf_hero_copy(
+                    bw_tpl[0],
+                    bw_tpl[1],
+                    f"Hero_BarbedWireFence_{bw_i+1}",
+                    static_col,
+                    location=(bwx, bwy, bwz),
+                    rotation_deg=(0.0, 0.0, bwyaw),
+                    target_height_m=1.24,
+                    ground_to_z=bwz,
+                    center_xy=True,
+                )
         placed_museum_assets.append(f"barbed_wire_fence:{heroes['barbed_wire_fence'].name}")
     else:
         build_twisted_barbed_wire_strands(pbr, static_col)
 
-    # 2f. 18+ Mud-Embedded Slope Rocks, Shell Debris & Sparse Shell-Torn Slope Weeds (high-freq mud grit!)
+    # 2f. 20 Instanced Mud-Stained Exterior Boulders & Stones (12 boulder_01 + 8 namaqualand_stones_01 -> shared meshes!)
     if heroes.get("boulder_01"):
         slope_boulders = [
             (-1.62, 5.65,  14.0, 0.24),
@@ -3748,18 +4531,38 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
             (-0.18, 4.75, 112.0, 0.14),
             (-1.95, 6.75, -18.0, 0.28),
             ( 0.12, 6.15,  88.0, 0.20),
+            (-1.18, 3.45, -74.0, 0.21),
+            ( 0.28, 1.35,  42.0, 0.16),
         ]
+        boulder_tpl: Optional[Tuple[Any, List[Any]]] = None
         for idx_b, (rx, ry, ryaw, rh) in enumerate(slope_boulders):
             rz = terrain_height_at(rx, ry) - rh * 0.42  # Half-buried into churned red mud!
-            import_gltf_hero(
-                heroes["boulder_01"],
-                f"Prop_MudSlopeRock_{idx_b+1}",
-                static_col,
-                location=(rx, ry, rz),
-                rotation_deg=(8.0 * ((idx_b % 3) - 1), -6.0 * ((idx_b % 2) * 2 - 1), ryaw),
-                target_height_m=rh,
-                ground_to_z=rz,
-            )
+            rot_b = (8.0 * ((idx_b % 3) - 1), -6.0 * ((idx_b % 2) * 2 - 1), ryaw)
+            if boulder_tpl is None:
+                boulder_tpl = import_gltf_hero(
+                    heroes["boulder_01"],
+                    f"Prop_MudSlopeRock_{idx_b+1}",
+                    static_col,
+                    location=(rx, ry, rz),
+                    rotation_deg=rot_b,
+                    target_height_m=rh,
+                    ground_to_z=rz,
+                    center_xy=True,
+                    max_template_tris=3200,
+                )
+                tint_rubble_to_damp_concrete(boulder_tpl[1], target_rgb=(0.25, 0.17, 0.12), roughness_floor=0.78)
+            else:
+                instance_gltf_hero_copy(
+                    boulder_tpl[0],
+                    boulder_tpl[1],
+                    f"Prop_MudSlopeRock_{idx_b+1}",
+                    static_col,
+                    location=(rx, ry, rz),
+                    rotation_deg=rot_b,
+                    target_height_m=rh,
+                    ground_to_z=rz,
+                    center_xy=True,
+                )
     if heroes.get("namaqualand_stones_01"):
         slope_stones = [
             (-0.55, 1.65,  22.0, 0.12),
@@ -3773,59 +4576,127 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
         ]
         for idx_s, (sx, sy, syaw, sh) in enumerate(slope_stones):
             sz = terrain_height_at(sx, sy) - 0.025
-            import_gltf_hero(
-                heroes["namaqualand_stones_01"],
-                f"Prop_MudSlopeStones_{idx_s+1}",
-                static_col,
-                location=(sx, sy, sz),
-                rotation_deg=(0.0, 0.0, syaw),
-                target_height_m=sh,
-                ground_to_z=sz,
-            )
+            if stones_tpl is None:
+                stones_tpl = import_gltf_hero(
+                    heroes["namaqualand_stones_01"],
+                    f"Prop_MudSlopeStones_{idx_s+1}",
+                    static_col,
+                    location=(sx, sy, sz),
+                    rotation_deg=(0.0, 0.0, syaw),
+                    target_height_m=sh,
+                    ground_to_z=sz,
+                    center_xy=True,
+                    max_template_tris=3500,
+                )
+                tint_rubble_to_damp_concrete(stones_tpl[1], target_rgb=(0.26, 0.24, 0.21), roughness_floor=0.80)
+            else:
+                instance_gltf_hero_copy(
+                    stones_tpl[0],
+                    stones_tpl[1],
+                    f"Prop_MudSlopeStones_{idx_s+1}",
+                    static_col,
+                    location=(sx, sy, sz),
+                    rotation_deg=(0.0, 0.0, syaw),
+                    target_height_m=sh,
+                    ground_to_z=sz,
+                    center_xy=True,
+                )
 
-    # Sparse shell-torn slope edge ferns & grass around Banyan stump & mud crest edges (NEVER lush canopy!)
+    # Instanced battle-worn damp olive (0.16, 0.22, 0.10) sparse ferns & mud-slope grass (NEVER bright garden green!)
     if heroes.get("fern_02"):
-        for idx_f, (fx, fy, fyaw) in enumerate([(-2.05, 6.25, 24.0), (-0.42, 6.45, -42.0), (-1.58, 4.90, 66.0)]):
+        fern_tpl: Optional[Tuple[Any, List[Any]]] = None
+        for idx_f, (fx, fy, fyaw) in enumerate([(-2.10, 6.20, 24.0), (-0.42, 6.45, -42.0), (-1.58, 4.90, 66.0)]):
             fz = terrain_height_at(fx, fy) - 0.03
-            import_gltf_hero(
-                heroes["fern_02"], f"Prop_SlopeFern_{idx_f+1}", static_col, location=(fx, fy, fz), rotation_deg=(0.0, 0.0, fyaw), target_height_m=0.42, ground_to_z=fz
-            )
+            if fern_tpl is None:
+                fern_tpl = import_gltf_hero(
+                    heroes["fern_02"],
+                    f"Prop_SlopeFern_{idx_f+1}",
+                    static_col,
+                    location=(fx, fy, fz),
+                    rotation_deg=(0.0, 0.0, fyaw),
+                    target_height_m=0.40,
+                    ground_to_z=fz,
+                    center_xy=True,
+                    max_template_tris=3800,
+                )
+                darken_foliage_materials(fern_tpl[1], target_rgb=(0.16, 0.22, 0.10))
+            else:
+                instance_gltf_hero_copy(
+                    fern_tpl[0],
+                    fern_tpl[1],
+                    f"Prop_SlopeFern_{idx_f+1}",
+                    static_col,
+                    location=(fx, fy, fz),
+                    rotation_deg=(0.0, 0.0, fyaw),
+                    target_height_m=0.40,
+                    ground_to_z=fz,
+                    center_xy=True,
+                )
     if heroes.get("grass_medium_01"):
+        grass_tpl: Optional[Tuple[Any, List[Any]]] = None
         for idx_g, (gx, gy, gyaw) in enumerate(
-            [(-1.72, 5.30, 12.0), (0.05, 5.95, 88.0), (-0.82, 6.65, -55.0), (-1.35, 3.60, 44.0), (0.58, 5.35, -24.0)]
+            [(-1.78, 5.30, 12.0), (0.05, 5.95, 88.0), (-0.82, 6.65, -55.0), (-1.35, 3.60, 44.0), (0.58, 5.35, -24.0)]
         ):
             gz = terrain_height_at(gx, gy) - 0.02
-            import_gltf_hero(
-                heroes["grass_medium_01"], f"Prop_MudGrass_{idx_g+1}", static_col, location=(gx, gy, gz), rotation_deg=(0.0, 0.0, gyaw), target_height_m=0.26, ground_to_z=gz
-            )
+            if grass_tpl is None:
+                grass_tpl = import_gltf_hero(
+                    heroes["grass_medium_01"],
+                    f"Prop_MudGrass_{idx_g+1}",
+                    static_col,
+                    location=(gx, gy, gz),
+                    rotation_deg=(0.0, 0.0, gyaw),
+                    target_height_m=0.25,
+                    ground_to_z=gz,
+                    center_xy=True,
+                    max_template_tris=2800,
+                )
+                darken_foliage_materials(grass_tpl[1], target_rgb=(0.16, 0.22, 0.10))
+            else:
+                instance_gltf_hero_copy(
+                    grass_tpl[0],
+                    grass_tpl[1],
+                    f"Prop_MudGrass_{idx_g+1}",
+                    static_col,
+                    location=(gx, gy, gz),
+                    rotation_deg=(0.0, 0.0, gyaw),
+                    target_height_m=0.25,
+                    ground_to_z=gz,
+                    center_xy=True,
+                )
 
-    # 3. Dynamic Rigged Prefabs (KEPT IN SEPARATE COLLECTION — NEVER MERGED INTO STATIC WORLD!)
-    # 3a. 3P PAVN 1954 Soldier clearly visible in crisp 3/4 left profile at (0.88, 4.15) beside sandbags (Crop 2!)
+    # 3. Dynamic Rigged Prefabs (KEPT IN SEPARATE COLLECTION — center_xy=False so rig origins stay exact!)
+    # 3a. Crop 2: 3P PAVN 1954 Soldier kneeling in crisp 3/4 left profile at (0.95, 4.18), yaw=+112 deg, frame 30!
     if heroes.get("3p_pavn_1954_v3"):
         px, py, _ = DIORAMA_METRICS["soldier_3p_pos_m"]
-        pz = terrain_height_at(px, py) - 0.02  # Boots & knee solidly pressed into mud!
-        _, s3p_objs = import_gltf_hero(
+        pz = terrain_height_at(px, py) - 0.02  # Boots & right knee solidly pressed into mud!
+        s3p_root, s3p_objs = import_gltf_hero(
             heroes["3p_pavn_1954_v3"],
             "Dyn_3P_PAVN_Soldier1954",
             dynamic_col,
             location=(px, py, pz),
-            rotation_deg=(0.0, 0.0, 108.0),  # Crisp 3/4 left profile facing across mud slope!
+            rotation_deg=(0.0, 0.0, 112.0),  # Crisp 3/4 left profile beside/behind waist-high burlap sandbags!
             ground_to_z=pz,
+            center_xy=False,
         )
+        ground_3p_soldier_materials(s3p_objs, darken_mult=0.68)
         pose_3p_soldier_kneeling_behind_cover(
+            s3p_root,
             s3p_objs,
+            ground_z=pz,
             rifle_glb=heroes.get("mosin_3p_ref"),
             target_col=dynamic_col,
         )
+        hero_world_bboxes["Dyn_3P_PAVN_Soldier1954"] = _log_world_bbox("Dyn_3P_PAVN_Soldier1954", s3p_objs, evaluated=True)
         placed_museum_assets.append(f"3p_soldier:{heroes['3p_pavn_1954_v3'].name}")
 
-    # 3b. Foreground 1P Rigged Mosin-Nagant M44 + 1P Hands & Olive Sleeve (Crop 1 — Iconic Bodycam Framing!)
+    # 3b. Crop 1: Foreground 1P Rigged Mosin-Nagant M44 + 1P Hands (rigid 6-DOF baked Idle_Mosin @ frame 1!)
     mosin_root: Any = None
     mosin_objs: List[Any] = []
     cam_pos = Vector(BODYCAM_OPTICS["cam_pos_m"])
-    # Hero lower-right foreground framing matching concept_01 Crop 1 (barrel angled up-left toward mud crest!)
-    wpn_pos = cam_pos + Vector((0.155, 0.355, -0.175))
-    wpn_rot_deg = (12.5, -5.0, 27.5)
+    # Calibrated shouldered Bodycam framing: receiver/bolt centered in Crop 1, left hand cradling forend,
+    # right hand gripping stock wrist in bottom-right corner, shoulders strictly BEHIND cam_pos.y = -2.05!
+    wpn_pos = cam_pos + Vector((0.138, 0.238, -0.170))
+    wpn_rot_deg = (5.5, -4.0, 27.5)
 
     if heroes.get("1p_mosin_m44_rigged_v3"):
         mosin_root, mosin_objs = import_gltf_hero(
@@ -3834,8 +4705,10 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
             dynamic_col,
             location=tuple(wpn_pos),
             rotation_deg=wpn_rot_deg,
+            center_xy=False,
         )
-        calibrate_mosin_m44_materials(mosin_objs)
+        calibrate_mosin_m44_materials(mosin_objs, pbr_index=pbr)
+        hero_world_bboxes["Dyn_1P_MosinM44"] = _log_world_bbox("Dyn_1P_MosinM44", mosin_objs)
         placed_museum_assets.append(f"1p_mosin:{heroes['1p_mosin_m44_rigged_v3'].name}")
 
     hand_align_info: Dict[str, Any] = {}
@@ -3846,10 +4719,12 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
             dynamic_col,
             location=(0.0, 0.0, 0.0),
             rotation_deg=(0.0, 0.0, 0.0),
+            center_xy=False,
         )
         enforce_pavn_sleeve_and_hand_materials(hands_objs)
         if mosin_root is not None and mosin_objs:
             hand_align_info = align_1p_hands_to_mosin_sockets(hands_root, hands_objs, mosin_root, mosin_objs)
+        hero_world_bboxes["Dyn_1P_HandsArms"] = _log_world_bbox("Dyn_1P_HandsArms", hands_objs, evaluated=True)
         placed_museum_assets.append(f"1p_hands:{heroes['1p_hands_arms_v3'].name}")
 
     # 4. Authentic 6.4 mm Bodycam Camera & 100% ADS Iron-Sight Close-Up Camera
@@ -3948,6 +4823,13 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
             }
 
     static_tris = sum(sum(max(1, len(p.vertices) - 2) for p in o.data.polygons) for o in static_render_meshes)
+    unique_static_data = {o.data for o in static_render_meshes if o.data is not None}
+    static_unique_mesh_tris = sum(sum(max(1, len(p.vertices) - 2) for p in m.polygons) for m in unique_static_data)
+    log(
+        "STATS",
+        f"Static tris: rendered_instances={static_tris:,} (budget <= 650,000), "
+        f"unique_mesh_datablocks={static_unique_mesh_tris:,} ({len(unique_static_data)} unique meshes / {len(static_render_meshes)} instances)",
+    )
 
     telemetry = {
         "schema_version": "3.0.0",
@@ -3961,9 +4843,13 @@ def assemble_and_render_shot1(args: argparse.Namespace) -> int:
         "vertex_color_rgba_contract": VERTEX_COLOR_CHANNELS,
         "lighting": light_info,
         "hand_socket_alignment": hand_align_info,
+        "hero_world_bboxes": hero_world_bboxes,
         "placed_museum_and_hero_assets": placed_museum_assets,
         "zero_procedural_hero_enforced": True,
         "static_world_tris": static_tris,
+        "static_unique_mesh_tris": static_unique_mesh_tris,
+        "static_unique_mesh_count": len(unique_static_data),
+        "static_instance_count": len(static_render_meshes),
         "renders": {
             "shot1_cycles_1080p": {
                 "path": str(shot1_png),
@@ -4018,10 +4904,10 @@ def run_dry_run_validation(repo_dir: Path, assets_dir: Path, out_dir: Path) -> i
     sandbag_y = DIORAMA_METRICS["sandbag_line_y_m"]
     assert abs(sandbag_y - soldier_y) >= 0.30, "3P PAVN soldier MUST kneel cleanly separated from sandbag parapet, never on top!"
 
-    # 3. Verify sleeve albedo stays strictly inside Linear [0.14, 0.18] (anti-black-crush)
+    # 3. Verify sleeve albedo stays strictly inside weathered dark olive-drab Linear [0.060, 0.120]
     s_lin = DIORAMA_METRICS["pavn_sleeve_linear_albedo"]
     s_luma = 0.2126 * s_lin[0] + 0.7152 * s_lin[1] + 0.0722 * s_lin[2]
-    assert 0.135 <= s_luma <= 0.185, f"1P sleeve linear luma {s_luma:.4f} outside [0.14, 0.18] anti-crush band!"
+    assert 0.060 <= s_luma <= 0.120, f"1P sleeve linear luma {s_luma:.4f} outside [0.060, 0.120] dark olive-drab band!"
 
     # 4. Verify terrain continuity at doorway threshold & crest landmarks
     z_bunker = terrain_height_at(0.0, 0.0)
@@ -4053,15 +4939,21 @@ def run_dry_run_validation(repo_dir: Path, assets_dir: Path, out_dir: Path) -> i
         },
         "tactical_composition_verified": {
             "bunker_wall_thickness_m": DIORAMA_METRICS["bunker_wall_thickness_m"],
+            "bunker_concrete_texture": "concrete_wall_008",
             "bunker_vertical_formwork_grooves": True,
             "bunker_damp_seepage_and_puddles": True,
-            "doorway_concrete_rubble_clusters": 17,
+            "timber_beams_longitudinal_uvs": True,
+            "doorway_concrete_rubble_clusters": 16,
+            "exterior_mud_boulders_and_stones": 20,
+            "mesh_instancing_enabled": True,
+            "static_prop_center_xy_enabled": True,
             "sandbag_cover_height_m": sb_h,
-            "sandbag_right_flank_max_width_m": 1.46,
+            "sandbag_right_flank_max_width_m": 1.45,
             "sandbag_hessian_burlap_retextured": True,
+            "soldier_3p_kneel_frame": 30,
             "soldier_sandbag_clearance_m": round(abs(sandbag_y - soldier_y), 2),
             "sleeve_linear_luma": round(s_luma, 4),
-            "hands_grip_socket_ik_aligned": True,
+            "hands_grip_socket_rigid6dof_aligned": True,
             "exterior_3d_jungle_mountain_layers": 4,
             "lightmap_single_pass_proxy_enabled": True,
             "hdri_horizon_pasture_masked": True,
