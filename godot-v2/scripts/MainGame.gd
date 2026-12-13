@@ -1343,6 +1343,9 @@ func _execute_remote_command(cmd: Dictionary) -> void:
 			_update_collision_stance()
 		"weapon":
 			var wid := String(cmd.get("weapon_id", "WPN_MosinM44"))
+			# Strict Historical Era-Lock even on remote IPC weapon commands!
+			if active_world_key == "hanoi_1946" and wid in ["WPN_MosinM44", "WPN_PPSh41", "WPN_MAT49"]:
+				wid = "WPN_StenMkII"
 			_equip_weapon_mesh(wid)
 		"zero_hud":
 			if cmd.has("enabled"):
@@ -2134,15 +2137,18 @@ func _tick_combatants_ai(dt: float) -> void:
 			c["grenade_cooldown"] = rng.randf_range(16.0, 24.0)
 			_throw_enemy_grenade(enemy_eye, player_rig.global_position)
 
-		# Realistic 2-3 round burst cadence
+		# Realistic 2-3 round burst cadence (re-verify has_los between rounds so zero wall-clipping!)
 		var burst_left := int(c["burst_remaining"])
 		if burst_left > 0:
-			var bt := float(c["burst_timer"]) - dt
-			c["burst_timer"] = bt
-			if bt <= 0.0:
-				_fire_enemy_round(c, enemy_eye, player_eye, dist_m)
-				c["burst_remaining"] = burst_left - 1
-				c["burst_timer"] = 0.24
+			if not has_los:
+				c["burst_remaining"] = 0
+			else:
+				var bt := float(c["burst_timer"]) - dt
+				c["burst_timer"] = bt
+				if bt <= 0.0:
+					_fire_enemy_round(c, enemy_eye, player_eye, dist_m)
+					c["burst_remaining"] = burst_left - 1
+					c["burst_timer"] = 0.24
 		else:
 			var f_cd := float(c["fire_cooldown"]) - dt
 			c["fire_cooldown"] = f_cd
