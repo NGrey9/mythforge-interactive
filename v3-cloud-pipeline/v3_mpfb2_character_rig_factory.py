@@ -1489,8 +1489,21 @@ def _create_mpfb2_pavn_human() -> Tuple[Any, Optional[Any], List[Any]]:
 
     _normalize_character_facing_plus_y(basemesh, rig_obj, attachments)
     # Bake MPFB2 macro phenotype shape keys permanently into vertex coords so downstream
-    # 1P slicing and LOD0 decimation modifiers never fail with "mesh with shape keys".
+    # MASK apply, 1P slicing, and LOD0 decimation modifiers never fail with "mesh with shape keys".
     _bake_and_clear_shape_keys(basemesh)
+    # CRITICAL: Permanently apply MPFB2's MASK modifier(s) BEFORE rigging/export so invisible
+    # MPFB2 HelperGeometry & JointCubes (face curtain & ankle boxes) are deleted from mesh data
+    # forever and can NEVER reappear when glTF strips non-bone vertex groups!
+    _select_only([basemesh], basemesh)
+    v_pre_mask = len(basemesh.data.vertices)
+    for mod in list(basemesh.modifiers):
+        if mod.type == "MASK":
+            try:
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+            except Exception as exc:
+                log("MPFB2", f"MASK modifier apply note on '{mod.name}': {exc}")
+    if len(basemesh.data.vertices) != v_pre_mask:
+        log("MPFB2", f"Permanently pruned MPFB2 helper cages via MASK apply: {v_pre_mask} -> {len(basemesh.data.vertices)} verts")
     for att in attachments:
         _bake_and_clear_shape_keys(att)
     if eyes_obj is not None:
@@ -4085,9 +4098,9 @@ def _build_1p_hero_skin_source_material(
     crease_albedo_rng = nt.nodes.new("ShaderNodeMapRange")
     crease_albedo_rng.clamp = True
     crease_albedo_rng.inputs["From Min"].default_value = 0.0
-    crease_albedo_rng.inputs["From Max"].default_value = 0.18
-    crease_albedo_rng.inputs["To Min"].default_value = 0.74
-    crease_albedo_rng.inputs["To Max"].default_value = 1.04
+    crease_albedo_rng.inputs["From Max"].default_value = 0.25
+    crease_albedo_rng.inputs["To Min"].default_value = 0.96
+    crease_albedo_rng.inputs["To Max"].default_value = 1.01
     nt.links.new(knuckle_vor.outputs["Distance"], crease_albedo_rng.inputs["Value"])
 
     micro_albedo_mul = nt.nodes.new("ShaderNodeMath")
@@ -4103,34 +4116,34 @@ def _build_1p_hero_skin_source_material(
     micro_skin_mix = nt.nodes.new("ShaderNodeMix")
     micro_skin_mix.data_type = "RGBA"
     micro_skin_mix.blend_type = "MULTIPLY"
-    micro_skin_mix.inputs["Factor"].default_value = 0.82
+    micro_skin_mix.inputs["Factor"].default_value = 0.42
     nt.links.new(mottle_mix.outputs["Result"], micro_skin_mix.inputs["A"])
     nt.links.new(micro_albedo_rgb.outputs["Color"], micro_skin_mix.inputs["B"])
 
-    # Branching dorsal veins & tendons beneath weathered epidermis (organically masked)
+    # Ultra-subtle dorsal veins beneath weathered epidermis (zero reptilian/cracked-mud Voronoi cells!)
     vein_vor = nt.nodes.new("ShaderNodeTexVoronoi")
     vein_vor.feature = "DISTANCE_TO_EDGE"
-    vein_vor.inputs["Scale"].default_value = 28.0
+    vein_vor.inputs["Scale"].default_value = 24.0
     nt.links.new(geom.outputs["Position"], vein_vor.inputs["Vector"])
 
     vein_ramp = nt.nodes.new("ShaderNodeValToRGB")
     vein_ramp.color_ramp.elements[0].position = 0.0
     vein_ramp.color_ramp.elements[0].color = (1.0, 1.0, 1.0, 1.0)
-    vein_ramp.color_ramp.elements[1].position = 0.095
+    vein_ramp.color_ramp.elements[1].position = 0.055
     vein_ramp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
     nt.links.new(vein_vor.outputs["Distance"], vein_ramp.inputs["Fac"])
 
     vein_mask_noise = nt.nodes.new("ShaderNodeTexNoise")
-    vein_mask_noise.inputs["Scale"].default_value = 11.0
+    vein_mask_noise.inputs["Scale"].default_value = 9.0
     vein_mask_noise.inputs["Detail"].default_value = 4.0
     nt.links.new(geom.outputs["Position"], vein_mask_noise.inputs["Vector"])
 
     vein_mask_range = nt.nodes.new("ShaderNodeMapRange")
     vein_mask_range.clamp = True
-    vein_mask_range.inputs["From Min"].default_value = 0.34
-    vein_mask_range.inputs["From Max"].default_value = 0.70
+    vein_mask_range.inputs["From Min"].default_value = 0.48
+    vein_mask_range.inputs["From Max"].default_value = 0.78
     vein_mask_range.inputs["To Min"].default_value = 0.0
-    vein_mask_range.inputs["To Max"].default_value = 0.42
+    vein_mask_range.inputs["To Max"].default_value = 0.08
     nt.links.new(vein_mask_noise.outputs["Fac"], vein_mask_range.inputs["Value"])
 
     vein_fac = nt.nodes.new("ShaderNodeMath")
@@ -4260,19 +4273,19 @@ def _build_1p_hero_skin_source_material(
 
     crease_blend = nt.nodes.new("ShaderNodeMix")
     crease_blend.data_type = "FLOAT"
-    crease_blend.inputs["Factor"].default_value = 0.36
+    crease_blend.inputs["Factor"].default_value = 0.04
     nt.links.new(pore_blend.outputs["Result"], crease_blend.inputs["A"])
     nt.links.new(knuckle_vor.outputs["Distance"], crease_blend.inputs["B"])
 
     bump_height = nt.nodes.new("ShaderNodeMix")
     bump_height.data_type = "FLOAT"
-    bump_height.inputs["Factor"].default_value = 0.26
+    bump_height.inputs["Factor"].default_value = 0.08
     nt.links.new(crease_blend.outputs["Result"], bump_height.inputs["A"])
     nt.links.new(vein_fac.outputs["Value"], bump_height.inputs["B"])
 
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.85
-    bump.inputs["Distance"].default_value = 0.0038
+    bump.inputs["Strength"].default_value = 0.42
+    bump.inputs["Distance"].default_value = 0.0018
     nt.links.new(bump_height.outputs["Result"], bump.inputs["Height"])
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -5828,17 +5841,33 @@ def _mount_modular_glb_on_socket(
             backup_mesh = m.data.copy()
             remesh_ok = False
             try:
-                _select_only([m], m)
-                sol = m.modifiers.new("HelmetCorkThickness", "SOLIDIFY")
-                sol.thickness = 0.0085
-                sol.offset = 0.0
-                if hasattr(sol, "use_even_offset"):
-                    sol.use_even_offset = True
-                bpy.ops.object.modifier_apply(modifier=sol.name)
+                # Spike-proof bounded radial cork shell thickening (+6 mm strictly along radial vector from
+                # interior center (0,0,-0.04) — NEVER uses SOLIDIFY use_even_offset which explodes to 2 m on
+                # acute non-manifold scan corners!) + hard radius clamp <= 0.19 m before VOXEL REMESH + SMOOTH!
+                bm_rad = bmesh.new()
+                bm_rad.from_mesh(m.data)
+                inner_center = Vector((0.0, 0.0, -0.04))
+                orig_geom = list(bm_rad.verts) + list(bm_rad.edges) + list(bm_rad.faces)
+                dup = bmesh.ops.duplicate(bm_rad, geom=orig_geom)
+                for g in dup["geom"]:
+                    if isinstance(g, bmesh.types.BMVert):
+                        rvec = g.co - inner_center
+                        rdir = rvec.normalized() if rvec.length > 1e-4 else Vector((0.0, 0.0, 1.0))
+                        g.co = g.co + rdir * 0.0065
+                for v in bm_rad.verts:
+                    off = v.co - Vector((0.0, 0.0, 0.04))
+                    if off.length > 0.19:
+                        v.co = Vector((0.0, 0.0, 0.04)) + off.normalized() * 0.19
+                bmesh.ops.recalc_face_normals(bm_rad, faces=list(bm_rad.faces))
+                bm_rad.normal_update()
+                bm_rad.to_mesh(m.data)
+                bm_rad.free()
+                m.data.update()
 
+                _select_only([m], m)
                 rem = m.modifiers.new("HelmetVoxelRemesh", "REMESH")
                 rem.mode = "VOXEL"
-                rem.voxel_size = 0.0055
+                rem.voxel_size = 0.0060
                 rem.use_smooth_shade = True
                 if hasattr(rem, "adaptivity"):
                     rem.adaptivity = 0.0
@@ -5846,8 +5875,8 @@ def _mount_modular_glb_on_socket(
 
                 if len(m.data.polygons) >= 100:
                     sm = m.modifiers.new("HelmetSmooth", "SMOOTH")
-                    sm.factor = 0.55
-                    sm.iterations = 5
+                    sm.factor = 0.60
+                    sm.iterations = 8
                     bpy.ops.object.modifier_apply(modifier=sm.name)
                     remesh_ok = True
             except Exception as exc:

@@ -3445,10 +3445,13 @@ def remesh_and_ground_charred_banyan_stump(
         return list(stump_objs)
 
     bpy.context.view_layer.update()
+    keep_obj = meshes[0]
+    extra_names = [o.name for o in stump_objs if o is not keep_obj]
+    root_name = stump_root.name if stump_root is not None else None
     bpy.ops.object.select_all(action="DESELECT")
     for m in meshes:
         m.select_set(True)
-    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.context.view_layer.objects.active = keep_obj
     if len(meshes) > 1:
         bpy.ops.object.join()
     stump_obj = bpy.context.view_layer.objects.active
@@ -3460,11 +3463,14 @@ def remesh_and_ground_charred_banyan_stump(
     stump_obj.matrix_world = mw_init
     if stump_obj.data.users > 1:
         stump_obj.data = stump_obj.data.copy()
-    for extra in stump_objs:
-        if extra != stump_obj and extra.name in bpy.data.objects:
-            bpy.data.objects.remove(extra, do_unlink=True)
-    if stump_root is not None and stump_root.name in bpy.data.objects:
-        bpy.data.objects.remove(stump_root, do_unlink=True)
+    for ename in extra_names:
+        eobj = bpy.data.objects.get(ename)
+        if eobj is not None and eobj is not stump_obj:
+            bpy.data.objects.remove(eobj, do_unlink=True)
+    if root_name:
+        robj = bpy.data.objects.get(root_name)
+        if robj is not None and robj is not stump_obj:
+            bpy.data.objects.remove(robj, do_unlink=True)
     if stump_obj.name not in static_col.objects:
         static_col.objects.link(stump_obj)
     bpy.context.view_layer.update()
