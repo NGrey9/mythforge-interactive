@@ -6453,9 +6453,9 @@ def build_shot1_hill_a1_bunker_dawn(
         "dark_wood",
         uv_scale=(1.2, 1.2, 1.2),
         box_proj=True,
-        disp_scale=0.025,
-        rough_scale=1.08,
-        albedo_tint=(0.14, 0.11, 0.09),  # Artillery-charred blackened Banyan bark!
+        disp_scale=0.028,
+        rough_scale=1.12,
+        albedo_tint=(0.055, 0.042, 0.032),  # Deep artillery-charred blackened Banyan bark popping against mist!
     )
     mat_rubble = mats.make_pbr(
         "Mat_ConcreteRubble",
@@ -6735,17 +6735,18 @@ def build_shot1_hill_a1_bunker_dawn(
 
     ground_obj_to_z(lib.place("boulder_01", (2.6, 8.2, _hill_a1_z(2.6, 8.2)), (0, 0, 42.0), scale=0.92, tag_prefix="HillA1"), _hill_a1_z(2.6, 8.2) - 0.05)
 
-    # [P0-2] Crisp backlit crimson 5-star Vietnam Flag flying 100% UNCLIPPED inside upper doorway sky window!
-    flag_x, flag_y = 0.44, 9.40
-    flag_z = _hill_a1_z(flag_x, flag_y) - 0.05
+    # [P0-2] Crisp backlit crimson 5-star Vietnam Flag flying IN FRONT OF distant crest & 100% UNCLIPPED in doorway sky!
+    # At y=7.20m: doorway top lintel sightline = 3.27m; ridge silhouette ~2.25m -> flag spans z=2.28..3.02m!
+    flag_x, flag_y = 0.62, 7.20
+    flag_z = _hill_a1_z(flag_x, flag_y)
     build_vietnam_flag_on_pole(
         (flag_x, flag_y, flag_z),
-        pole_height=2.15,
+        pole_height=2.78,
         mat_flag=mat_flag,
         mat_wood=mat_wood_pole,
         wind_yaw_deg=172.0,
-        fw=1.24,
-        fh=0.82,
+        fw=1.18,
+        fh=0.74,
     )
 
     # [P0-3] REAL KNEELING 3/4-Profile Viet Minh 1954 Ally crouched low behind right sandbags aiming up Hill A1!
@@ -6820,22 +6821,22 @@ def build_shot1_hill_a1_bunker_dawn(
     )
     add_light(
         "Bunker_SkyBounce_Fill", "AREA", (-0.10, 1.05, 1.25),
-        energy=210.0, color=(0.78, 0.87, 1.0), look_at=(-0.15, -3.5, 1.10),
+        energy=185.0, color=(0.78, 0.87, 1.0), look_at=(-0.15, -3.5, 1.10),
         size_x=1.80, size_y=2.05, visible_camera=False,
     )
     add_light(
-        "Bunker_InteriorAmbient_Soft", "AREA", (0.25, -2.2, 2.30),
-        energy=72.0, color=(0.78, 0.84, 0.92), look_at=(0.5, -0.8, 0.65),
-        size_x=2.8, size_y=2.1, visible_camera=False,
+        "Bunker_InteriorAmbient_Soft", "AREA", (0.25, -0.85, 2.32),
+        energy=36.0, color=(0.78, 0.84, 0.92), look_at=(0.2, -0.4, 0.55),
+        size_x=2.6, size_y=1.9, visible_camera=False,
     )
     add_volumetric_atmosphere(
         "Vol_BunkerDoorwayMist",
         center=(0.0, 8.0, 3.2),
         size=(20.0, 24.0, 8.5),
-        density=0.0052,
+        density=0.0028,
         anisotropy=0.72,
         color=(0.86, 0.90, 0.96),
-        noise_variation=0.30,
+        noise_variation=0.28,
     )
 
     # 8. [P0-3] 14mm f/7.1 Bodycam Camera + Matte Deep-Creased Dark-Khaki 1P Arms + GoPro Vignette Optics!
@@ -6852,7 +6853,7 @@ def build_shot1_hill_a1_bunker_dawn(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-9.2, pitch_deg=-2.2, roll_deg=-11.0,
-        sleeve_rgb=(0.15, 0.17, 0.10), wet_rain=True,
+        sleeve_rgb=(0.08, 0.10, 0.055), wet_rain=True,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=0.98, glare_mix=-0.46, glare_size=8,
