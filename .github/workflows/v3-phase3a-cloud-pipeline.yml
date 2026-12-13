@@ -94,23 +94,31 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /tmp/v3_assets
-          key: p54-v3-foundry-v1-${{ hashFiles('v3-cloud-pipeline/v3_asset_foundry_t4x2.py', 'v3-cloud-pipeline/v3_mpfb2_character_rig_factory.py') }}
+          key: p54-v3-foundry-v2-${{ hashFiles('v3-cloud-pipeline/v3_asset_foundry_t4x2.py', 'v3-cloud-pipeline/v3_mpfb2_character_rig_factory.py') }}
+          restore-keys: |
+            p54-v3-foundry-v2-
+            p54-v3-foundry-v1-
 
       - name: Run V3 Asset Foundry (Cloud CPU Mode — Zero Procedural Heroes)
-        if: steps.cache-foundry.outputs.cache-hit != 'true'
         run: |
-          mkdir -p /tmp/v3_assets /tmp/p54_v3_cache
-          python v3-cloud-pipeline/v3_asset_foundry_t4x2.py \
-            --cloud-cpu-mode \
-            --out-dir /tmp/v3_assets \
-            --cache-dir /tmp/p54_v3_cache \
-            --repo-dir "$GITHUB_WORKSPACE" \
-            --blender-bin /tmp/blender42/blender \
-            --update-repo-provenance
-          rm -rf /tmp/p54_v3_cache /tmp/v3_assets/_tmp /tmp/v3_assets/heroes/_baked_textures || true
-          find /tmp/v3_assets -maxdepth 3 -ls
+          mkdir -p /tmp/v3_assets /tmp/p54_v3_cache /tmp/v3_release_stage
+          if [ -f /tmp/v3_assets/heroes/3p_pavn_1954_v3.glb ] && [ -f /tmp/v3_assets/heroes/1p_hands_arms_v3.glb ] && [ -f /tmp/v3_assets/heroes/1p_mosin_m44_rigged_v3.glb ]; then
+            echo "[CACHE-HIT] All 3 core hero GLBs already present in /tmp/v3_assets/heroes — skipping Foundry!"
+          else
+            set -o pipefail
+            python v3-cloud-pipeline/v3_asset_foundry_t4x2.py \
+              --cloud-cpu-mode \
+              --out-dir /tmp/v3_assets \
+              --cache-dir /tmp/p54_v3_cache \
+              --repo-dir "$GITHUB_WORKSPACE" \
+              --blender-bin /tmp/blender42/blender \
+              --update-repo-provenance 2>&1 | tee /tmp/v3_release_stage/step9_foundry.log
+            rm -rf /tmp/p54_v3_cache /tmp/v3_assets/_tmp /tmp/v3_assets/heroes/_baked_textures || true
+          fi
+          ls -lh /tmp/v3_assets/heroes || true
 
-      - name: Stage & Upload Foundry Turntables + Provenance to GitHub Release immediately
+      - name: Stage & Upload Foundry Turntables + Provenance + Logs to GitHub Release immediately
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -139,11 +147,12 @@ jobs:
 
       - name: Assemble Shot 1 Diorama + Cycles OIDN 1080p + ADS Close-Up + 6-Crop + Lightmap + Static GLB
         run: |
-          mkdir -p /tmp/v3_shot1_out
+          mkdir -p /tmp/v3_shot1_out /tmp/v3_release_stage
           SAMPLES="${{ inputs.cycles_samples || '96' }}"
           ADS_SAMPLES="${{ inputs.ads_samples || '48' }}"
           LM_SAMPLES="${{ inputs.lightmap_samples || '24' }}"
-          /tmp/blender42/blender -b --factory-startup \
+          set -o pipefail
+          /tmp/blender42/blender -b --factory-startup --python-exit-code 1 \
             -P v3-cloud-pipeline/v3_assemble_shot1_diorama.py -- \
             --cloud-cpu-mode \
             --assets-dir /tmp/v3_assets \
@@ -152,7 +161,7 @@ jobs:
             --samples "$SAMPLES" \
             --ads-samples "$ADS_SAMPLES" \
             --lightmap-samples "$LM_SAMPLES" \
-            --lightmap-res 2048
+            --lightmap-res 2048 2>&1 | tee /tmp/v3_release_stage/step11_shot1.log
           ls -lh /tmp/v3_shot1_out
 
       - name: Ensure 6-Crop 1:1 Contact Sheet & Package Phase 3A Asset Bundle (<= 180 MB)
@@ -242,13 +251,16 @@ jobs:
           print(json.dumps(summary, indent=2))
           PY
 
-      - name: Upload Shot 1 Cycles Renders, 6-Crop Sheet & Phase 3A Bundle to GitHub Release
+      - name: Upload Shot 1 Cycles Renders, 6-Crop Sheet, Logs & Phase 3A Bundle to GitHub Release
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           shopt -s nullglob
           FILES=(/tmp/v3_release_stage/*)
-          gh release upload "$RELEASE_TAG" "${FILES[@]}" --clobber
+          if [ ${#FILES[@]} -gt 0 ]; then
+            gh release upload "$RELEASE_TAG" "${FILES[@]}" --clobber
+          fi
           echo "PUBLISHED TO https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
 
       - name: Upload Workflow Artifact Backup

@@ -1009,7 +1009,33 @@ def fetch_cc0_fabric_pbr_maps(
 # =============================================================================
 
 def _reset_blender_scene() -> Any:
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    """Clear all scene objects & orphan datablocks WITHOUT calling read_factory_settings (keeps MPFB2 registered!)."""
+    try:
+        if bpy.context.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+    except Exception:
+        pass
+    for obj in list(bpy.data.objects):
+        try:
+            bpy.data.objects.remove(obj, do_unlink=True)
+        except Exception:
+            pass
+    for col in (
+        bpy.data.meshes,
+        bpy.data.armatures,
+        bpy.data.materials,
+        bpy.data.cameras,
+        bpy.data.lights,
+        bpy.data.actions,
+        bpy.data.images,
+        bpy.data.collections,
+    ):
+        for db in list(col):
+            if getattr(db, "users", 0) == 0:
+                try:
+                    col.remove(db)
+                except Exception:
+                    pass
     scene = bpy.context.scene
     if scene.world is None:
         scene.world = bpy.data.worlds.new("P54_Studio_World")
@@ -3170,7 +3196,20 @@ def build_3p_pavn_1954_prefab(
 
     # 1. Generate 1.66 m Southeast Asian adult male from MPFB2 CC0 (or logged fallback)
     if bootstrap.mpfb2_active:
-        body_obj, raw_rig, face_attachments = _create_mpfb2_pavn_human()
+        try:
+            body_obj, raw_rig, face_attachments = _create_mpfb2_pavn_human()
+        except Exception as mpfb_exc:
+            import traceback
+            log("MPFB2", f"ERROR in _create_mpfb2_pavn_human(): {mpfb_exc}\n{traceback.format_exc()}")
+            fb = _prepare_blender_human_base_meshes_fallback(cache_dir, True, f"runtime _create_mpfb2_pavn_human: {mpfb_exc}")
+            bootstrap.mpfb2_active = False
+            bootstrap.provenance_status = fb.provenance_status
+            bootstrap.origin_type = fb.origin_type
+            bootstrap.source_url = fb.source_url
+            bootstrap.fallback_blend_path = fb.fallback_blend_path
+            bootstrap.warning = fb.warning
+            scene = _reset_blender_scene()
+            body_obj, raw_rig, face_attachments = _load_fallback_blender_human_mesh(str(fb.fallback_blend_path))
     else:
         if not bootstrap.fallback_blend_path:
             raise RuntimeError("Fallback requested without fallback_blend_path")
@@ -3453,10 +3492,23 @@ def build_1p_hands_arms_prefab(
 
     # 1. Generate anatomical MPFB2 CC0 male base mesh (or explicit logged fallback)
     if bootstrap.mpfb2_active:
-        body_obj, raw_rig, face_attachments = _create_mpfb2_pavn_human()
-        for att in face_attachments:
-            if att.name in bpy.data.objects:
-                bpy.data.objects.remove(att, do_unlink=True)
+        try:
+            body_obj, raw_rig, face_attachments = _create_mpfb2_pavn_human()
+            for att in face_attachments:
+                if att.name in bpy.data.objects:
+                    bpy.data.objects.remove(att, do_unlink=True)
+        except Exception as mpfb_exc:
+            import traceback
+            log("MPFB2", f"ERROR in 1P _create_mpfb2_pavn_human(): {mpfb_exc}\n{traceback.format_exc()}")
+            fb = _prepare_blender_human_base_meshes_fallback(cache_dir, True, f"runtime 1P _create_mpfb2_pavn_human: {mpfb_exc}")
+            bootstrap.mpfb2_active = False
+            bootstrap.provenance_status = fb.provenance_status
+            bootstrap.origin_type = fb.origin_type
+            bootstrap.source_url = fb.source_url
+            bootstrap.fallback_blend_path = fb.fallback_blend_path
+            bootstrap.warning = fb.warning
+            scene = _reset_blender_scene()
+            body_obj, raw_rig, _ = _load_fallback_blender_human_mesh(str(fb.fallback_blend_path))
     else:
         if not bootstrap.fallback_blend_path:
             raise RuntimeError("Fallback requested without fallback_blend_path")

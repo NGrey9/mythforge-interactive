@@ -3425,6 +3425,8 @@ def run_stage4_characters_and_mosin(
                 blender_bin,
                 "-b",
                 "--factory-startup",
+                "--python-exit-code",
+                "1",
                 "-P",
                 factory_script,
                 "--",
