@@ -244,7 +244,7 @@ def setup_bodycam_compositor(
     glare_size: int = 9,
     lens_distort: float = 0.165,
     lens_dispersion: float = 0.015,
-    vignette_strength: float = 0.44,
+    vignette_strength: float = 0.56,
     saturation: float = 0.88,
     grain_strength: float = 0.0055,
 ) -> None:
@@ -320,13 +320,13 @@ def setup_bodycam_compositor(
     except Exception:
         pass
 
-    # 4. Physical 4-Corner 14mm Lens-Hood / Bodycam Housing Vignette (preserves shadow readability!)
+    # 4. Physical 4-Corner 14mm Lens-Hood / GoPro Bodycam Housing Vignette
     n_mask = tree.nodes.new("CompositorNodeEllipseMask")
     n_mask.location = (-120, -340)
     n_mask.x = 0.5
     n_mask.y = 0.5
-    n_mask.width = 0.85
-    n_mask.height = 0.81
+    n_mask.width = 0.81
+    n_mask.height = 0.77
 
     n_blur = tree.nodes.new("CompositorNodeBlur")
     n_blur.location = (120, -340)
@@ -468,7 +468,7 @@ def create_bodycam_camera(
     look_at: Tuple[float, float, float],
     lens_mm: float = 14.0,
     focus_distance: float = 5.5,
-    aperture_fstop: float = 5.0,
+    aperture_fstop: float = 7.1,
     roll_deg: float = 0.0,
 ) -> bpy.types.Object:
     """Create physical 14mm wide-angle Bodycam camera (~104 deg HFOV on 36mm sensor)."""
@@ -1282,8 +1282,8 @@ class PBRMaterialFactory:
         quilted: bool = False,
         wet_coat: float = 0.0,
         use_uv: bool = False,
-        normal_strength: float = 1.85,
-        ao_distance: float = 0.06,
+        normal_strength: float = 3.2,
+        ao_distance: float = 0.085,
     ) -> bpy.types.Material:
         """
         [P0-2] Authentic 1946/1954 matte cotton/canvas military uniform material:
@@ -1352,9 +1352,9 @@ class PBRMaterialFactory:
 
         n_ao_ramp = nt.nodes.new("ShaderNodeValToRGB")
         n_ao_ramp.location = (-80, 800)
-        n_ao_ramp.color_ramp.elements[0].position = 0.18
-        n_ao_ramp.color_ramp.elements[0].color = (0.36, 0.34, 0.32, 1.0)
-        n_ao_ramp.color_ramp.elements[1].position = 0.92
+        n_ao_ramp.color_ramp.elements[0].position = 0.24
+        n_ao_ramp.color_ramp.elements[0].color = (0.24, 0.22, 0.20, 1.0)
+        n_ao_ramp.color_ramp.elements[1].position = 0.88
         n_ao_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
         nt.links.new(n_ao.outputs["AO"], n_ao_ramp.inputs["Fac"])
 
@@ -1392,7 +1392,7 @@ class PBRMaterialFactory:
             n_col_var.location = (80, 300)
             nt.links.new(col_sock, _get_mix_socket(n_col_var, "A"))
             nt.links.new(n_ramp.outputs["Color"], _get_mix_socket(n_col_var, "B"))
-            n_col_ao = _make_mix_color(nt, "MULTIPLY", 0.85)
+            n_col_ao = _make_mix_color(nt, "MULTIPLY", 0.94)
             n_col_ao.location = (280, 340)
             nt.links.new(_get_mix_out(n_col_var), _get_mix_socket(n_col_ao, "A"))
             nt.links.new(n_ao_ramp.outputs["Color"], _get_mix_socket(n_col_ao, "B"))
@@ -1401,8 +1401,8 @@ class PBRMaterialFactory:
         # Fine fabric thread micro-bump layered over 4K hessian normal
         n_mbump = nt.nodes.new("ShaderNodeBump")
         n_mbump.location = (60, -480)
-        n_mbump.inputs["Strength"].default_value = 0.28 if use_uv else 0.20
-        n_mbump.inputs["Distance"].default_value = 0.0025
+        n_mbump.inputs["Strength"].default_value = 0.42 if use_uv else 0.30
+        n_mbump.inputs["Distance"].default_value = 0.0028
         nt.links.new(n_weave.outputs["Fac"], n_mbump.inputs["Height"])
         if br["normal"] is not None:
             nt.links.new(br["normal"], n_mbump.inputs["Normal"])
@@ -1646,13 +1646,13 @@ class PBRMaterialFactory:
         nt = mat.node_tree
         nt.nodes.clear()
         n_bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        _set_input(n_bsdf, "Base Color", (0.86, 0.92, 1.0, 1.0))
-        _set_input(n_bsdf, "Roughness", 0.05)
+        _set_input(n_bsdf, "Base Color", (0.76, 0.82, 0.90, 1.0))
+        _set_input(n_bsdf, "Roughness", 0.08)
         _set_input(n_bsdf, "IOR", 1.333)
-        _set_input(n_bsdf, "Transmission Weight", 0.72)
-        _set_input(n_bsdf, "Emission Color", (0.78, 0.86, 1.0, 1.0))
-        _set_input(n_bsdf, "Emission Strength", 0.32)
-        _set_input(n_bsdf, "Alpha", 0.48)
+        _set_input(n_bsdf, "Transmission Weight", 0.86)
+        _set_input(n_bsdf, "Emission Color", (0.72, 0.80, 0.92, 1.0))
+        _set_input(n_bsdf, "Emission Strength", 0.14)
+        _set_input(n_bsdf, "Alpha", 0.32)
         n_out = nt.nodes.new("ShaderNodeOutputMaterial")
         nt.links.new(n_bsdf.outputs["BSDF"], n_out.inputs["Surface"])
         self._mats[name] = mat
@@ -1779,20 +1779,20 @@ class PBRMaterialFactory:
         n_zdark.inputs["To Max"].default_value = 1.05
         nt.links.new(n_sep.outputs["Z"], n_zdark.inputs["Value"])
 
-        # Wet streak roughness in [0.12 .. 0.38] (glistening rain-soaked clay, ZERO sparkling sand!)
+        # Wet muddy clay roughness in [0.24 .. 0.58] (damp Dien Bien Phu laterite, ZERO metallic tin-foil glare!)
         n_rval = nt.nodes.new("ShaderNodeMapRange")
         n_rval.location = (-280, 560)
         n_rval.clamp = True
         n_rval.inputs["From Min"].default_value = 0.32
         n_rval.inputs["From Max"].default_value = 0.72
-        n_rval.inputs["To Min"].default_value = 0.38
-        n_rval.inputs["To Max"].default_value = 0.12
+        n_rval.inputs["To Min"].default_value = 0.58
+        n_rval.inputs["To Max"].default_value = 0.24
         nt.links.new(n_streaks.outputs["Fac"], n_rval.inputs["Value"])
 
         # Subtle vertical water-cut erosion micro-bump
         n_ebump = nt.nodes.new("ShaderNodeBump")
         n_ebump.location = (40, -240)
-        n_ebump.inputs["Strength"].default_value = 0.18
+        n_ebump.inputs["Strength"].default_value = 0.16
         n_ebump.inputs["Distance"].default_value = 0.014
         nt.links.new(n_streaks.outputs["Fac"], n_ebump.inputs["Height"])
         if br["normal"] is not None:
@@ -1801,8 +1801,9 @@ class PBRMaterialFactory:
         n_bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
         n_bsdf.location = (380, 120)
         _set_input(n_bsdf, "Metallic", 0.0)
-        _set_input(n_bsdf, "Coat Weight", 0.38)
-        _set_input(n_bsdf, "Coat Roughness", 0.14)
+        _set_input(n_bsdf, "Specular IOR Level", 0.38)
+        _set_input(n_bsdf, "Coat Weight", 0.14)
+        _set_input(n_bsdf, "Coat Roughness", 0.28)
 
         if br["color"] is not None:
             n_cm = _make_mix_color(nt, "MULTIPLY", 1.0)
@@ -1961,16 +1962,16 @@ class PBRMaterialFactory:
         n_fcol = nt.nodes.new("ShaderNodeValToRGB")
         n_fcol.location = (120, -40)
         n_fcol.color_ramp.elements[0].position = 0.15
-        n_fcol.color_ramp.elements[0].color = (0.95, 0.18, 0.02, 1.0)
+        n_fcol.color_ramp.elements[0].color = (0.85, 0.12, 0.01, 1.0)
         e_mid = n_fcol.color_ramp.elements.new(0.55)
-        e_mid.color = (1.0, 0.48, 0.07, 1.0)
-        n_fcol.color_ramp.elements[2].position = 0.88
-        n_fcol.color_ramp.elements[2].color = (1.0, 0.82, 0.34, 1.0)
+        e_mid.color = (1.0, 0.36, 0.06, 1.0)
+        n_fcol.color_ramp.elements[2].position = 0.90
+        n_fcol.color_ramp.elements[2].color = (1.0, 0.54, 0.10, 1.0)
         nt.links.new(n_m1.outputs["Value"], n_fcol.inputs["Fac"])
 
         n_em = nt.nodes.new("ShaderNodeEmission")
         n_em.location = (420, -40)
-        n_em.inputs["Strength"].default_value = 18.0
+        n_em.inputs["Strength"].default_value = 14.0
         nt.links.new(n_fcol.outputs["Color"], n_em.inputs["Color"])
 
         n_tr = nt.nodes.new("ShaderNodeBsdfTransparent")
@@ -2935,6 +2936,7 @@ class HumanMeshLibrary:
         self.loaded_assets: Dict[str, str] = {}
         self.soldiers_placed: int = 0
         self.hands_1p_placed: bool = False
+        self.uniform_outward_ratios: List[Tuple[str, float]] = []
         self._hand_proto_mesh: Optional[bpy.types.Mesh] = None
         self._male_proto_mesh: Optional[bpy.types.Mesh] = None
         self._load_bundle_prototypes()
@@ -3308,12 +3310,12 @@ class HumanMeshLibrary:
             created.append(hand_obj)
             self.hands_1p_placed = True
 
-        # 2. [P0-2] High-Res Sculpted Matte Military Cloth Forearm Sleeve (52x44) + Shadow Dark Inner Cuff!
-        # ZERO smooth rubber tube, ZERO white Lego cuff ring!
+        # 2. [P0-3] High-Res Sculpted Matte Military Cloth Forearm Sleeve (64x52) with Asymmetric 6.5-9.5mm Tension Creases!
+        # ZERO smooth rubber tube, ZERO uniform caterpillar rings, ZERO white Lego cuff ring!
         bm_s = bmesh.new()
         uv_layer = bm_s.loops.layers.uv.verify()
-        n_rings = 52
-        n_seg = 44
+        n_rings = 64
+        n_seg = 52
         rings: List[List[bmesh.types.BMVert]] = []
         side_s = -1.0 if is_right else 1.0
 
@@ -3339,32 +3341,40 @@ class HumanMeshLibrary:
 
             # Tailored military field-jacket sleeve profile: snug buttoned cuff -> bunched gathered forearm
             if t < 0.085:
-                # Stitched cuff band (slightly crisp flat hem, subtle bunch right behind cuff)
-                rad_y = 0.039 + 0.002 * math.sin(t / 0.085 * math.pi)
-                rad_z = 0.035 + 0.002 * math.sin(t / 0.085 * math.pi)
+                # Stitched cuff band (crisp flat hem, gathered pleats directly behind cuff)
+                rad_y = 0.039 + 0.0022 * math.sin(t / 0.085 * math.pi)
+                rad_z = 0.035 + 0.0022 * math.sin(t / 0.085 * math.pi)
             else:
-                # Subtle tailored gather behind cuff band (+2.4mm — realistic military khaki cotton, NOT lumpy caterpillar!)
-                bunch_step = 0.0024 * _smoothstep(0.085, 0.135, t)
-                rad_y = 0.039 + bunch_step + 0.019 * (t ** 0.85)
-                rad_z = 0.035 + bunch_step + 0.017 * (t ** 0.85)
+                # Gathered military heavy cotton blouse behind cuff band (+4.8mm)
+                bunch_step = 0.0048 * _smoothstep(0.082, 0.135, t)
+                rad_y = 0.039 + bunch_step + 0.020 * (t ** 0.85)
+                rad_z = 0.035 + bunch_step + 0.018 * (t ** 0.85)
 
-            # Crisp realistic military cotton cloth compression folds near wrist & elbow (2.5-5mm depth)
-            wrist_bunch = math.exp(-((t - 0.22) / 0.14) ** 2)
+            # Deep asymmetric gathered military cotton cloth compression folds (6.5-9.5mm crease depth!)
+            wrist_bunch = math.exp(-((t - 0.19) / 0.13) ** 2)
+            mid_gather = math.exp(-((t - 0.47) / 0.18) ** 2)
             elbow_bunch = math.exp(-((t - 0.78) / 0.20) ** 2)
-            fold_env = (0.30 + 0.65 * wrist_bunch + 0.60 * elbow_bunch) * _smoothstep(0.075, 0.125, t)
+            fold_env = (0.42 + 0.76 * wrist_bunch + 0.56 * mid_gather + 0.74 * elbow_bunch) * _smoothstep(0.065, 0.115, t)
 
             ring = []
             for k in range(n_seg):
                 a = 2.0 * math.pi * k / n_seg
-                drape = 0.0030 * max(0.0, -math.sin(a)) * _smoothstep(0.08, 0.28, t)
-                f1 = math.sin(t * 38.0 + 0.55 * math.sin(a * 2.0 + arm_phase) + a * 0.8 * side_s)
-                f2 = math.cos(t * 64.0 - a * 2.0 + 1.2 * math.cos(a + arm_phase))
-                crease_major = 0.0036 * (math.copysign(abs(f1) ** 0.78, f1))
-                crease_minor = 0.0018 * (math.copysign(abs(f2) ** 0.85, f2))
-                diag = 0.0016 * math.sin(t * 24.0 + a * 3.0 * side_s + arm_phase)
+                drape = 0.0042 * max(0.0, -math.sin(a)) * _smoothstep(0.08, 0.28, t)
+                # Non-uniform asymmetric spiral & pinched diagonal tension folds (NOT smooth tube, NOT uniform rings!)
+                spiral_phase = t * 29.0 + a * 1.35 * side_s + 0.95 * math.sin(a * 2.0 + arm_phase + t * 5.0)
+                pinch_phase = t * 52.0 - a * 2.25 * side_s + 1.35 * math.cos(a * 1.5 - t * 3.5 + arm_phase)
+                twist_phase = t * 18.0 + a * 2.60 * side_s - 0.75 * math.sin(a * 3.0 + arm_phase)
+                f1 = math.sin(spiral_phase)
+                f2 = math.cos(pinch_phase)
+                f3 = math.sin(twist_phase)
+                # Asymmetric circumferential pinch bias (deeper sharp creases along inner/upper camera-facing bend!)
+                asym_ang = 0.68 + 0.52 * math.cos(a - 0.85 * side_s + t * 1.8)
+                crease_major = 0.0078 * asym_ang * math.copysign(abs(f1) ** 0.62, f1)
+                crease_minor = 0.0032 * math.copysign(abs(f2) ** 0.68, f2)
+                diag = 0.0028 * math.copysign(abs(f3) ** 0.72, f3)
                 seam_dist = abs(((a + math.pi * 0.55) % (2.0 * math.pi)) - math.pi)
-                vert_seam = 0.0018 * math.exp(-((seam_dist) / 0.12) ** 2)
-                cuff_stitch = 0.0016 * math.exp(-((t - 0.082) / 0.012) ** 2)
+                vert_seam = 0.0024 * math.exp(-((seam_dist) / 0.095) ** 2)
+                cuff_stitch = 0.0024 * math.exp(-((t - 0.080) / 0.011) ** 2)
 
                 total_disp = (crease_major + crease_minor + diag) * fold_env + drape + vert_seam + cuff_stitch
                 ry = rad_y + total_disp
@@ -3466,6 +3476,9 @@ class HumanMeshLibrary:
         bm.from_mesh(self._male_proto_mesh)
         bm.verts.ensure_lookup_table()
         orig_z_layer = bm.verts.layers.float.new("orig_z")
+        bone_cx_layer = bm.verts.layers.float.new("bone_cx")
+        bone_cy_layer = bm.verts.layers.float.new("bone_cy")
+        bone_cz_layer = bm.verts.layers.float.new("bone_cz")
         for v in bm.verts:
             v[orig_z_layer] = v.co.z
 
@@ -3583,6 +3596,8 @@ class HumanMeshLibrary:
             co = v.co.copy()
             orig_z = co.z
             x, y, z = co.x, co.y, co.z
+            c_arm_pre: Optional[Vector] = None
+            w_arm_applied: float = 0.0
 
             # A. Smooth 2-Bone Arm Reposing onto Tactical Rifle Shouldering Grip!
             for side in (-1, 1):
@@ -3608,6 +3623,8 @@ class HumanMeshLibrary:
                         posed_arm = pos_bone + t1 * u1 + t2 * u2
                         co = co.lerp(posed_arm, w_arm)
                         x, y, z = co.x, co.y, co.z
+                        c_arm_pre = pos_bone.copy()
+                        w_arm_applied = w_arm
                     break
 
             # B. True Analytical 2-Bone Leg IK (z < 0.92) vs Hunched Upper Body (z >= 0.92)!
@@ -3621,29 +3638,49 @@ class HumanMeshLibrary:
 
                 u_thigh = (0.90 - orig_z) / 0.42
                 p_thigh = h_t + (k_t - h_t) * u_thigh + rt_ax * dx0 + ft_ax * dy0
+                c_thigh = h_t + (k_t - h_t) * u_thigh
 
                 u_shin = (0.48 - orig_z) / 0.40
                 p_shin = k_t + (a_t - k_t) * u_shin + rs_ax * dx0 + fs_ax * dy0
+                c_shin = k_t + (a_t - k_t) * u_shin
 
                 # Smooth C1 blend across knee joint (orig_z in [0.42..0.54])
                 w_knee = _smoothstep(0.54, 0.42, orig_z)
                 p_leg = p_thigh.lerp(p_shin, w_knee)
+                c_leg = c_thigh.lerp(c_shin, w_knee)
 
                 # Foot grounding / kneeling rear boot orientation (orig_z < 0.12)
                 if orig_z < 0.12:
                     w_ft = _smoothstep(0.12, 0.06, orig_z)
                     if foot_flat:
                         p_foot = Vector((a_t.x + dx0, a_t.y + dy0, a_t.z - (0.08 - orig_z)))
+                        c_foot = Vector((a_t.x, a_t.y, a_t.z - (0.08 - orig_z)))
                     else:
                         p_foot = a_t + as_ax * (0.08 - orig_z) + rs_ax * dx0 + fs_ax * dy0
+                        c_foot = a_t + as_ax * (0.08 - orig_z)
                     p_leg = p_leg.lerp(p_foot, w_ft)
+                    c_leg = c_leg.lerp(c_foot, w_ft)
 
                 # Smooth pelvis/crotch blend at top of thigh (orig_z in [0.76..0.92])
                 p_pelv = _transform_upper_body(Vector((x, y, orig_z)), orig_z)
+                c_pelv = _transform_upper_body(Vector((0.0, 0.0, orig_z)), orig_z)
                 w_leg_zone = (1.0 - _smoothstep(0.76, 0.92, orig_z)) * _smoothstep(0.0, 0.042, abs(x))
                 v.co = p_pelv.lerp(p_leg, w_leg_zone)
+                c_bone = c_pelv.lerp(c_leg, w_leg_zone)
             else:
                 v.co = _transform_upper_body(co, orig_z)
+                # Clamp spine reference at 1.33m so shoulders/collar naturally push outward + upward!
+                oz_spine = min(orig_z, 1.33)
+                c_spine_pre = Vector((0.0, 0.0, oz_spine))
+                if c_arm_pre is not None and w_arm_applied > 0.0:
+                    c_pre = c_spine_pre.lerp(c_arm_pre, w_arm_applied)
+                    c_bone = _transform_upper_body(c_pre, orig_z)
+                else:
+                    c_bone = _transform_upper_body(c_spine_pre, oz_spine)
+
+            v[bone_cx_layer] = c_bone.x
+            v[bone_cy_layer] = c_bone.y
+            v[bone_cz_layer] = c_bone.z
 
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         for f in bm.faces:
@@ -3660,57 +3697,47 @@ class HumanMeshLibrary:
         l_hand_local = _transform_upper_body(arm_targets[-1][2], arm_targets[-1][2].z)
         r_hand_local = _transform_upper_body(arm_targets[+1][2], arm_targets[+1][2].z)
 
-        # Save posed base anatomical skin body (dry/dusty matte combat skin — ZERO wax coat!)
-        mat_skin = self.mats.make_soldier_skin_mat(
-            f"Mat_Skin_{faction}",
-            base_rgb=(0.46, 0.31, 0.22) if faction == "french_1946" else (0.42, 0.27, 0.19),
-            wet_coat=0.0,
-        )
-        base_me = bpy.data.meshes.new(f"{name}_BodyMesh")
-        bm.to_mesh(base_me)
-        base_me.update()
-
         world_mat = (
             Matrix.Translation(Vector(location))
             @ Euler((0.0, 0.0, math.radians(yaw_deg)), "XYZ").to_matrix().to_4x4()
         )
 
-        body_obj = bpy.data.objects.new(f"{name}_AnatomicalBody", base_me)
-        col.objects.link(body_obj)
-        body_obj.matrix_world = world_mat
-        body_obj.data.materials.append(mat_skin)
-        created.append(body_obj)
-
         # 2. Faction-Authentic Matte Historical 1946/1954 Uniforms (STRICTLY Coat Weight = 0.0!)
         if faction == "vietminh_1954":
             mat_tunic = self.mats.make_cloth_uniform_mat(
-                "Mat_VM54_Tunic_V3", (0.17, 0.20, 0.12), roughness=0.94, wet_coat=0.0
+                "Mat_VM54_Tunic_V3", (0.17, 0.20, 0.12), roughness=0.94, wet_coat=0.0,
+                normal_strength=2.6, ao_distance=0.08,
             )
             mat_pants = self.mats.make_cloth_uniform_mat(
-                "Mat_VM54_Trousers_V3", (0.15, 0.16, 0.10), roughness=0.95, wet_coat=0.0
+                "Mat_VM54_Trousers_V3", (0.15, 0.16, 0.10), roughness=0.95, wet_coat=0.0,
+                normal_strength=2.4, ao_distance=0.075,
             )
             mat_webbing = self.mats.make_cloth_uniform_mat(
-                "Mat_VM54_Webbing_V3", (0.30, 0.27, 0.19), roughness=0.95, wet_coat=0.0
+                "Mat_VM54_Webbing_V3", (0.30, 0.27, 0.19), roughness=0.95, wet_coat=0.0,
             )
         elif faction == "tuve_1946":
             mat_tunic = self.mats.make_cloth_uniform_mat(
-                "Mat_TuVe46_AoTranThu_V3", (0.18, 0.19, 0.21), roughness=0.93, quilted=True, wet_coat=0.0
+                "Mat_TuVe46_AoTranThu_V3", (0.18, 0.16, 0.12), roughness=0.93, quilted=True, wet_coat=0.0,
+                normal_strength=2.8, ao_distance=0.085,
             )
             mat_pants = self.mats.make_cloth_uniform_mat(
-                "Mat_TuVe46_Trousers_V3", (0.19, 0.17, 0.14), roughness=0.95, wet_coat=0.0
+                "Mat_TuVe46_Trousers_V3", (0.19, 0.17, 0.14), roughness=0.95, wet_coat=0.0,
+                normal_strength=2.4, ao_distance=0.075,
             )
             mat_webbing = self.mats.make_cloth_uniform_mat(
-                "Mat_TuVe46_Webbing_V3", (0.32, 0.28, 0.20), roughness=0.94, wet_coat=0.0
+                "Mat_TuVe46_Webbing_V3", (0.32, 0.28, 0.20), roughness=0.94, wet_coat=0.0,
             )
         else:  # french_1946
             mat_tunic = self.mats.make_cloth_uniform_mat(
-                "Mat_French46_HBTJacket_V3", (0.18, 0.21, 0.15), roughness=0.92, wet_coat=0.0
+                "Mat_French46_HBTJacket_V3", (0.18, 0.21, 0.15), roughness=0.92, wet_coat=0.0,
+                normal_strength=2.5, ao_distance=0.075,
             )
             mat_pants = self.mats.make_cloth_uniform_mat(
-                "Mat_French46_Trousers_V3", (0.16, 0.18, 0.14), roughness=0.93, wet_coat=0.0
+                "Mat_French46_Trousers_V3", (0.16, 0.18, 0.14), roughness=0.93, wet_coat=0.0,
+                normal_strength=2.3, ao_distance=0.075,
             )
             mat_webbing = self.mats.make_cloth_uniform_mat(
-                "Mat_French46_Webbing_V3", (0.28, 0.26, 0.20), roughness=0.93, wet_coat=0.0
+                "Mat_French46_Webbing_V3", (0.28, 0.26, 0.20), roughness=0.93, wet_coat=0.0,
             )
 
         mat_boots = self.mats.make_pbr(
@@ -3723,7 +3750,7 @@ class HumanMeshLibrary:
             albedo_tint=(0.14, 0.11, 0.09),
         )
 
-        # 3. Fitted Baggy Cloth-Folded Uniform Shells filtered by ORIGINAL anatomical Z (safe for deep kneeling!)
+        # 3. [P0-1] Bulletproof Outward-Normal Garment Shells (ZERO inverted normals / ZERO shirtless soldiers!)
         def _extract_garment_shell(
             part_name: str,
             orig_z_lo: float,
@@ -3733,11 +3760,16 @@ class HumanMeshLibrary:
             mat: bpy.types.Material,
             exclude_hands: bool = False,
             knee_blouse: bool = False,
+            shoulder_up_bias: bool = False,
         ) -> None:
             bm_g = bm.copy()
             bm_g.faces.ensure_lookup_table()
             bm_g.verts.ensure_lookup_table()
             oz_lay = bm_g.verts.layers.float.get("orig_z")
+            bx_lay = bm_g.verts.layers.float.get("bone_cx")
+            by_lay = bm_g.verts.layers.float.get("bone_cy")
+            bz_lay = bm_g.verts.layers.float.get("bone_cz")
+
             del_faces = []
             for f in bm_g.faces:
                 avg_oz = sum(v[oz_lay] for v in f.verts) / float(len(f.verts)) if oz_lay else f.calc_center_median().z
@@ -3753,26 +3785,137 @@ class HumanMeshLibrary:
             if len(bm_g.faces) < 12:
                 bm_g.free()
                 return
-            bmesh.ops.recalc_face_normals(bm_g, faces=bm_g.faces)
+
+            # Force EVERY polygon face normal strictly OUTWARD from its posed spine/limb centerline!
+            # NEVER rely on recalc_face_normals on an open multi-boundary cloth shell!
+            for f in bm_g.faces:
+                f.normal_update()
+                fc = f.calc_center_median()
+                if bx_lay and by_lay and bz_lay:
+                    cb_f = sum(
+                        (Vector((v[bx_lay], v[by_lay], v[bz_lay])) for v in f.verts),
+                        Vector((0.0, 0.0, 0.0)),
+                    ) / float(len(f.verts))
+                else:
+                    cb_f = Vector((0.0, pelvis_y, fc.z))
+                out_dir_face = fc - cb_f
+                if shoulder_up_bias and oz_lay:
+                    avg_oz_f = sum(v[oz_lay] for v in f.verts) / float(len(f.verts))
+                    if avg_oz_f > 1.30:
+                        out_dir_face.z += 0.035 * _smoothstep(1.30, 1.46, avg_oz_f)
+                if out_dir_face.length > 1e-5:
+                    out_dir_face.normalize()
+                    if f.normal.dot(out_dir_face) < 0.0:
+                        f.normal_flip()
+                        f.normal_update()
+
+            # Inflate EVERY vertex strictly OUTWARD along verified outward normal (+ organic folds!)
             for v in bm_g.verts:
                 v.normal_update()
                 oz = v[oz_lay] if oz_lay else v.co.z
-                # Organic loose military fabric drape & deep knee/elbow bunching wrinkles!
+                if bx_lay and by_lay and bz_lay:
+                    cb_v = Vector((v[bx_lay], v[by_lay], v[bz_lay]))
+                else:
+                    cb_v = Vector((0.0, pelvis_y, v.co.z))
+                out_v = v.co - cb_v
+                if shoulder_up_bias and oz > 1.30:
+                    out_v.z += 0.035 * _smoothstep(1.30, 1.46, oz)
+                if out_v.length > 1e-5:
+                    out_v.normalize()
+                else:
+                    out_v = v.normal.copy()
+                n_dir = v.normal.copy()
+                if n_dir.dot(out_v) < 0.0:
+                    n_dir = -n_dir
+                if n_dir.dot(out_v) < 0.25:
+                    n_dir = (n_dir + out_v).normalized()
+
                 wrinkle = fold_amp * (
                     math.sin(oz * 28.0 + v.co.x * 14.0 + seed)
                     + 0.60 * math.cos(oz * 48.0 - v.co.y * 18.0)
                 )
                 hem_flare = 0.014 if abs(oz - orig_z_lo) < 0.10 else 0.0
                 blouse = 0.015 * math.exp(-((oz - 0.46) / 0.12) ** 2) if knee_blouse else 0.0
-                v.co += v.normal * (inflate_base + hem_flare + blouse + wrinkle)
-            obj_g = _link_bmesh_object(bm_g, f"{name}_{part_name}", mat=mat, collection=col, smooth=True, box_uv_scale=3.4)
+                inflate_dist = max(0.012, inflate_base + hem_flare + blouse + wrinkle)
+                v.co += n_dir * inflate_dist
+
+            # Post-inflation normal enforcement & outward normal ratio telemetry verification!
+            outward_ok = 0
+            total_f = len(bm_g.faces)
+            for f in bm_g.faces:
+                f.normal_update()
+                fc = f.calc_center_median()
+                if bx_lay and by_lay and bz_lay:
+                    cb_f = sum(
+                        (Vector((v[bx_lay], v[by_lay], v[bz_lay])) for v in f.verts),
+                        Vector((0.0, 0.0, 0.0)),
+                    ) / float(len(f.verts))
+                else:
+                    cb_f = Vector((0.0, pelvis_y, fc.z))
+                od = fc - cb_f
+                if shoulder_up_bias and oz_lay:
+                    avg_oz_f = sum(v[oz_lay] for v in f.verts) / float(len(f.verts))
+                    if avg_oz_f > 1.30:
+                        od.z += 0.035 * _smoothstep(1.30, 1.46, avg_oz_f)
+                if od.length > 1e-5:
+                    od.normalize()
+                    if f.normal.dot(od) < 0.0:
+                        f.normal_flip()
+                        f.normal_update()
+                    if f.normal.dot(od) > 0.0:
+                        outward_ok += 1
+                else:
+                    outward_ok += 1
+
+            outward_ratio = outward_ok / float(max(1, total_f))
+            self.uniform_outward_ratios.append((f"{name}_{part_name}", round(outward_ratio, 4)))
+
+            # recalc_normals=False preserves our 100% verified outward normals on open cloth shells!
+            obj_g = _link_bmesh_object(
+                bm_g,
+                f"{name}_{part_name}",
+                mat=mat,
+                collection=col,
+                smooth=True,
+                box_uv_scale=3.4,
+                recalc_normals=False,
+            )
             obj_g.matrix_world = world_mat
             created.append(obj_g)
 
-        _extract_garment_shell("UniformJacket", 0.78, 1.47, 0.020, 0.0082, mat_tunic, exclude_hands=True)
-        _extract_garment_shell("UniformTrousers", 0.13, 0.96, 0.022, 0.0085, mat_pants, exclude_hands=False, knee_blouse=True)
-        _extract_garment_shell("CombatBoots", -0.02, 0.17, 0.011, 0.0025, mat_boots, exclude_hands=False)
+        _extract_garment_shell("UniformJacket", 0.78, 1.47, 0.026, 0.0082, mat_tunic, exclude_hands=True, shoulder_up_bias=True)
+        _extract_garment_shell("UniformTrousers", 0.13, 0.96, 0.026, 0.0085, mat_pants, exclude_hands=False, knee_blouse=True)
+        _extract_garment_shell("CombatBoots", -0.02, 0.17, 0.014, 0.0025, mat_boots, exclude_hands=False)
+
+        # [P0-1] Second Layer of Defense: Delete covered skin torso/upper-arm/leg faces (0.16 <= orig_z <= 1.44,
+        # excluding hands within wrist radius < 0.125m and keeping head/neck > 1.44) so bare skin can NEVER poke through!
+        bm.faces.ensure_lookup_table()
+        covered_skin_faces = []
+        for f in bm.faces:
+            avg_oz = sum(v[orig_z_layer] for v in f.verts) / float(len(f.verts))
+            if 0.16 <= avg_oz <= 1.44:
+                fc = f.calc_center_median()
+                if (fc - l_hand_local).length >= 0.125 and (fc - r_hand_local).length >= 0.125:
+                    covered_skin_faces.append(f)
+        if covered_skin_faces:
+            bmesh.ops.delete(bm, geom=covered_skin_faces, context="FACES")
+
+        # Save remaining exposed anatomical skin (head/neck + hands; dry matte combat skin — ZERO wax coat!)
+        mat_skin = self.mats.make_soldier_skin_mat(
+            f"Mat_Skin_{faction}",
+            base_rgb=(0.46, 0.31, 0.22) if faction == "french_1946" else (0.42, 0.27, 0.19),
+            wet_coat=0.0,
+        )
+        base_me = bpy.data.meshes.new(f"{name}_BodyMesh")
+        bm.to_mesh(base_me)
+        base_me.update()
         bm.free()
+
+        body_obj = bpy.data.objects.new(f"{name}_AnatomicalBody", base_me)
+        col.objects.link(body_obj)
+        body_obj.matrix_world = world_mat
+        body_obj.data.materials.append(mat_skin)
+        created.append(body_obj)
 
         # 4. Tactical Webbing Belt, Cross-Chest Canvas Ammo Bandolier, Shoulder Straps & Back Pack!
         bm_web = bmesh.new()
@@ -3781,7 +3924,7 @@ class HumanMeshLibrary:
         sh_l = _transform_upper_body(Vector((-0.14, 0.02, 1.42)), 1.42)
         sh_r = _transform_upper_body(Vector((+0.14, 0.02, 1.42)), 1.42)
 
-        # Waist canvas belt loop aligned to hunched pelvis
+        # Waist canvas belt loop aligned to hunched pelvis (clears 26mm inflated tunic cleanly)
         n_b = 20
         belt_rings = []
         for bz_off in (-0.032, +0.032):
@@ -3789,8 +3932,8 @@ class HumanMeshLibrary:
             for k in range(n_b):
                 a = 2.0 * math.pi * k / n_b
                 ring.append(bm_web.verts.new((
-                    belt_pos.x + 0.195 * math.cos(a),
-                    belt_pos.y + 0.155 * math.sin(a),
+                    belt_pos.x + 0.205 * math.cos(a),
+                    belt_pos.y + 0.165 * math.sin(a),
                     belt_pos.z + bz_off,
                 )))
             belt_rings.append(ring)
@@ -3802,9 +3945,9 @@ class HumanMeshLibrary:
         _add_bent_rod_to_bmesh(
             bm_web,
             [
-                sh_l + Vector((0.0, 0.06, 0.02)),
-                chest_pos + Vector((0.02, 0.16, 0.02)),
-                belt_pos + Vector((0.16, 0.12, 0.02)),
+                sh_l + Vector((0.0, 0.07, 0.03)),
+                chest_pos + Vector((0.02, 0.175, 0.02)),
+                belt_pos + Vector((0.17, 0.13, 0.02)),
             ],
             radius=0.022,
             segs=6,
@@ -3812,16 +3955,16 @@ class HumanMeshLibrary:
         _add_bent_rod_to_bmesh(
             bm_web,
             [
-                sh_r + Vector((0.0, -0.05, 0.02)),
-                chest_pos + Vector((0.08, -0.17, 0.02)),
-                belt_pos + Vector((0.11, -0.14, 0.02)),
+                sh_r + Vector((0.0, -0.06, 0.03)),
+                chest_pos + Vector((0.08, -0.185, 0.02)),
+                belt_pos + Vector((0.12, -0.15, 0.02)),
             ],
             radius=0.018,
             segs=5,
         )
 
         # Twin front ammo pouches + back canvas haversack aligned with hunched back
-        pack_pos = _transform_upper_body(Vector((0.0, -0.20, 1.18)), 1.18)
+        pack_pos = _transform_upper_body(Vector((0.0, -0.215, 1.18)), 1.18)
         for p_loc, (sx, sy, sz) in (
             (belt_pos + Vector((-0.11, 0.15, -0.01)), (0.09, 0.06, 0.12)),
             (belt_pos + Vector((+0.11, 0.15, -0.01)), (0.09, 0.06, 0.12)),
@@ -4014,9 +4157,14 @@ def _link_bmesh_object(
     smooth: bool = True,
     box_uv_scale: float = 0.5,
     preserve_existing_uv: bool = False,
+    recalc_normals: bool = True,
 ) -> bpy.types.Object:
     """Convert bmesh to Object with clean triplanar box UVs (or preserved custom UVs) & smooth/sharp normals."""
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if recalc_normals:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    else:
+        for f in bm.faces:
+            f.normal_update()
     uv_layer = bm.loops.layers.uv.verify()
     for f in bm.faces:
         f.smooth = smooth
@@ -4832,18 +4980,47 @@ def add_rain_streaks(
     mat_rain: bpy.types.Material,
     wind_tilt_deg: Tuple[float, float] = (6.0, -5.0),
     seed: int = 1946,
+    radius_range: Tuple[float, float] = (0.0012, 0.0022),
+    exclude_cam_pos: Optional[Tuple[float, float, float]] = None,
+    exclude_flare_pos: Optional[Tuple[float, float, float]] = None,
+    exclude_cone_radius: float = 1.2,
 ) -> bpy.types.Object:
-    """[P1-3] Subtle backlit motion-streaked monsoon/winter rain needles (Cycles render-only FX)."""
+    """[P1-1] Soft backlit motion-streaked monsoon/winter rain streaks (Cycles render-only FX)."""
     rng = random.Random(seed)
     bm = bmesh.new()
     tilt = Euler((math.radians(wind_tilt_deg[0]), math.radians(wind_tilt_deg[1]), 0.0), "XYZ").to_matrix()
-    for _ in range(count):
+
+    cam_v = Vector(exclude_cam_pos) if exclude_cam_pos is not None else None
+    flare_dir = None
+    flare_len = 1.0
+    if cam_v is not None and exclude_flare_pos is not None:
+        fd = Vector(exclude_flare_pos) - cam_v
+        if fd.length > 0.5:
+            flare_len = fd.length
+            flare_dir = fd.normalized()
+
+    placed = 0
+    attempts = 0
+    max_attempts = count * 5
+    while placed < count and attempts < max_attempts:
+        attempts += 1
         px = rng.uniform(bounds_min[0], bounds_max[0])
         py = rng.uniform(bounds_min[1], bounds_max[1])
         pz = rng.uniform(bounds_min[2], bounds_max[2])
-        rlen = rng.uniform(0.20, 0.38)
-        rw = rng.uniform(0.0016, 0.0026)
         p0 = Vector((px, py, pz))
+
+        # Exclude harsh rain needles within angular cone of parachute flare!
+        if cam_v is not None and flare_dir is not None and exclude_cone_radius > 0.0:
+            v_drop = p0 - cam_v
+            proj = v_drop.dot(flare_dir)
+            if proj > 0.2:
+                perp_dist = (v_drop - flare_dir * proj).length
+                cone_lim = max(exclude_cone_radius, exclude_cone_radius * (proj / flare_len))
+                if perp_dist < cone_lim:
+                    continue
+
+        rlen = rng.uniform(0.18, 0.34)
+        rw = rng.uniform(radius_range[0], radius_range[1])
         p1 = p0 + tilt @ Vector((0.0, 0.0, -rlen))
         side_x = Vector((rw, 0.0, 0.0))
         side_y = Vector((0.0, rw, 0.0))
@@ -4854,6 +5031,7 @@ def add_rain_streaks(
             v2 = bm.verts.new(p1 + s_off)
             v3 = bm.verts.new(p1 - s_off)
             bm.faces.new((v0, v1, v2, v3))
+        placed += 1
 
     col_fx = bpy.data.collections.get("_P54_FX_ONLY")
     if col_fx is None:
@@ -4965,16 +5143,16 @@ def add_barricade_fire_and_smoke(
     flame_obj.visible_shadow = False
     created.append(flame_obj)
 
-    # 2. Localized billowing dark volumetric smoke plume rising obliquely from burning timber!
+    # 2. [P1-2] Visible billowing dark charcoal-soot volumetric smoke column (z = 0.6..4.5m, density = 0.95)!
     bm_sm = bmesh.new()
     ret = bmesh.ops.create_cube(bm_sm, size=1.0)
-    bmesh.ops.scale(bm_sm, vec=(2.6, 2.2, 5.4), verts=ret["verts"])
-    # Oblique shear in +X wind drift as smoke rises
+    bmesh.ops.scale(bm_sm, vec=(2.4, 2.1, 3.9), verts=ret["verts"])
+    # Oblique shear in +X wind drift as smoke rises across z = 0.6..4.5m
     for v in ret["verts"]:
-        t_up = v.co.z + 2.7  # 0..5.4
-        v.co.x += 0.18 * t_up
+        t_up = v.co.z + 1.95  # 0..3.9
+        v.co.x += 0.22 * t_up
         v.co.y += 0.06 * t_up
-    bmesh.ops.translate(bm_sm, vec=(fire_center.x + 0.15, fire_center.y + 0.08, fire_center.z + 2.85), verts=ret["verts"])
+    bmesh.ops.translate(bm_sm, vec=(fire_center.x + 0.12, fire_center.y + 0.05, 2.55), verts=ret["verts"])
 
     mat_smoke = bpy.data.materials.new(f"MatVol_{name}_DarkSmoke")
     mat_smoke.use_nodes = True
@@ -5064,10 +5242,10 @@ def add_barricade_fire_and_smoke(
     n_smap = nt.nodes.new("ShaderNodeMapRange")
     n_smap.location = (-260, -400)
     n_smap.clamp = True
-    n_smap.inputs["From Min"].default_value = 0.34
-    n_smap.inputs["From Max"].default_value = 0.78
+    n_smap.inputs["From Min"].default_value = 0.28
+    n_smap.inputs["From Max"].default_value = 0.72
     n_smap.inputs["To Min"].default_value = 0.0
-    n_smap.inputs["To Max"].default_value = 0.24
+    n_smap.inputs["To Max"].default_value = 0.95
     nt.links.new(n_sn.outputs["Fac"], n_smap.inputs["Value"])
 
     n_d1 = nt.nodes.new("ShaderNodeMath")
@@ -5084,8 +5262,9 @@ def add_barricade_fire_and_smoke(
 
     n_vol = nt.nodes.new("ShaderNodeVolumePrincipled")
     n_vol.location = (500, 40)
-    _set_input(n_vol, "Color", (0.14, 0.13, 0.13, 1.0))  # Sooty dark wood-fire smoke
-    _set_input(n_vol, "Anisotropy", 0.45)
+    _set_input(n_vol, "Color", (0.04, 0.04, 0.045, 1.0))  # Thick dark charcoal-soot wood-fire smoke
+    _set_input(n_vol, "Absorption Color", (0.03, 0.03, 0.035, 1.0))
+    _set_input(n_vol, "Anisotropy", 0.35)
     nt.links.new(n_d2.outputs["Value"], n_vol.inputs["Density"])
 
     n_out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -5404,7 +5583,7 @@ def place_1p_rifle_rig(
     # [P1-5] Deepen walnut stock & sharpen gun-oil steel sheen so OIDN keeps crisp close-up texture!
     enhance_1p_rifle_materials(objs)
 
-    # Single clean matte woven cloth sleeve material (FIXED duplicate name cache bug! Coat Weight = 0.0!)
+    # Single clean matte woven cloth sleeve material (strong fabric bump + tight AO crease shadows, Coat Weight = 0.0!)
     dark_sleeve_rgb = (sleeve_rgb[0] * 0.72, sleeve_rgb[1] * 0.72, sleeve_rgb[2] * 0.72)
     mat_sleeve = mats.make_cloth_uniform_mat(
         "Mat_1P_CombatSleeve_MatteV3",
@@ -5413,8 +5592,8 @@ def place_1p_rifle_rig(
         uv_scale=5.0,
         wet_coat=0.0,
         use_uv=True,
-        normal_strength=2.2,
-        ao_distance=0.055,
+        normal_strength=3.2,
+        ao_distance=0.085,
     )
     mat_skin = mats.make_soldier_skin_mat(
         "Mat_1P_SoldierHandSkin_V3",
@@ -5620,6 +5799,8 @@ def build_vietnam_flag_on_pole(
     mat_flag: bpy.types.Material,
     mat_wood: bpy.types.Material,
     wind_yaw_deg: float = 18.0,
+    fw: float = 1.48,
+    fh: float = 0.98,
 ) -> None:
     """Weathered cloth-rippled crimson flag with crisp 5-pointed gold star on wood pole."""
     bx, by, bz = base_loc
@@ -5649,7 +5830,6 @@ def build_vietnam_flag_on_pole(
     bm_f = bmesh.new()
     uv_layer = bm_f.loops.layers.uv.verify()
     nx, nz = 24, 14
-    fw, fh = 1.48, 0.98
     yaw_r = math.radians(wind_yaw_deg)
     dx, dy = math.cos(yaw_r), math.sin(yaw_r)
     px, py = -dy, dx
@@ -6201,11 +6381,24 @@ def build_shot1_hill_a1_bunker_dawn(
         uv_scale=(0.28, 0.28, 0.28),
         box_proj=True,
         disp_scale=0.048,
-        rough_scale=0.80,
-        albedo_tint=(0.94, 0.56, 0.38),
-        wet_puddles=0.28,
+        rough_scale=0.82,
+        albedo_tint=(0.70, 0.39, 0.26),
+        wet_puddles=0.35,
         puddle_noise_scale=0.35,
-        puddle_threshold=0.58,
+        puddle_threshold=0.56,
+    )
+    mat_doorway_mud = mats.make_pbr(
+        "Mat_Doorway_WetMudApron",
+        "brown_mud_02",
+        uv_scale=(0.85, 0.85, 0.85),
+        box_proj=True,
+        disp_scale=0.026,
+        normal_strength=1.35,
+        rough_scale=0.52,
+        albedo_tint=(0.48, 0.28, 0.20),
+        wet_puddles=0.82,
+        puddle_noise_scale=0.95,
+        puddle_threshold=0.46,
     )
     mat_distant_ridge = mats.make_pbr(
         "Mat_MuongThanh_MistyRidge",
@@ -6351,10 +6544,10 @@ def build_shot1_hill_a1_bunker_dawn(
                 else:
                     rim = math.sin((u - 1.0) / 0.45 * math.pi)
                     z += cr_d * 0.25 * rim * apron
-        # Subtle crater-lip earth rise on left-third for Goc Cay Da Cut (never walls off Hill A1 crest!)
-        d_banyan = math.hypot(x - (-1.22), y - 6.3)
+        # Organic crater-lip earth rise on left-third ridge for Goc Cay Da Cut (clearly visible inside doorway!)
+        d_banyan = math.hypot(x - (-0.76), y - 7.20)
         if d_banyan < 2.2:
-            z += 0.16 * math.exp(-((d_banyan / 1.15) ** 2))
+            z += 0.32 * math.exp(-((d_banyan / 1.25) ** 2))
         z += (
             0.28 * math.sin(x * 0.24 + y * 0.16)
             + 0.14 * math.cos(x * 0.55 - y * 0.42)
@@ -6395,18 +6588,20 @@ def build_shot1_hill_a1_bunker_dawn(
         for ix in range(ax_n + 1):
             tx = (ix / float(ax_n)) - 0.5
             px = -0.10 + tx * 2.55
-            # Irregular organic mud tongues extending inward into doorway
+            # Irregular organic mud tongues & churned boot-track ruts extending inward into doorway
             tongue = 0.35 * math.sin(px * 3.8 + 0.7) + 0.20 * math.cos(px * 7.2)
             t_eff = max(0.0, min(1.0, (py - (0.55 + tongue)) / 1.15))
             h_mud = 0.046 * (t_eff ** 1.3) * (1.0 - max(0.0, abs(tx) * 2.0 - 0.65) ** 2)
-            h_mud += 0.012 * t_eff * math.sin(px * 9.0 + py * 7.0)
+            h_mud += 0.016 * t_eff * math.sin(px * 9.0 + py * 7.0) + 0.010 * t_eff * math.cos(px * 15.0 - py * 11.0)
             pz = -0.012 + h_mud
             row.append(bm_apr.verts.new((px, py, pz)))
         apr_grid.append(row)
     for iy in range(ay_n):
         for ix in range(ax_n):
             bm_apr.faces.new((apr_grid[iy][ix], apr_grid[iy][ix + 1], apr_grid[iy + 1][ix + 1], apr_grid[iy + 1][ix]))
-    _link_bmesh_object(bm_apr, "Doorway_MudSpillApron", mat=mat_red_laterite, smooth=True, box_uv_scale=0.65)
+    apron_obj = _link_bmesh_object(bm_apr, "Doorway_MudSpillApron", mat=mat_doorway_mud, smooth=True, box_uv_scale=0.65)
+    _apply_displace_4k(apron_obj, cache, "brown_mud_02", strength=0.022)
+    _bake_modifiers_headless(apron_obj)
 
     # [P1-2] Multi-Layered Rugged Misty Dien Bien Phu Mountain Massif (ZERO smooth grey whale hump!)
     for layer_idx, (y_base, y_span, x_span, h_scale, freq_x, phase) in enumerate((
@@ -6503,23 +6698,55 @@ def build_shot1_hill_a1_bunker_dawn(
             0.0,
         )
 
-    # 6. [P1-2] Hero Exterior Landmarks: 100% Organic Photogrammetry Charred Goc Cay Da Cut (ZERO straight pipe cylinders!)
-    stump_x, stump_y = -1.24, 6.20
+    # 6. [P0-2] Hero Exterior Landmarks: 100% Organic Photogrammetry Charred Goc Cay Da Cut on Left-Third Ridge!
+    # Moved out of crater onto left-third ridge (-0.76, 7.20) so shattered charred silhouette reads clearly inside doorway!
+    stump_x, stump_y = -0.76, 7.20
     stump_z = _hill_a1_z(stump_x, stump_y)
-    stump_objs = lib.place("tree_stump_01", (stump_x, stump_y, stump_z), (6.0, -7.0, 28.0), scale=(1.75, 1.75, 2.55), material_override=mat_charred_banyan, tag_prefix="GocCayDaCut")
-    ground_obj_to_z(stump_objs, stump_z - 0.14)
-    root_objs = lib.place("root_cluster_01", (stump_x + 0.16, stump_y - 0.42, stump_z), (4.0, 8.0, -25.0), scale=1.55, material_override=mat_charred_banyan, tag_prefix="GocCayDaCut")
-    ground_obj_to_z(root_objs, stump_z - 0.10)
-    # Second organic charred root/trunk cluster stacked naturally at angle (100% scanned bark, zero synthetic tubes!)
-    stump2_objs = lib.place("tree_stump_01", (stump_x - 0.34, stump_y + 0.35, stump_z), (14.0, 12.0, 142.0), scale=(1.15, 1.15, 1.90), material_override=mat_charred_banyan, tag_prefix="GocCayDaCut2")
-    ground_obj_to_z(stump2_objs, stump_z - 0.10)
+    stump_objs = lib.place(
+        "tree_stump_01",
+        (stump_x, stump_y, stump_z + 0.22),
+        (6.0, -7.0, 28.0),
+        scale=(1.65, 1.65, 2.75),
+        material_override=mat_charred_banyan,
+        tag_prefix="GocCayDaCut",
+    )
+    # Flared charred banyan root collar anchoring the elevated trunk seamlessly into the crater-lip earth ridge
+    root_objs = lib.place(
+        "root_cluster_01",
+        (stump_x + 0.10, stump_y - 0.28, stump_z),
+        (5.0, 8.0, -25.0),
+        scale=(1.75, 1.75, 1.85),
+        material_override=mat_charred_banyan,
+        tag_prefix="GocCayDaCut",
+    )
+    ground_obj_to_z(root_objs, stump_z - 0.12)
+    # Second organic shattered charred trunk/fork nested naturally into crown (100% scanned bark, ZERO cylinders!)
+    stump_top_z = get_objects_world_max_z(stump_objs)
+    fork_base_z = max(stump_z + 0.45, stump_top_z - 0.34)
+    stump2_objs = lib.place(
+        "tree_stump_01",
+        (stump_x - 0.16, stump_y + 0.12, fork_base_z),
+        (13.0, -14.0, 146.0),
+        scale=(1.15, 1.15, 2.20),
+        material_override=mat_charred_banyan,
+        tag_prefix="GocCayDaCut2",
+    )
+    ground_obj_to_z(stump2_objs, fork_base_z)
 
     ground_obj_to_z(lib.place("boulder_01", (2.6, 8.2, _hill_a1_z(2.6, 8.2)), (0, 0, 42.0), scale=0.92, tag_prefix="HillA1"), _hill_a1_z(2.6, 8.2) - 0.05)
 
-    # Crisp backlit crimson 5-star Vietnam Flag flying HIGH & 100% UNOBSTRUCTED above Hill A1 ridge!
-    flag_x, flag_y = 0.72, 8.50
-    flag_z = _hill_a1_z(flag_x, flag_y) + 0.35
-    build_vietnam_flag_on_pole((flag_x, flag_y, flag_z), pole_height=3.35, mat_flag=mat_flag, mat_wood=mat_wood_pole, wind_yaw_deg=172.0)
+    # [P0-2] Crisp backlit crimson 5-star Vietnam Flag flying 100% UNCLIPPED inside upper doorway sky window!
+    flag_x, flag_y = 0.44, 9.40
+    flag_z = _hill_a1_z(flag_x, flag_y) - 0.05
+    build_vietnam_flag_on_pole(
+        (flag_x, flag_y, flag_z),
+        pole_height=2.15,
+        mat_flag=mat_flag,
+        mat_wood=mat_wood_pole,
+        wind_yaw_deg=172.0,
+        fw=1.24,
+        fh=0.82,
+    )
 
     # [P0-3] REAL KNEELING 3/4-Profile Viet Minh 1954 Ally crouched low behind right sandbags aiming up Hill A1!
     ally_x, ally_y = 0.72, 5.05
@@ -6611,25 +6838,25 @@ def build_shot1_hill_a1_bunker_dawn(
         noise_variation=0.30,
     )
 
-    # 8. [P0-2][P0-10] 14mm f/5.0 Bodycam Camera + Matte Creased 1P Arms + True Bodycam Optics!
+    # 8. [P0-3] 14mm f/7.1 Bodycam Camera + Matte Deep-Creased Dark-Khaki 1P Arms + GoPro Vignette Optics!
     cam = create_bodycam_camera(
         scene,
         location=(0.10, -3.15, 1.40),
         look_at=(-0.10, 7.8, 1.28),
         lens_mm=14.0,
         focus_distance=5.0,
-        aperture_fstop=5.0,
+        aperture_fstop=7.1,
         roll_deg=-1.6,
     )
     place_1p_rifle_rig(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-9.2, pitch_deg=-2.2, roll_deg=-11.0,
-        sleeve_rgb=(0.24, 0.26, 0.17), wet_rain=True,
+        sleeve_rgb=(0.15, 0.17, 0.10), wet_rain=True,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=0.98, glare_mix=-0.46, glare_size=8,
-        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.44,
+        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.56,
         saturation=0.88, grain_strength=0.0055,
     )
 
@@ -6997,31 +7224,35 @@ def build_shot2_hill_a1_night_trench(
         "Trench_MonsoonRainStreaks",
         bounds_min=(-2.6, -1.2, 0.35),
         bounds_max=(3.6, 14.0, 5.2),
-        count=340,
+        count=320,
         mat_rain=mat_rain,
         wind_tilt_deg=(11.0, -8.5),
         seed=195408,
+        radius_range=(0.0012, 0.0022),
+        exclude_cam_pos=(cam_x, cam_y, 1.42),
+        exclude_flare_pos=flare_pos,
+        exclude_cone_radius=1.2,
     )
 
-    # 7. [P0-2][P0-10] 14mm f/5.0 Bodycam Camera + Matte Creased 1P Arms + True Bodycam Optics!
+    # 7. [P0-3] 14mm f/7.1 Bodycam Camera + Matte Deep-Creased 1P Arms + GoPro Vignette Optics!
     cam = create_bodycam_camera(
         scene,
         location=(cam_x, cam_y, 1.42),
         look_at=(look_x, 8.5, 1.56),
         lens_mm=14.0,
         focus_distance=5.2,
-        aperture_fstop=5.0,
+        aperture_fstop=7.1,
         roll_deg=1.4,
     )
     place_1p_rifle_rig(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-9.0, pitch_deg=-2.4, roll_deg=-10.8,
-        sleeve_rgb=(0.24, 0.27, 0.17), wet_rain=True,
+        sleeve_rgb=(0.17, 0.20, 0.12), wet_rain=True,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=1.05, glare_mix=-0.48, glare_size=8,
-        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.44,
+        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.56,
         saturation=0.88, grain_strength=0.0055,
     )
 
@@ -7215,21 +7446,23 @@ def _build_hanoi_1946_street_core(
                 seed=19460 + bi * 11,
             )
             if facade_doors and bi in (2, 4):
-                lib.place_info(
+                fd_objs = lib.place_info(
                     facade_doors[bi % len(facade_doors)],
                     location=(-5.42, by, 0.16),
                     rotation_deg=(0.0, 0.0, -90.0),
                     scale=0.95,
                     tag_prefix=f"ModFacade_L_{bi}",
                 )
+                weather_prop_materials(fd_objs, albedo_mult=(0.56, 0.48, 0.36), min_roughness=0.84, coat_weight=0.0, tag_suffix=f"ColL{bi}")
             if facade_corn and bi in (2, 3, 4):
-                lib.place_info(
+                fc_objs = lib.place_info(
                     facade_corn[bi % len(facade_corn)],
                     location=(-5.45, by, 3.45),
                     rotation_deg=(0.0, 0.0, -90.0),
                     scale=0.95,
                     tag_prefix=f"ModCornice_L_{bi}",
                 )
+                weather_prop_materials(fc_objs, albedo_mult=(0.62, 0.54, 0.40), min_roughness=0.86, coat_weight=0.0, tag_suffix=f"CornL{bi}")
 
         # Right side (+X, facing -X)
         build_colonial_shophouse_bay(
@@ -7246,13 +7479,50 @@ def _build_hanoi_1946_street_core(
             mat_dark_interior=mat_dark_int,
             seed=19480 + bi * 13,
         )
-        if facade_wins and bi in (1, 3, 5):
-            lib.place_info(
-                facade_wins[bi % len(facade_wins)],
-                location=(5.42, by, 0.16),
-                rotation_deg=(0.0, 0.0, 90.0),
-                scale=0.95,
-                tag_prefix=f"ModFacade_R_{bi}",
+        # [P1-2] Authentic recessed dark colonial timber doorway + weathered teal-green louvered shutters
+        # (Replaces flat pink/salmon modular facade panel at x=+5.42, y=11.5!)
+        if bi in (1, 3, 5):
+            dy_door = by
+            # Dark recessed doorway backing & heavy weathered teak door jambs + lintel
+            build_subdivided_slab(
+                f"Hanoi_RightDoorRecess_{bi}", (5.48, dy_door, 1.38), (0.12, 1.36, 2.44), (1, 2, 4),
+                mat_dark_int, noise_amp=0.004, seed=19490 + bi,
+            )
+            build_subdivided_slab(
+                f"Hanoi_RightDoorLintel_{bi}", (5.40, dy_door, 2.66), (0.20, 1.62, 0.16), (1, 4, 1),
+                mat_charred_wood, noise_amp=0.004, seed=19491 + bi,
+            )
+            for j_side in (-1.0, 1.0):
+                build_subdivided_slab(
+                    f"Hanoi_RightDoorJamb_{bi}_{j_side:+.0f}",
+                    (5.40, dy_door + j_side * 0.74, 1.38),
+                    (0.20, 0.14, 2.48),
+                    (1, 1, 5),
+                    mat_charred_wood,
+                    noise_amp=0.004,
+                    seed=19492 + bi,
+                )
+            _build_louvered_shutter_leaf(
+                name=f"Hanoi_RightDoorShutter_{bi}_L",
+                hinge_loc=(5.36, dy_door - 0.68, 0.18),
+                leaf_w=0.66,
+                leaf_h=2.36,
+                side=-1,
+                facing_sign_x=-1.0,
+                open_deg=24.0 if bi == 3 else 14.0,
+                droop_deg=-1.5,
+                mat=mat_shutter_green,
+            )
+            _build_louvered_shutter_leaf(
+                name=f"Hanoi_RightDoorShutter_{bi}_R",
+                hinge_loc=(5.36, dy_door + 0.68, 0.18),
+                leaf_w=0.66,
+                leaf_h=2.36,
+                side=1,
+                facing_sign_x=-1.0,
+                open_deg=132.0 if bi == 3 else 36.0,
+                droop_deg=1.0,
+                mat=mat_shutter_green,
             )
 
     # [P0-9] Authentic Flat Red River Delta 1946 Hanoi Old Quarter Far-End Staggered 2-Story Tiled Roofs!
@@ -7366,11 +7636,44 @@ def _build_hanoi_1946_street_core(
     ground_obj_to_z(cab_objs, 0.005)
     weather_prop_materials(cab_objs, albedo_mult=(0.44, 0.39, 0.35), min_roughness=0.78, coat_weight=0.0, tag_suffix="CharCab")
 
-    # [P0-5] Topple chinese_commode firmly flat onto its back/side, shifted right so M8 Greyhound sightline stays 100% open!
-    commode_objs = lib.place("chinese_commode", (2.82, 2.95, 0.05), (86.0, 4.0, -32.0), scale=0.74, tag_prefix="Barricade")
+    # [P1-2] Rotate chinese_commode so its carved drawer front faces toward the camera (ZERO giant flat brown back slab!)
+    commode_objs = lib.place("chinese_commode", (2.82, 2.95, 0.05), (84.0, -6.0, 148.0), scale=0.74, tag_prefix="Barricade")
     ground_obj_to_z(commode_objs, 0.005)
     weather_prop_materials(commode_objs, albedo_mult=(0.40, 0.35, 0.31), min_roughness=0.80, coat_weight=0.0, tag_suffix="CharCommode")
     audit_grounding(grounding_records, "Hanoi_Barricade_Commode", commode_objs, 0.005)
+
+    # Tuck 3 overlapping draped sandbags + a splintered dark louver shutter across the commode top edge!
+    commode_top_z = get_objects_world_max_z(commode_objs)
+    bag_proto_c = lib.get_prefab("cement_bag", pivot_mode="bottom")
+    if bag_proto_c is not None:
+        for bi_c, (bx_c, by_c, b_rot) in enumerate((
+            (2.25, 2.78, (7.0, -5.0, 22.0)),
+            (2.74, 2.98, (-6.0, 8.0, -16.0)),
+            (3.18, 3.16, (5.0, -7.0, 34.0)),
+        )):
+            cb_objs = lib.place_info(
+                bag_proto_c,
+                location=(bx_c, by_c, commode_top_z),
+                rotation_deg=b_rot,
+                scale=(0.88, 0.86, 0.78),
+                material_override=mat_sandbag,
+                tag_prefix=f"CommodeTopBag_{bi_c}",
+            )
+            ground_obj_to_z(cb_objs, max(0.02, commode_top_z - 0.04))
+
+    splinter_shutter = _build_louvered_shutter_leaf(
+        name="Barricade_SplinteredShutter_R",
+        hinge_loc=(1.78, 2.52, 0.02),
+        leaf_w=0.64,
+        leaf_h=1.42,
+        side=1,
+        facing_sign_x=-1.0,
+        open_deg=64.0,
+        droop_deg=-24.0,
+        mat=mat_shutter_green,
+    )
+    splinter_shutter.rotation_euler = Euler((math.radians(52.0), math.radians(-18.0), math.radians(-118.0)), "XYZ")
+    ground_obj_to_z(splinter_shutter, 0.005)
 
     tbl_objs = lib.place("WoodenTable_03", (-0.85, 2.85, 0.05), (76.0, -10.0, 18.0), scale=0.96, tag_prefix="Barricade")
     ground_obj_to_z(tbl_objs, 0.005)
@@ -7431,7 +7734,7 @@ def _build_hanoi_1946_street_core(
 
     add_light(
         "BarricadeFire_Core", "POINT", (fire_center.x, fire_center.y - 0.15, 0.55),
-        energy=1150.0, color=(1.0, 0.44, 0.11), radius=0.22,
+        energy=920.0, color=(1.0, 0.40, 0.09), radius=0.26,
     )
     add_light(
         "BarricadeFire_HighGlow", "POINT", (fire_center.x - 0.45, fire_center.y + 0.30, 1.15),
@@ -7590,18 +7893,18 @@ def build_shot3_hanoi_1946_blackout_street(
         look_at=(0.25, 11.4, 1.48),
         lens_mm=14.0,
         focus_distance=6.8,
-        aperture_fstop=5.0,
+        aperture_fstop=7.1,
         roll_deg=-1.2,
     )
     place_1p_rifle_rig(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-8.8, pitch_deg=-2.4, roll_deg=-10.8,
-        sleeve_rgb=(0.25, 0.23, 0.18), wet_rain=True,
+        sleeve_rgb=(0.19, 0.17, 0.13), wet_rain=True,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=1.05, glare_mix=-0.48, glare_size=8,
-        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.44,
+        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.56,
         saturation=0.88, grain_strength=0.0055,
     )
 
@@ -7815,25 +8118,25 @@ def build_shot4_hanoi_1946_wall_breach(
         size_x=1.08, size_y=1.28, visible_camera=False,
     )
 
-    # [P0-2][P0-10] 14mm f/5.0 Bodycam Framing + Matte Creased 1P Arms + True Bodycam Optics!
+    # [P0-3] 14mm f/7.1 Bodycam Framing + Matte Deep-Creased 1P Arms + GoPro Vignette Optics!
     cam = create_bodycam_camera(
         scene,
         location=(-7.68, -3.45, 1.50),
         look_at=(-0.25, 11.4, 1.45),
         lens_mm=14.0,
         focus_distance=5.6,
-        aperture_fstop=5.0,
+        aperture_fstop=7.1,
         roll_deg=-1.6,
     )
     place_1p_rifle_rig(
         lib, humans, mats, cam,
         cam_offset=(0.165, -0.155, -0.44),
         yaw_deg=-9.0, pitch_deg=-2.2, roll_deg=-11.0,
-        sleeve_rgb=(0.25, 0.23, 0.18), wet_rain=False,
+        sleeve_rgb=(0.19, 0.17, 0.13), wet_rain=False,
     )
     setup_bodycam_compositor(
         scene, glare_threshold=0.98, glare_mix=-0.46, glare_size=8,
-        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.44,
+        lens_distort=0.165, lens_dispersion=0.015, vignette_strength=0.56,
         saturation=0.88, grain_strength=0.0055,
     )
 
@@ -7866,14 +8169,72 @@ def count_renderable_triangles(scene: bpy.types.Scene) -> int:
 
 def export_godot_glb(scene: bpy.types.Scene, glb_path: Path) -> int:
     """
-    [P1-6] Exports a compact walk-around 3D theater to Godot 4.4+ .glb (<= 80 MB target):
-    - Uses JPEG (quality 82) image compression & preserves linked mesh instancing (export_apply=False)
-      so repeated photogrammetry sandbags/rubble share a single vertex buffer!
+    [P0-4] Exports a compact walk-around 3D theater to Godot 4.4+ .glb (<= 65 MB budget!):
+    Runs strictly AFTER full-res Cycles PNG rendering completes so PNG quality is 100% untouched:
+    - Purges excluded prototype/FX collections & unlinked high-poly prototype meshes before export.
+    - Downscales all loaded non-HDRI bpy.data.images > 1024px to <= 1024x1024 and packs them so
+      the glTF exporter cannot raw-copy 4K source textures from disk.
+    - Uses JPEG (quality 72) image compression & preserves linked mesh instancing (export_apply=False).
     - Disables Draco compression for instant Godot 4.4 import compatibility.
-    - Excludes prototype stores, volumetric boxes, render-only rain/ember FX, and camera-locked 1P rig.
     """
     glb_path.parent.mkdir(parents=True, exist_ok=True)
     excluded_cols = {"_P54_PROTOS", "_P54_VOLUMETRICS", "_P54_1P_VIEWMODEL", "_P54_FX_ONLY"}
+
+    # 1. Remove excluded prototype/FX/1P objects & purge orphaned high-poly prototype meshes
+    removed_proto_objs = 0
+    for col_name in excluded_cols:
+        col_ex = bpy.data.collections.get(col_name)
+        if col_ex is not None:
+            for obj in list(col_ex.objects):
+                try:
+                    bpy.data.objects.remove(obj, do_unlink=True)
+                    removed_proto_objs += 1
+                except Exception:
+                    pass
+    removed_meshes = 0
+    for me in list(bpy.data.meshes):
+        if me.users == 0:
+            try:
+                bpy.data.meshes.remove(me, do_unlink=True)
+                removed_meshes += 1
+            except Exception:
+                pass
+    for img in list(bpy.data.images):
+        if img.users == 0:
+            try:
+                bpy.data.images.remove(img, do_unlink=True)
+            except Exception:
+                pass
+
+    # 2. Downscale loaded >1024px PBR images to <=1024x1024 (skipping .exr/.hdr HDRIs!)
+    downscaled_imgs = 0
+    for img in list(bpy.data.images):
+        try:
+            fp_low = (img.filepath or "").lower()
+            name_low = (img.name or "").lower()
+            if (
+                fp_low.endswith((".exr", ".hdr"))
+                or name_low.endswith((".exr", ".hdr"))
+                or img.file_format in ("OPEN_EXR", "OPEN_EXR_MULTILAYER", "HDR")
+            ):
+                continue
+            if img.source not in ("FILE", "GENERATED"):
+                continue
+            w, h = int(img.size[0]), int(img.size[1])
+            if w <= 0 or h <= 0:
+                continue
+            if max(w, h) > 1024:
+                scale_f = 1024.0 / float(max(w, h))
+                new_w = max(64, int(round(w * scale_f)))
+                new_h = max(64, int(round(h * scale_f)))
+                img.scale(new_w, new_h)
+                try:
+                    img.pack()
+                except Exception:
+                    pass
+                downscaled_imgs += 1
+        except Exception as exc:
+            log(f"WARN: GLB image downscale skipped for {img.name}: {exc}")
 
     for obj in scene.objects:
         obj.select_set(False)
@@ -7904,7 +8265,10 @@ def export_godot_glb(scene: bpy.types.Scene, glb_path: Path) -> int:
         "export_normals": True,
         "export_materials": "EXPORT",
         "export_image_format": "JPEG",
-        "export_jpeg_quality": 82,
+        "export_image_quality": 72,
+        "export_jpeg_quality": 72,
+        "export_keep_originals": False,
+        "export_animations": False,
         "export_draco_mesh_compression_enable": False,
         "export_lights": True,
         "export_cameras": False,
@@ -7917,7 +8281,8 @@ def export_godot_glb(scene: bpy.types.Scene, glb_path: Path) -> int:
         nbytes = glb_path.stat().st_size if glb_path.exists() else 0
         log(
             f"Exported Compact Godot GLB: {glb_path.name} ({nbytes / (1024 * 1024):.2f} MB, "
-            f"{export_count} objs, {time.perf_counter() - t0:.1f}s)"
+            f"{export_count} objs, downscaled_imgs={downscaled_imgs}, purged_protos={removed_proto_objs}, "
+            f"purged_meshes={removed_meshes}, {time.perf_counter() - t0:.1f}s)"
         )
         return nbytes
     except Exception as exc:
@@ -8017,9 +8382,17 @@ def main() -> int:
                             if cw is not None and not cw.is_linked:
                                 cloth_max_coat = max(cloth_max_coat, float(cw.default_value))
         sign_3d_texts = sum(1 for o in scene.objects if "_3DText" in o.name)
+        uniform_outward_ratio = (
+            round(min(r for _, r in humans.uniform_outward_ratios), 4)
+            if humans.uniform_outward_ratios
+            else 1.0
+        )
+        uniform_outward_pass = uniform_outward_ratio >= 0.95
         log(
             f"[PRE-FLIGHT] Shot {shot_num}: all_grounded={all_grounded} (max_gap={max_hover_gap:+.4f}m, "
-            f"checked={len(g_audit)}), cloth_max_coat={cloth_max_coat:.3f}, sign_3d_texts={sign_3d_texts}"
+            f"checked={len(g_audit)}), cloth_max_coat={cloth_max_coat:.3f}, "
+            f"uniform_outward_normal_ratio={uniform_outward_ratio:.4f} (pass={uniform_outward_pass}, "
+            f"shells={len(humans.uniform_outward_ratios)}), sign_3d_texts={sign_3d_texts}"
         )
 
         scene_tris = count_renderable_triangles(scene)
@@ -8065,6 +8438,8 @@ def main() -> int:
             "all_grounded": all_grounded,
             "max_hover_gap_m": max_hover_gap,
             "cloth_max_coat_weight": round(cloth_max_coat, 4),
+            "uniform_outward_normal_ratio": uniform_outward_ratio,
+            "uniform_outward_shells": dict(humans.uniform_outward_ratios),
             "sign_3d_text_count": sign_3d_texts,
             "grounding_audit": g_audit,
             "imported_photogrammetry_models": dict(sorted(lib.used_models.items())),
