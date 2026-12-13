@@ -3228,8 +3228,6 @@ def _render_4panel_inspection_sheet(
             panel_paths.append(p_path)
             if rig_obj.animation_data is not None:
                 rig_obj.animation_data.action = None
-    if rig_obj.animation_data is not None:
-        rig_obj.animation_data.use_nla = prev_use_nla
 
         # Composite 2x2 sheet cleanly using NumPy + bpy.data.images (zero PIL dependency!)
         out_png.parent.mkdir(parents=True, exist_ok=True)
@@ -3260,6 +3258,8 @@ def _render_4panel_inspection_sheet(
     for obj in studio_objs + [cam_obj]:
         if obj.name in bpy.data.objects:
             bpy.data.objects.remove(obj, do_unlink=True)
+    if rig_obj.animation_data is not None:
+        rig_obj.animation_data.use_nla = prev_use_nla
     _reset_pose(rig_obj)
     log("TURNTABLE", f"Rendered 4-panel 6.4mm inspection sheet -> {out_png.name}")
     return out_png
