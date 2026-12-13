@@ -656,9 +656,11 @@ def _register_mpfb2_in_blender(mpfb_pkg_dir: Path, assets_data_dir: Path) -> boo
         if _orig_get_pref is not None and not getattr(_orig_get_pref, "_p54_safe", False):
             def _safe_get_preference(name: str) -> Any:
                 try:
-                    return _orig_get_pref(name)
+                    if getattr(mpfb, "__package__", "mpfb") in bpy.context.preferences.addons:
+                        return _orig_get_pref(name)
                 except Exception:
-                    return _mpfb_pref_store.get(name, "")
+                    pass
+                return _mpfb_pref_store.get(name, "")
 
             setattr(_safe_get_preference, "_p54_safe", True)
             mpfb.get_preference = _safe_get_preference
@@ -667,10 +669,12 @@ def _register_mpfb2_in_blender(mpfb_pkg_dir: Path, assets_data_dir: Path) -> boo
         if _orig_set_pref is not None and not getattr(_orig_set_pref, "_p54_safe", False):
             def _safe_set_preference(name: str, value: Any) -> bool:
                 try:
-                    return bool(_orig_set_pref(name, value))
+                    if getattr(mpfb, "__package__", "mpfb") in bpy.context.preferences.addons:
+                        return bool(_orig_set_pref(name, value))
                 except Exception:
-                    _mpfb_pref_store[name] = value
-                    return True
+                    pass
+                _mpfb_pref_store[name] = value
+                return True
 
             setattr(_safe_set_preference, "_p54_safe", True)
             mpfb.set_preference = _safe_set_preference
@@ -1476,6 +1480,11 @@ def _create_mpfb2_pavn_human() -> Tuple[Any, Optional[Any], List[Any]]:
         log("MPFB2", f"MPFB2 game_engine rig note: {exc}")
 
     _normalize_character_facing_plus_y(basemesh, rig_obj, attachments)
+    # Bake MPFB2 macro phenotype shape keys permanently into vertex coords so downstream
+    # 1P slicing and LOD0 decimation modifiers never fail with "mesh with shape keys".
+    _bake_and_clear_shape_keys(basemesh)
+    for att in attachments:
+        _bake_and_clear_shape_keys(att)
     return basemesh, rig_obj, attachments
 
 
@@ -2084,18 +2093,48 @@ def _simulate_garment_cloth_physics(
     return hi_obj
 
 
+def _bake_and_clear_shape_keys(obj: Any) -> None:
+    """Permanently bake evaluated shape keys (e.g. MPFB2 macro targets) into mesh vertices and clear keys."""
+    if obj is None or obj.type != "MESH" or not obj.data:
+        return
+    sk = getattr(obj.data, "shape_keys", None)
+    if not sk or not sk.key_blocks:
+        return
+    try:
+        mix_key = obj.shape_key_add(name="_p54_baked_mix", from_mix=True)
+        baked_coords = [v.co.copy() for v in mix_key.data]
+        obj.shape_key_clear()
+        if len(baked_coords) == len(obj.data.vertices):
+            for idx, co in enumerate(baked_coords):
+                obj.data.vertices[idx].co = co
+        obj.data.update()
+        log("MESH", f"Baked & cleared shape keys on '{obj.name}' ({len(baked_coords)} verts)")
+    except Exception as exc:
+        log("MESH", f"Shape key clear note on '{obj.name}': {exc}")
+        try:
+            obj.shape_key_clear()
+        except Exception:
+            pass
+
+
 def _decimate_to_budget(obj: Any, max_tris: int) -> None:
+    _bake_and_clear_shape_keys(obj)
     curr = _mesh_triangle_count([obj])
     if curr <= max_tris or curr == 0:
         return
-    ratio = max(0.18, min(0.95, (max_tris / float(curr)) * 0.94))
-    _select_only([obj], obj)
-    dec = obj.modifiers.new("BudgetDecimate", "DECIMATE")
-    dec.decimate_type = "COLLAPSE"
-    dec.ratio = ratio
-    dec.use_collapse_triangulate = False
-    bpy.ops.object.modifier_apply(modifier=dec.name)
-    log("BUDGET", f"Decimated '{obj.name}': {curr} -> {_mesh_triangle_count([obj])} tris (target <= {max_tris})")
+    start_tris = curr
+    for pass_idx in range(3):
+        curr = _mesh_triangle_count([obj])
+        if curr <= max_tris or curr == 0:
+            break
+        ratio = max(0.02, min(0.95, (max_tris / float(curr)) * 0.92))
+        _select_only([obj], obj)
+        dec = obj.modifiers.new(f"BudgetDecimate_{pass_idx}", "DECIMATE")
+        dec.decimate_type = "COLLAPSE"
+        dec.ratio = ratio
+        dec.use_collapse_triangulate = False
+        bpy.ops.object.modifier_apply(modifier=dec.name)
+    log("BUDGET", f"Decimated '{obj.name}': {start_tris} -> {_mesh_triangle_count([obj])} tris (target <= {max_tris})")
 
 
 def _transfer_skin_weights_and_corrective_smooth(
@@ -3166,6 +3205,9 @@ def _render_4panel_inspection_sheet(
     scene.camera = cam_obj
 
     panel_paths: List[Path] = []
+    prev_use_nla = rig_obj.animation_data.use_nla if rig_obj.animation_data is not None else True
+    if rig_obj.animation_data is not None:
+        rig_obj.animation_data.use_nla = False
     with tempfile.TemporaryDirectory(prefix="p54_tt_") as tmp_dir:
         tmp_root = Path(tmp_dir)
         for idx, (label, cam_pos, target_pos, lens_mm, pose_spec) in enumerate(views[:4]):
@@ -3186,6 +3228,8 @@ def _render_4panel_inspection_sheet(
             panel_paths.append(p_path)
             if rig_obj.animation_data is not None:
                 rig_obj.animation_data.action = None
+    if rig_obj.animation_data is not None:
+        rig_obj.animation_data.use_nla = prev_use_nla
 
         # Composite 2x2 sheet cleanly using NumPy + bpy.data.images (zero PIL dependency!)
         out_png.parent.mkdir(parents=True, exist_ok=True)
