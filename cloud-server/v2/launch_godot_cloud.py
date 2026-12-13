@@ -614,6 +614,7 @@ def run_websocket_streamer(
     @app.get("/health")
     async def health():
         seq, jpg = bridge.get_latest_jpeg()
+        tel = daemon.get_browser_telemetry()
         return JSONResponse({
             "status": "ok",
             "mode": "godot44_forward_plus_vulkan_zero_webgl",
@@ -622,7 +623,9 @@ def run_websocket_streamer(
             "gpu": gpu,
             "frame_seq": seq,
             "jpeg_bytes": len(jpg),
-            "telemetry": daemon.get_browser_telemetry(),
+            "mission_state": tel.get("mission_state", "briefing"),
+            "audio_events_streamed": getattr(daemon, "total_audio_events_streamed", 0),
+            "telemetry": tel,
         })
 
     @app.get("/snapshot.jpg")
@@ -649,6 +652,11 @@ def run_websocket_streamer(
         last_seq = -1
         stop_evt = asyncio.Event()
 
+        try:
+            await ws.send_text(json.dumps(daemon.get_browser_telemetry(), ensure_ascii=False))
+        except Exception:
+            stop_evt.set()
+
         async def receiver():
             try:
                 while not stop_evt.is_set():
@@ -665,6 +673,8 @@ def run_websocket_streamer(
                     if seq != last_seq and jpg:
                         last_seq = seq
                         await ws.send_bytes(jpg)
+                        await ws.send_text(json.dumps(daemon.get_browser_telemetry(), ensure_ascii=False))
+                    elif hasattr(daemon, "has_urgent_telemetry") and daemon.has_urgent_telemetry():
                         await ws.send_text(json.dumps(daemon.get_browser_telemetry(), ensure_ascii=False))
                     await asyncio.sleep(0.014)
             except (WebSocketDisconnect, Exception):
@@ -742,7 +752,7 @@ def main() -> None:
         if args.mode == "stream":
             from combat_daemon import Project54CombatDaemon
 
-            daemon = Project54CombatDaemon(host="127.0.0.1", port=args.ipc_port)
+            daemon = Project54CombatDaemon(host="127.0.0.1", port=args.ipc_port, initial_scene=args.scene)
             daemon.start()
 
         # IMPORTANT: NEVER pass Godot's --headless flag (it activates DummyRenderer -> 0 pixels!)

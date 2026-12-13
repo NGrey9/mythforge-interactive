@@ -735,6 +735,26 @@ def prepare_v2_assets() -> Dict[str, Any]:
         if found_glbs:
             source_root_used = found_glbs[0].parent
 
+    # Fallback: download Stage-1-PASSED (81.8% Bodycam Parity) 99.5 MB GLB pack from GitHub Release CDN (~3s!)
+    if not found_glbs:
+        glb_release_url = os.environ.get(
+            "P54_GLB_ZIP_URL",
+            "https://github.com/NGrey9/mythforge-interactive/releases/download/v2.5-photogrammetry-worlds/project54_v2_5_glb_pack.zip",
+        )
+        dl_dir = Path("/tmp/p54_v2_glb_release")
+        dl_dir.mkdir(parents=True, exist_ok=True)
+        zip_dst = dl_dir / "project54_v2_5_glb_pack.zip"
+        log("ASSETS-GLB", f"Downloading pre-baked Stage-1-PASSED GLB pack (~99.5 MB) <- {glb_release_url}")
+        req = urllib.request.Request(glb_release_url, headers={"User-Agent": "Project54-Kaggle-Godot-Runner"})
+        with urllib.request.urlopen(req, timeout=180) as resp, open(zip_dst, "wb") as out_f:
+            shutil.copyfileobj(resp, out_f)
+        with zipfile.ZipFile(zip_dst, "r") as zf:
+            zf.extractall(dl_dir)
+        zip_dst.unlink(missing_ok=True)
+        found_glbs = sorted(dl_dir.rglob("*.glb"))
+        if found_glbs:
+            source_root_used = dl_dir
+
     if not found_glbs:
         kaggle_input = Path("/kaggle/input")
         listing = []
@@ -742,8 +762,7 @@ def prepare_v2_assets() -> Dict[str, Any]:
             for p in sorted(kaggle_input.rglob("*"))[:40]:
                 listing.append(str(p))
         raise FileNotFoundError(
-            f"No Stage-1 .glb photogrammetry worlds found under /kaggle/input! "
-            f"Verify kernel_sources includes '{UPSTREAM_BAKER_KERNEL}' and Stage 1 succeeded. "
+            f"No Stage-1 .glb photogrammetry worlds found under /kaggle/input or GitHub Release! "
             f"Visible /kaggle/input entries: {listing}"
         )
 

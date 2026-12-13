@@ -267,21 +267,29 @@
     <input type="range" id="sl-stab" min="0.15" max="1" step="0.05" value="1.00" />
   </div>
   <div class="slider-row">
-    <label><span>Hạt Phim 1954 (Grain)</span><span id="val-grain">0.026</span></label>
-    <input type="range" id="sl-grain" min="0" max="0.18" step="0.004" value="0.026" />
+    <label><span>Hạt Phim 1954 (Grain)</span><span id="val-grain">0.022</span></label>
+    <input type="range" id="sl-grain" min="0" max="0.03" step="0.002" value="0.022" />
+  </div>
+  <div class="slider-row" style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+    <span style="color:var(--muted);">Lọc Ù Tai An Toàn (Tinnitus Safe)</span>
+    <input type="checkbox" id="chk-tinnitus-safe" style="width:auto;" />
+  </div>
+  <div class="slider-row" style="display:flex;justify-content:space-between;align-items:center;">
+    <span style="color:var(--muted);">Hiện Phụ Đề Chiến Trường (Ẩn khi F9)</span>
+    <input type="checkbox" id="chk-subtitles" checked style="width:auto;" />
   </div>
 </div>
 
 <div class="callout-box" id="callout-box">
   <div class="callout-speaker" id="callout-speaker">PROJECT: 54 · CLOUD GPU SERVER</div>
-  <div class="callout-text" id="callout-text">Đang tải luồng hình ảnh Deferred SSGI + Volumetric từ GPU máy chủ...</div>
+  <div class="callout-text" id="callout-text">Đang tải luồng hình ảnh Godot 4.4 Forward+ Vulkan từ GPU máy chủ...</div>
 </div>
 
 <div class="weapon-slots" id="weapon-slots">
-  <button class="wslot active" data-wpn="mosin_m44">[1] Mosin</button>
-  <button class="wslot" data-wpn="ppsh41">[2] PPSh-41</button>
-  <button class="wslot" data-wpn="sten_mk2">[3] Sten</button>
-  <button class="wslot" id="slot4-btn" data-wpn="mat49">[4] MAT-49</button>
+  <button class="wslot active" id="slot1-btn" data-wpn="mosin_m44">[1] Mosin</button>
+  <button class="wslot" id="slot2-btn" data-wpn="ppsh41">[2] PPSh-41</button>
+  <button class="wslot" id="slot3-btn" data-wpn="mat49">[3] MAT-49</button>
+  <button class="wslot" id="slot4-btn" data-wpn="mas36">[4] MAS-36</button>
 </div>
 <div class="telemetry-bar" id="telemetry-bar">Connecting to Native Cloud GPU Server...</div>
 <div class="diegetic-status" id="diegetic-status">Mosin-Nagant M44 · 5/5 · [F9] Zero-HUD</div>
@@ -292,7 +300,7 @@
     <div class="modal-kicker">MYTHFORGE INTERACTIVE · KHÁNG CHIẾN CHỐNG PHÁP 1946–1954</div>
     <div class="modal-title">PROJECT: 54 — BODYCAM TACTICAL FPS</div>
     <div class="modal-desc">
-      Chạy 100% trên <b>GPU Máy Chủ Cloud (Native C++20 + OpenGL Deferred SSGI + Volumetric God-Rays + 12-Step POM)</b> và truyền phát trực tiếp tới trình duyệt của bạn (<code>WebGL: 0%</code>). Chọn chiến trường để bắt đầu:
+      Chạy 100% trên <b>GPU Máy Chủ Cloud (Godot 4.4 Forward+ Vulkan Photogrammetry + Native C++20)</b> và truyền phát trực tiếp tới trình duyệt của bạn (<code>WebGL: 0%</code>). Chọn chiến trường hoặc nhấn <b>[Enter]</b> để xuất kích:
     </div>
     <div class="modal-grid">
       <button class="theater-btn" id="start-a1-act4">
@@ -346,7 +354,13 @@
   const objTitleEl = document.getElementById('obj-title');
   const interactEl = document.getElementById('interact-prompt');
   const grenadeWarnEl = document.getElementById('grenade-warn');
+  const slot1Btn = document.getElementById('slot1-btn');
+  const slot2Btn = document.getElementById('slot2-btn');
+  const slot3Btn = document.getElementById('slot3-btn');
   const slot4Btn = document.getElementById('slot4-btn');
+  const calloutBox = document.getElementById('callout-box');
+  const chkTinnitusSafe = document.getElementById('chk-tinnitus-safe');
+  const chkSubtitles = document.getElementById('chk-subtitles');
   const dmgRim = document.getElementById('damage-rim');
   const hitTick = document.getElementById('hit-tick');
   const startModal = document.getElementById('start-modal');
@@ -415,20 +429,59 @@
   function playCombatSFX(ev) {
     if (!audioCtx || audioCtx.state !== 'running') return;
     if (ev.type === 'gunshot') {
-      const isRifle = ev.weapon === 'mosin_m44';
-      // Layer 1: Mechanical punch + Layer 2: Supersonic crack + Layer 3: Indoor slapback reverb tail
-      playTone(isRifle ? 145 : 210, 38, isRifle ? 0.14 : 0.07, isRifle ? 0.55 : 0.36, 'sawtooth');
-      playNoiseBurst(ev.indoor ? 0.48 : 0.24, isRifle ? 880 : 1450, 0.8, isRifle ? 0.62 : 0.45, ev.indoor ? 7.5 : 15.0);
+      const wid = String(ev.weapon_id || ev.weapon || '').toLowerCase();
+      const isRifle = wid.includes('mosin') || wid.includes('mas36');
+      const loudScale = Math.min(1.2, Math.max(0.7, ((ev.loudness_db || 160) - 130) / 35.0));
+      // 5-Layer Chest-Mic Gunshot: Mechanical bolt + low punch + muzzle blast + indoor slapback tail + reflection
+      playTone(isRifle ? 148 : 215, 36, isRifle ? 0.14 : 0.075, (isRifle ? 0.56 : 0.38) * loudScale, 'sawtooth');
+      playNoiseBurst(ev.indoor ? 0.52 : 0.24, isRifle ? 860 : 1450, 0.8, (isRifle ? 0.62 : 0.46) * loudScale, ev.indoor ? 7.2 : 15.0);
+      if (ev.indoor) {
+        setTimeout(() => playNoiseBurst(0.28, 620, 1.1, 0.24 * loudScale, 9.5), 42);
+      }
     } else if (ev.type === 'enemy_shot') {
-      const att = Math.max(0.10, 1.0 - (ev.dist || 12) / 30.0);
+      const att = Math.max(0.10, 1.0 - (ev.dist || 12) / 32.0);
       playNoiseBurst(0.18, 1200, 1.0, 0.34 * att, 18.0);
-      // Supersonic bullet whiz snap passing overhead!
       if ((ev.dist || 20) < 20) setTimeout(() => playTone(2200, 620, 0.06, 0.12 * att, 'sine'), 45);
-    } else if (ev.type === 'tnt960' || ev.type === 'grenade_blast') {
-      const big = ev.type === 'tnt960';
-      playTone(big ? 95 : 130, 24, big ? 1.1 : 0.55, big ? 0.85 : 0.65, 'sawtooth');
-      playNoiseBurst(big ? 1.8 : 0.95, big ? 140 : 240, 0.6, big ? 0.9 : 0.72, big ? 2.1 : 4.2, 'lowpass');
-      if (big) playTone(3850, 3600, 2.6, 0.065, 'sine'); // Authentic brief post-blast ear tinnitus!
+    } else if (ev.type === 'bullet_whiz') {
+      const dCm = Math.max(20, ev.distance_cm || 120);
+      const prox = Math.max(0.18, Math.min(1.0, 1.0 - dCm / 260.0));
+      playTone(2800, 520, 0.075, 0.24 * prox, 'sine');
+      playNoiseBurst(0.09, 2600, 1.4, 0.22 * prox, 24.0);
+    } else if (ev.type === 'tnt960' || ev.type === 'tnt960_tinnitus' || ev.type === 'grenade_blast') {
+      const big = (ev.type === 'tnt960' || ev.type === 'tnt960_tinnitus');
+      const safeTinnitus = !!(ev.tinnitus_safe || (chkTinnitusSafe && chkTinnitusSafe.checked));
+      playTone(big ? 92 : 130, 22, big ? 1.2 : 0.55, big ? 0.88 : 0.65, 'sawtooth');
+      playNoiseBurst(big ? 1.9 : 0.95, big ? 135 : 240, 0.6, big ? 0.9 : 0.72, big ? 2.0 : 4.2, 'lowpass');
+      if (big) {
+        if (safeTinnitus) {
+          // Ear-Safe Tinnitus Filter: warm low-pass muffled pressure instead of piercing 3.8 kHz ring
+          playNoiseBurst(2.2, 280, 0.9, 0.14, 1.2, 'lowpass');
+        } else {
+          playTone(3850, 3550, 2.6, 0.06, 'sine');
+        }
+      }
+    } else if (ev.type === 'impact_surface') {
+      const att = Math.max(0.15, 1.0 - (ev.dist || 12) / 45.0);
+      const st = ev.surface_type;
+      if (st === 5) {
+        playTone(1750, 640, 0.11, 0.20 * att, 'triangle'); // Armor steel clang
+      } else if (st === 4) {
+        playTone(1320, 420, 0.07, 0.16 * att, 'sine'); // Concrete spall/ricochet
+      } else if (st === 0) {
+        playNoiseBurst(0.08, 920, 1.2, 0.22 * att, 28.0); // Wood splinter
+      } else if (st === 6) {
+        playTone(190, 82, 0.06, 0.22 * att, 'sine'); // Flesh thud
+      } else {
+        playNoiseBurst(0.11, 560, 0.9, 0.20 * att, 22.0); // Brick / mud / sandbag dust
+      }
+    } else if (ev.type === 'wall_breach') {
+      playTone(110, 34, 0.45, 0.55, 'sawtooth');
+      playNoiseBurst(0.65, 340, 0.7, 0.55, 5.5, 'lowpass');
+    } else if (ev.type === 'flag_plant') {
+      playNoiseBurst(0.20, 740, 0.8, 0.20, 11.0);
+    } else if (ev.type === 'callout_vi' || ev.type === 'callout_fr') {
+      // Crisp tactical field-voice cue chirp (subtitles stay 100% hidden when F9 Zero-HUD is active)
+      playTone(ev.type === 'callout_vi' ? 680 : 520, ev.type === 'callout_vi' ? 760 : 460, 0.055, 0.06, 'sine');
     } else if (ev.type === 'bolt_cycle' || ev.type === 'reload' || ev.type === 'dry_fire') {
       playTone(ev.type === 'dry_fire' ? 1600 : 540, 190, 0.075, 0.16);
     } else if (ev.type === 'hit_confirm') {
@@ -438,9 +491,10 @@
         playTone(ev.lethal ? 310 : 480, 110, 0.09, 0.22, 'sine');
       }
     } else if (ev.type === 'victory') {
-      // Subtle heroic historical brass cadence on mission victory
       playTone(392, 392, 0.22, 0.16, 'triangle');
       setTimeout(() => playTone(523.25, 523.25, 0.42, 0.18, 'triangle'), 210);
+    } else if (ev.type === 'defeat') {
+      playTone(220, 146, 0.55, 0.22, 'triangle');
     } else if (ev.type === 'player_hit') {
       playTone(120, 48, 0.18, 0.42, 'sine');
     } else if (ev.type === 'grenade_throw') {
@@ -485,10 +539,18 @@
         currentTheater = tel.theater || 'hill_a1';
         setActiveBtn(currentTheater, tel.act);
 
+        const mState = tel.mission_state || tel.status || 'briefing';
+        if (typeof tel.zero_hud_clean === 'boolean' && qs.get('clean') !== '1') {
+          document.body.classList.toggle('clean-hud', tel.zero_hud_clean);
+        }
+
+        const subsOn = !(chkSubtitles && !chkSubtitles.checked);
+        calloutBox.style.display = (subsOn && (tel.callout || '')) ? '' : 'none';
         spkEl.textContent = tel.speaker || 'PROJECT: 54';
         txtEl.textContent = tel.callout || '';
-        objTitleEl.textContent = `MỤC TIÊU${tel.obj_dist > 0 ? ' · ' + tel.obj_dist + 'm' : ''}`;
-        objDescEl.textContent = tel.objective || '';
+        const remTag = (typeof tel.enemies_remaining === 'number') ? ` · Địch còn ${tel.enemies_remaining}` : '';
+        objTitleEl.textContent = `MỤC TIÊU${remTag}${tel.obj_dist > 0 ? ' · ' + tel.obj_dist + 'm' : ''}`;
+        objDescEl.textContent = tel.objective_text || tel.objective || '';
 
         if (tel.interact_prompt) {
           interactEl.textContent = tel.interact_prompt;
@@ -504,13 +566,22 @@
           grenadeWarnEl.style.display = 'none';
         }
 
-        // Update dynamic Weapon Slot bar & hide Hill A1 960kg TNT button during Hanoi 1946!
+        // Strict Historical Era-Lock Weapon Slots & Hill A1-only 960kg TNT button!
         const isHanoi = currentTheater === 'hanoi_1946';
         document.getElementById('btn-tnt').style.display = isHanoi ? 'none' : '';
-        slot4Btn.dataset.wpn = isHanoi ? 'bom_ba_cang' : 'mat49';
-        slot4Btn.textContent = isHanoi ? '[4] Bom Ba Càng' : '[4] MAT-49';
+        slot1Btn.dataset.wpn = isHanoi ? 'mas36' : 'mosin_m44';
+        slot1Btn.textContent = isHanoi ? '[1] MAS-36' : '[1] Mosin M44';
+        slot2Btn.dataset.wpn = isHanoi ? 'sten_mk2' : 'ppsh41';
+        slot2Btn.textContent = isHanoi ? '[2] Sten Mk II' : '[2] PPSh-41';
+        slot3Btn.dataset.wpn = isHanoi ? 'sten_mk2' : 'mat49';
+        slot3Btn.textContent = isHanoi ? '[3] Sten Mk II' : '[3] MAT-49';
+        slot4Btn.dataset.wpn = isHanoi ? 'bom_ba_cang' : 'mas36';
+        slot4Btn.textContent = isHanoi ? '[4] Bom Ba Càng' : '[4] MAS-36';
+        const activeWpn = String(tel.weapon || '').toLowerCase();
+        const activeWid = String(tel.active_weapon_id || '').toLowerCase();
         document.querySelectorAll('.wslot').forEach((b) => {
-          b.classList.toggle('active', b.dataset.wpn === tel.weapon);
+          const dw = b.dataset.wpn;
+          b.classList.toggle('active', dw === activeWpn || activeWid.includes(dw.replace('_mk2', 'mkii').replace('_', '')));
         });
 
         const stanceNames = ['Đứng', 'Ngồi', 'Bò 360°'];
@@ -520,7 +591,7 @@
         const bleedHtml = tel.bleeding ? ' · <span class="bleed-warn">CHẢY MÁU [H]</span>' : '';
         statEl.innerHTML = `<b>${tel.weapon_name}</b> · <b>${tel.ammo}/${tel.mag_cap}</b> (${tel.reserve}) · [G] ${tel.grenades} · [H] ${tel.bandages} · HP ${Math.round(tel.health)} · ${stanceNames[tel.stance] || ''} · ${tel.bpm} BPM${actionTag}${bleedHtml}`;
         const shortGpu = String(tel.gpu || 'Cloud GPU').replace(/\(TM\)|Graphics|PCIe\/SSE2/gi, '').trim().slice(0, 22);
-        telEl.textContent = `GPU: ${shortGpu} · ${tel.server_fps}/${streamFps} FPS (${lastKb}KB) · EV ${tel.ev100} · Hạ ${tel.kills} · 0% WebGL`;
+        telEl.textContent = `GPU: ${shortGpu} · ${tel.server_fps}/${streamFps} FPS (${lastKb}KB) · EV ${tel.ev100} · Hạ ${tel.kills || 0} · 0% WebGL`;
 
         // Damage rim flash + hit confirm micro-tick
         dmgRim.style.boxShadow = `inset 0 0 120px rgba(175, 24, 18, ${(tel.damage_flash || 0) * 0.65})`;
@@ -531,23 +602,26 @@
           rainGain.gain.setTargetAtTime((tel.rain || 0) * 0.08, audioCtx.currentTime, 0.25);
         }
 
-        if (tel.status !== lastStatus) {
-          lastStatus = tel.status;
-          if (tel.status === 'victory' || tel.status === 'defeated') {
+        const normState = (mState === 'defeated') ? 'defeat' : (mState === 'playing' ? 'active' : mState);
+        if (normState !== lastStatus) {
+          lastStatus = normState;
+          if (normState === 'active') {
+            startModal.classList.add('hidden');
+            endModal.classList.add('hidden');
+          } else if (normState === 'victory' || normState === 'defeat') {
             if (document.pointerLockElement) document.exitPointerLock();
-            document.getElementById('end-kicker').textContent = tel.status === 'victory' ? 'NHIỆM VỤ HOÀN THÀNH' : 'TRẬN ĐỊA THẤT THỦ';
-            document.getElementById('end-title').textContent = tel.status === 'victory' ? tel.victory_title : 'BẠN ĐÃ HY SINH';
-            document.getElementById('end-summary').textContent = tel.status === 'victory' ? tel.victory_summary : 'Lực lượng địch đã áp đảo — hãy tận dụng chỗ nấp [C]/[Z] và quấn băng cầm máu [Giữ H] kịp thời!';
-            document.getElementById('end-stats').textContent = `Hạ địch: ${tel.kills} | Chính xác: ${tel.accuracy}% | Thời gian: ${tel.elapsed}s`;
+            document.getElementById('end-kicker').textContent = normState === 'victory' ? 'NHIỆM VỤ HOÀN THÀNH' : 'TRẬN ĐỊA THẤT THỦ';
+            document.getElementById('end-title').textContent = normState === 'victory' ? (tel.victory_title || 'CHIẾN THẮNG!') : 'BẠN ĐÃ HY SINH';
+            document.getElementById('end-summary').textContent = normState === 'victory' ? (tel.victory_summary || '') : 'Lực lượng địch đã áp đảo — hãy tận dụng chỗ nấp [C]/[Z], quấn băng cầm máu [Giữ H] kịp thời, hoặc nhấn [Enter] để tái triển khai!';
+            document.getElementById('end-stats').textContent = `Hạ địch: ${tel.kills || 0} | Chính xác: ${tel.accuracy || 0}% | Thời gian: ${tel.elapsed || 0}s`;
             endModal.classList.remove('hidden');
           } else {
             endModal.classList.add('hidden');
           }
         }
 
-        if (Array.isArray(tel.audio)) {
-          for (const a of tel.audio) playCombatSFX(a);
-        }
+        const sfxList = Array.isArray(tel.audio_events) ? tel.audio_events : (Array.isArray(tel.audio) ? tel.audio : []);
+        for (const a of sfxList) playCombatSFX(a);
         return;
       }
       lastKb = Math.round(ev.data.size / 1024);
@@ -655,7 +729,28 @@
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'F9') { e.preventDefault(); document.body.classList.toggle('clean-hud'); return; }
+    if (e.code === 'F9') {
+      e.preventDefault();
+      document.body.classList.toggle('clean-hud');
+      sendMsg({ type: 'zero_hud', enabled: document.body.classList.contains('clean-hud') });
+      return;
+    }
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) {
+      e.preventDefault();
+      ensureAudio();
+      if (!startModal.classList.contains('hidden')) {
+        lockPointer();
+        return;
+      }
+      if (!endModal.classList.contains('hidden')) {
+        endModal.classList.add('hidden');
+        sendMsg({ type: 'reset' });
+        lockPointer();
+        return;
+      }
+      sendMsg({ type: 'key', code: e.code, down: true });
+      return;
+    }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (!e.repeat) sendMsg({ type: 'key', code: e.code, down: true });
   });
@@ -668,7 +763,7 @@
     ensureAudio();
     startModal.classList.add('hidden');
     endModal.classList.add('hidden');
-    sendMsg({ type: 'switch', theater, act });
+    sendMsg({ type: 'switch', theater, act, auto_start: true });
     lockPointer();
   };
   document.getElementById('start-a1-act4').addEventListener('click', () => launchCampaign('hill_a1', 4));
@@ -686,13 +781,16 @@
   document.querySelectorAll('button[data-theater]').forEach((btn) => {
     btn.addEventListener('click', () => {
       ensureAudio(); startModal.classList.add('hidden'); endModal.classList.add('hidden');
-      sendMsg({ type: 'switch', theater: btn.dataset.theater, act: Number(btn.dataset.act) });
+      sendMsg({ type: 'switch', theater: btn.dataset.theater, act: Number(btn.dataset.act), auto_start: true });
     });
   });
 
   interactEl.addEventListener('click', () => { ensureAudio(); sendMsg({ type: 'interact' }); });
   document.getElementById('btn-tnt').addEventListener('click', () => { ensureAudio(); sendMsg({ type: 'tnt' }); });
-  document.getElementById('btn-clean').addEventListener('click', () => document.body.classList.toggle('clean-hud'));
+  document.getElementById('btn-clean').addEventListener('click', () => {
+    document.body.classList.toggle('clean-hud');
+    sendMsg({ type: 'zero_hud', enabled: document.body.classList.contains('clean-hud') });
+  });
   document.getElementById('btn-settings').addEventListener('click', () => {
     document.getElementById('comfort-panel').classList.toggle('open');
   });
@@ -708,6 +806,17 @@
   bindSlider('sl-ca', 'val-ca', 'ca_scale');
   bindSlider('sl-stab', 'val-stab', 'camera_stability');
   bindSlider('sl-grain', 'val-grain', 'grain');
+  if (chkTinnitusSafe) {
+    chkTinnitusSafe.addEventListener('change', () => {
+      sendMsg({ type: 'comfort', tinnitus_safe: chkTinnitusSafe.checked });
+    });
+  }
+  if (chkSubtitles) {
+    chkSubtitles.addEventListener('change', () => {
+      calloutBox.style.display = chkSubtitles.checked ? '' : 'none';
+      sendMsg({ type: 'comfort', subtitles_enabled: chkSubtitles.checked });
+    });
+  }
 })();
 </script>
 </body>

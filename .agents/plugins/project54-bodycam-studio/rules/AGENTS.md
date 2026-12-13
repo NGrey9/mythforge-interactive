@@ -11,7 +11,8 @@ All agents operating in `d:\projects\game` belong to **MythForge Interactive** d
 - **Zero Out-of-Pocket Budget (\$0 Hard Rule — Zero Card Risk):**
   - NEVER recommend paid software, paid Fab/Marketplace packs, or upgrading AWS Free Plan to Paid Plan.
   - Verified \$0 Cloud Stack: **GitHub Codespaces (`\$0.00` cap, 60h/mo)**, **GitHub Pages**, **Diversion (`100 GB` Free Indie UE5 VCS)**, **Kaggle Notebooks (`30 hrs/week` free NVIDIA `GPU T4 x2` + Internet On)**, **AWS Free Plan (`\$100` credits + `ue5-zero-overage-guardrails` — DO NOT upgrade)**, **Unreal Engine 5**, **Blender 4.2+**, **Fab / Quixel Megascans Free**, **Mixamo / Cascadeur Free**, **FMOD Indie Free + Steam Audio (Free)**, **Sonniss GDC / Freesound CC0**.
-- **Protect the Local Laptop:** Offload ALL heavy 3D mesh processing, Cycles GPU baking, photorealistic look-dev renders, and automated C++/Python test suites to **Kaggle Cloud GPU (`T4 x2`)** and **GitHub Codespaces**.
+- **Protect the Local Laptop:** Offload ALL heavy 3D mesh processing, Cycles GPU baking, photorealistic look-dev renders, and automated C++/Python test suites to **Modal Cloud**, **Kaggle Cloud GPU (`T4 x2`)**, **Google Colab (`T4`)**, and **GitHub Codespaces**.
+- **Mandatory Concept-First Photoreal-to-3D Map Workflow (Founder Directive):** Before producing or rebuilding ANY 3D environment map, ALWAYS generate locked `16:9` raw 14mm Bodycam photorealistic environment concept keyframes first using `image-generator` (Nano Banana / Gemini Image) into `art-pipeline/concept-references/` (strictly era-locked for 1946 vs 1954), then construct/match all 3D geometry, weapons, lighting, and `.glb` exports 1:1 against those locked reference keyframes (`art-pipeline/V2-CONCEPT-TO-3D-PIPELINE.md`).
 
 ## 2. Workspace Ownership Matrix (Zero Overlap — 12 Specialists)
 - `design/vision/` — Owned by `fps-game-director`
